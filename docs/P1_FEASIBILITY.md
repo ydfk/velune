@@ -1,67 +1,86 @@
-# P1 原型证据
+# P1 核心与 Apple 集成验证记录
 
-日期：2026-12-08。此报告不是完整客户端验收。
+更新：2026-12-08。当前是技术验证阶段，系统 VPN 与真实跨设备同步尚未验收。
 
-## 固定基线与上游修改
+## 基线
 
 - Mihomo v1.19.34，提交 0455d0d28c4526937380505153e65a843d8612e8。
-- Go 1.26.5，Xcode 27.2 / 27B52，Swift 6.4.2。
-- 构建标签 no_easytier,with_low_memory；EasyTier 未纳入一期。
-- 研究目录 .build/research/mihomo 的 git status 为空，上游源码没有修改。
-- 独立 CoreBridge 模块显式保留上游 protobuf replace，依赖固定在 go.mod/go.sum。
+- Go 1.26.5、Xcode 27.2 / 27B52、Swift 6.4.2、SDK 27.2；部署目标 26，arm64。
+- 标签 no_easytier,with_low_memory；EasyTier 不在一期范围。
+- CoreBridge 独立模块锁定依赖；构建清单记录上游、补丁、桥接代码、SDK 和产物 SHA-256。
+- 当前编译版本包含一个必要日志补丁，详见 [补丁决策](CORE_PATCH.md)。最初无补丁的启停原型结果仅作为历史基线。
 
-## 接入路线
+## Apple 入口
 
-PacketFlow 以有界队列实现上游 tun.Tun 的 Read/Write/Close。sing.NewListenerHandler、sing_tun.ListenerHandler 接入 tunnel.Tunnel，tun.NewStack 的 mips 栈处理原始 IP 包。Swift 经 C ABI 调用创建、启动、关闭。
+公开 tun.Tun 的 Read/Write/Close 接口与 sing_tun 处理器连接 Mihomo。原始 IP 包通过有界队列传递，未使用内部 utun 文件描述符。
 
-不打开系统 utun、不提取私有 fd；后续通过 NEPacketTunnelProvider 的公开 packetFlow 适配。性能与移动端内存仍需真机检验。
+已增加真实运行时 C ABI：加载配置、送包、带超时取包、DNS 就绪检查、停止。句柄注册表不向 Swift 暴露 Go 对象指针；停止可唤醒等待者。
 
-固定源码：[处理器](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/listener/sing_tun/server.go)、[连接处理](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/listener/sing/sing.go)。下游 fork 尚未逐文件审计，没有选用。
+Apple 层包括：
 
-## 实际通过
+- PacketRuntime：内存复制、返回码、句柄与超时。
+- PacketPump：一个读取请求、独立写线程、有界背压、异常上报。
+- TunnelLifecycle：启动/停止互斥，取消中的旧启动不能重新激活。
+- PacketTunnelProvider：固定 App Group、经过校验的不可变快照、物理出口接口、双栈路由及 DNS。
+- iOS app extension 和 macOS system extension 分别具备独立构建目标与 Info/能力文件。
 
-| 检查 | 结果 |
-| --- | --- |
-| Go 4 项测试 + race | 通过：包复制、容量/背压、关闭唤醒、输入边界、协议栈生命周期 |
-| Swift Testing 7 项 | 通过：往返、随机 nonce、防篡改/记录交换、错误密钥、未知 schema、超大载荷、版本分叉 |
-| 三平台 arm64 静态库 | macOS、iOS 真机、iOS 模拟器均编译通过 |
-| SwiftUI 原型构建 | iOS 模拟器和 Mac 通过 |
-| CloudKit 探针编译 | iOS 模拟器与 Mac 通过，未执行云端请求 |
-| Swift→C→Go 调用 | Mac CLI 和 iOS 26.5 模拟器实际运行通过 |
-| 工程/entitlements | plutil 格式检查通过 |
+扩展目标已编译链接；尚未嵌入正式宿主 App、完成签名注册或安装系统扩展。当前扩展原型要求配置提供启用的 DNS；缺少 DNS 服务时明确失败，不显示假连接。自动 DNS 适配、网络变化恢复和完整宿主管理仍待完成。
 
-Mac CLI 输出：
+## 实际流量与协议测试
 
-    PASS: Swift → C → Go → unmodified Mihomo packet stack
-    PASS: authenticated profile encryption round-trip
+[核心测试结果](evidence/p1-core-tests.json) 记录当前测试名称、结果和源文件哈希。
 
-专用模拟器应用保存的 Documents/probe-result.txt：
+- IPv4 和 IPv6 TCP/UDP：合成客户端协议栈 → PacketFlow → Mihomo → 本地受控 echo 服务 → 返回。
+- DNS：通过虚拟 DNS 地址送包，交给本地受控解析服务器并验证响应。
+- SS、VLESS、Trojan、VMess：经过实际协议服务认证/传输，并验证 TCP 与 UDP 有效载荷。
+- TLS 用临时测试证书，客户端开启证书校验；不使用真实订阅。
+- 详见 [协议矩阵](PROTOCOL_MATRIX.md)。
+
+这些是本机集成证据，不等同于 iPhone 系统 VPN、服务商配置或所有协议变体验证。
+
+## 配置与资源边界
+
+- 限制原文大小、YAML 展开成本、深度及文档数量。
+- 错误返回不包含订阅令牌、密码或完整配置。
+- 禁用扩展内不合适的代理端口、控制接口、监听 DNS 和 UI 下载，保留适配说明。
+- 当前拒绝 provider 资源配置，等待 P3 资源下载与事务实现，不静默忽略。
+- 进程级全局状态串行管理；运行中暂不支持同进程校验另一份配置。
+- 配置显式清理；已测试无效配置后的反复重启、重复停止与队列关闭。
+
+## 配置快照
+
+已实现 SnapshotStore / SnapshotReader：
+
+- 候选版本完整写入后才可激活。
+- 指针原子替换，正文与 manifest 不可变。
+- 通过 UUID、schema、大小与 SHA-256 验证内容。
+- 失败激活保留原版本，重复激活不覆盖回滚记录。
+- 当前内容损坏时可切到有效版本，并保留上一有效备份。
+- 扩展只读，不因同步资料变化自动重启。
+
+磁盘事务测试 6 项通过；加密与冲突测试 7 项通过。正式配置资料库、下载和云同步协调尚未实现。
+
+## 模拟器与本机证据
+
+专用设备：Velune iPhone 15 Pro Max / iOS 26.5。
+
+模拟器应用实际生成：
 
     Core: 公开接口启停通过
+    Runtime: 配置加载、超时、停止与重启通过
     Cipher: 认证加密往返通过
 
-未读取用户订阅、访问真实代理服务器或改变路由。
+Mac CLI 也执行 Swift → C → Go 调用。完整复现入口为 scripts/verify-local.sh；最终构建记录位于 artifacts/core 各目标目录。
 
-## 模拟器情况
+早期 iOS 27.0 运行时曾报 bundle 标识异常；未删除或抹掉旧设备。旧截图 p1-simulator.png 是最初启停原型，不能作为当前全部功能的证明。
 
-已有 iOS 27.0 模拟器报告运行时 bundle 标识异常，应用未持续运行，未记为通过。没有删除或抹掉已有设备。
+## 尚未通过的验收
 
-新建 Velune iPhone 15 Pro Max / iOS 26.5，启动、安装、运行并读取结果成功。截图命令等待显示，不能以截图存在与否代替结果验证。Xcode 27 使用 DeviceHub，旧 Simulator.app 路径不适用。未更改全局开发目录、设备集路径或真实手机。
+- iPhone 真机 Packet Tunnel、锁屏、耗电、吞吐、内存和网络切换。
+- Mac 签名、安装/卸载系统扩展、睡眠唤醒。
+- Reality/Vision、WS/gRPC 等真实服务商变体，Hysteria2、TUIC。
+- CloudKit 容器与能力、Apple Account/钥匙串、双设备真实同步。
+- 生产配置资料库、provider 资源事务、App 连接管理与完整界面。
+- 完整分发许可与未来 App Store 条件。
 
-## 同步边界
-
-AES-GCM 认证上下文包含 keyID/profileID/revisionID；不能解密时拒绝，不降级明文。版本处理不依据设备时间，未知祖先保留两份。
-
-CloudProbe 仅操作一条合成加密记录与可同步 Keychain。远端存在而密钥未到时报告等待，不生成新密钥覆盖。并发首次初始化可能显式冲突，完整协调、恢复、离线队列、墓碑和账号隔离尚待实现。
-
-候选 Bundle ID dev.velune.prototype、容器 iCloud.dev.velune.prototype 未确认开通；用户 Team ID 已配置，本轮未向真实设备安装。
-
-## 未完成
-
-- 系统 Packet Tunnel、实际 TCP/UDP/DNS/IPv6、配置加载、出口循环防护。
-- SS/VLESS/Trojan 真实变体及其他主流协议端到端测试。
-- 真机内存、吞吐、锁屏、重连、签名与 Mac 系统扩展。
-- CloudKit 容器/签名能力、账号/钥匙串和双设备同步。
-- 完整分发许可评估。
-
-用户要求暂时使用模拟器；P1 退出条件未全部满足，P2–P8 未记完成。
+遵照用户暂时使用模拟器的要求，未操作真实 iPhone。P1 退出条件仍未全部满足；已完成的独立基础设施会复用于后续阶段，但不据此勾选整体阶段。

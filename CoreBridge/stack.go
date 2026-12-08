@@ -24,12 +24,13 @@ func NewPacketStack(flow *PacketFlow) (tun.Stack, error) {
 	handler := &sing_tun.ListenerHandler{
 		ListenerHandler: listener,
 		Inet4Address:    addresses,
+		Inet6Address:    []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9877::1/126")},
 		DnsAddrPorts:    []netip.AddrPort{netip.MustParseAddrPort("198.18.0.2:53")},
 	}
 	return tun.NewStack("mips", tun.StackOptions{
 		Context:     context.Background(),
 		Tun:         flow,
-		TunOptions:  tun.Options{MTU: MaxPacketSize, Inet4Address: addresses},
+		TunOptions:  tun.Options{MTU: MaxPacketSize, Inet4Address: addresses, Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9877::1/126")}},
 		Handler:     handler,
 		Logger:      log.SingLogger,
 		UDPTimeout:  time.Minute,

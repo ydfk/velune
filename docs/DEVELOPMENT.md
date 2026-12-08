@@ -1,53 +1,69 @@
-# 开发与验证
+# 开发与运行
 
-当前目录为 velune，Git main 已初始化。没有远程地址，无法 pull；配置远程后继续修改前先拉取。
+项目目录 velune，Git main 已初始化。当前没有远程；配置远程后，继续修改前先拉取并保留本地改动。
 
-范围：[主计划](../VELUNE_PLAN.md)。证据：[P1 记录](P1_FEASIBILITY.md)。
+范围：[主计划](../VELUNE_PLAN.md)。进度与限制：[P1 记录](P1_FEASIBILITY.md)。
 
-## 环境
+## 一次执行本机验证
 
-- Xcode 27.2 / 27B52，Swift 6.4.2，Go 1.26.5，SDK 27.2。
-- 最低 iOS/macOS 26，仅 arm64。
-- 显式设置 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer，不修改全局设置。
-- Team ID：B6AA23TY3H；Bundle ID 与 CloudKit 容器为候选，未验证注册。
-- .build、artifacts 与 Config/Local.xcconfig 忽略，不提交秘密或签名文件。
+    scripts/verify-local.sh
 
-## 构建入口
+该命令执行 Swift 测试、Go race/vet、三平台 arm64 静态库、iOS/Mac App 和隧道扩展构建，以及 Mac CLI 实际调用。不会安装真实设备、激活系统 VPN 或上传配置。
 
-在项目根目录执行：
+首次需要下载固定依赖。只读原始模块，通过独立源码副本应用 [必要日志补丁](CORE_PATCH.md)。不要把直接 go test 的原始上游结果当成补丁版结果。
+
+## 单项命令
 
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
     swift test
-    (cd CoreBridge && go test -race -tags no_easytier,with_low_memory ./...)
+    scripts/core-go.sh test -race -tags no_easytier,with_low_memory ./...
+    scripts/core-go.sh vet -tags no_easytier,with_low_memory ./...
     scripts/build-core-probe.sh macos
     scripts/build-core-probe.sh ios-simulator
     scripts/build-core-probe.sh ios
     python3 scripts/generate-prototype-project.py
 
-然后打开 [VelunePrototype.xcodeproj](../VelunePrototype.xcodeproj)，选择 Velune-iOS-Probe 或 Velune-Mac-Probe。先构建对应静态库；静态库不提交，脚本打印 SHA-256。CoreBridge go.mod/go.sum 锁定依赖。
+构建清单位于 artifacts/core/<target>/build-manifest.json，包含源与产物哈希。构建产物、源码副本和本机签名均不提交。
 
-命令行模拟器构建：
+## Xcode 目标
 
-    xcodebuild -project VelunePrototype.xcodeproj -scheme Velune-iOS-Probe -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO build
+打开 [VelunePrototype.xcodeproj](../VelunePrototype.xcodeproj)，先构建对应静态库：
 
-Mac 构建：
+| Scheme | 用途 |
+| --- | --- |
+| Velune-iOS-Probe | iOS 技术验证页面 |
+| Velune-Mac-Probe | macOS 技术验证页面 |
+| Velune-iOS-Tunnel | iOS Packet Tunnel app extension，当前独立构建 |
+| Velune-Mac-Tunnel | macOS system extension，当前独立构建 |
 
-    xcodebuild -project VelunePrototype.xcodeproj -scheme Velune-Mac-Probe -configuration Debug -derivedDataPath .build/xcode-mac CODE_SIGNING_ALLOWED=NO build
+隧道目标尚未嵌入正式宿主、完成签名或安装激活。当前扩展要求启用 DNS 的静态配置；provider 资源暂时明确拒绝，后续实现下载事务。
 
-原型是技术验证页面，尚未实现最终产品界面。C ABI 仅用于协议栈启停，不提供生产隧道接口。
+最低系统 26、arm64；当前 Xcode 27.2、Swift 6.4.2、Go 1.26.5。通过 DEVELOPER_DIR 指定 Xcode，不修改全局设置。
+
+## 配置快照 API
+
+VeluneConfiguration 提供 SnapshotStore 和 SnapshotReader：
+
+1. 先通过核心检查原始 YAML 与资源。
+2. 创建 RuntimeSnapshot，使用 saveCandidate 保存完整候选。
+3. 用户应用时调用 activate；此调用本身不会启动或重启 VPN。
+4. 扩展从共享容器 active-snapshot.json 读取版本并校验正文。
+5. 失败时调用 rollback 恢复上一有效版本，再由宿主处理连接。
+
+不直接修改已保存快照的 config.yaml，不把活跃连接状态写进同步资料。
 
 ## 模拟器
 
-已创建 Velune iPhone 15 Pro Max / iOS 26.5，在 DeviceHub 可选择运行。启动后自动测试，结果在界面及应用 Documents/probe-result.txt。未操作真实手机。
+已创建 Velune iPhone 15 Pro Max / iOS 26.5。原型启动自动测试，结果显示于界面及 Documents/probe-result.txt。真实 iPhone 暂不操作。
 
-## CloudKit 探针
+## 签名与 iCloud
 
-默认不执行 CloudKit。启用 VELUNE_CLOUDKIT_PROBE 编译条件并使用 Config/CloudProbe.entitlements，可出现账号检查和合成配置往返按钮。
+Team ID：B6AA23TY3H。Bundle ID dev.velune.prototype、App Group group.dev.velune.shared、容器 iCloud.dev.velune.prototype 均为候选，注册和能力未验证。
 
-实际执行前，需在用户团队确认 Bundle ID、iCloud.dev.velune.prototype 容器与 CloudKit/Keychain 能力，配置匹配签名，并在测试环境登录同一 Apple Account、启用 iCloud 钥匙串。仅编译成功不证明具备资格。
+可选编译条件 VELUNE_CLOUDKIT_PROBE 与 Config/CloudProbe.entitlements 用于合成配置探针。真正执行需要匹配签名、CloudKit/Keychain 能力，以及测试环境登录同一 Apple Account 并启用钥匙串。跨设备读回成功前不能记为同步完成。
 
-测试只使用合成配置；云端记录已到但密钥未到时报告等待，不覆盖。需要在第二台测试环境验证解密，才能确认跨设备同步。尚未完成真实往返、并发首次建库协调和生产 CKSyncEngine。
+Config/Local.xcconfig 已忽略，可覆盖本机设置；不得提交订阅、令牌、私钥、证书或描述文件。
 
-## 下一步
+## 后续任务
 
-继续 P1 系统 PacketFlow 适配、配置加载、路由环路防护和云端能力验证。真机功耗、锁屏、联网在用户允许真实设备测试后验收。当前不满足 P1 全部退出条件。
+继续 P1 签名与云端资格验证；补齐 provider 资源、配置资料库和宿主连接管理。已做快照基础设施不代表 P2 整阶段完成。真机联网、功耗、锁屏与系统扩展安装仍待验收。

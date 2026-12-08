@@ -1,0 +1,40 @@
+import Foundation
+
+enum RuntimeProbe {
+    private enum Failure: Error { case unavailableDNS, unexpectedOutput, stillRunning }
+
+    static func run() -> String {
+        do {
+            try verify()
+            return "配置加载、超时、停止与重启通过"
+        } catch {
+            return "运行时验证失败"
+        }
+    }
+
+    static func verify() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("velune-probe-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let configuration = Data("""
+        mode: rule
+        ipv6: true
+        rules:
+          - MATCH,DIRECT
+        dns:
+          enable: true
+          enhanced-mode: redir-host
+          nameserver: [127.0.0.1]
+        """.utf8)
+        let first = try PacketRuntime(configuration: configuration, directory: directory, outboundInterface: "")
+        defer { first.stop() }
+        guard first.dnsReady else { throw Failure.unavailableDNS }
+        guard try first.pull() == nil else { throw Failure.unexpectedOutput }
+        first.stop()
+        do {
+            _ = try first.pull()
+            throw Failure.stillRunning
+        } catch PacketRuntimeError.stopped {}
+        let second = try PacketRuntime(configuration: configuration, directory: directory, outboundInterface: "")
+        second.stop()
+    }
+}

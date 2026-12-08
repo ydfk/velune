@@ -1,2 +1,9 @@
 #include <stdint.h>
+
 int32_t VeluneProbePacketStack(void);
+int32_t VeluneRuntimeStart(const char *content, int32_t length, const char *directory, const char *outbound, uint64_t *output);
+int32_t VeluneRuntimeStop(uint64_t handle);
+int32_t VeluneRuntimePush(uint64_t handle, const char *packet, int32_t length);
+int32_t VeluneRuntimePull(uint64_t handle, char *buffer, int32_t capacity, int32_t timeoutMilliseconds);
+
+int32_t VeluneRuntimeDNSReady(uint64_t handle);

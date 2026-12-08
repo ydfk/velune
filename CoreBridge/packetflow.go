@@ -1,6 +1,8 @@
 package corebridge
 
 import (
+	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -19,13 +21,14 @@ type PacketFlow struct {
 	outgoing chan []byte
 	closed   chan struct{}
 	once     sync.Once
+	mutex    sync.Mutex
 }
 
 func NewPacketFlow(capacity int) (*PacketFlow, error) {
 	if capacity < 1 || capacity > 1024 {
 		return nil, errors.New("invalid queue capacity")
 	}
-	return &PacketFlow{make(chan []byte, capacity), make(chan []byte, capacity), make(chan struct{}), sync.Once{}}, nil
+	return &PacketFlow{incoming: make(chan []byte, capacity), outgoing: make(chan []byte, capacity), closed: make(chan struct{})}, nil
 }
 
 func validPacket(packet []byte) bool {
@@ -34,15 +37,17 @@ func validPacket(packet []byte) bool {
 	}
 	switch packet[0] >> 4 {
 	case 4:
-		return int(packet[0]&15)*4 >= 20 && int(packet[0]&15)*4 <= len(packet)
+		return int(packet[0]&15)*4 >= 20 && int(packet[0]&15)*4 <= len(packet) && int(binary.BigEndian.Uint16(packet[2:4])) == len(packet)
 	case 6:
-		return len(packet) >= 40
+		return len(packet) >= 40 && int(binary.BigEndian.Uint16(packet[4:6]))+40 == len(packet)
 	default:
 		return false
 	}
 }
 
 func (f *PacketFlow) enqueue(queue chan []byte, packet []byte) error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
 	select {
 	case <-f.closed:
 		return os.ErrClosed
@@ -70,6 +75,11 @@ func (f *PacketFlow) Read(buffer []byte) (int, error) {
 	case <-f.closed:
 		return 0, os.ErrClosed
 	case packet := <-f.incoming:
+		select {
+		case <-f.closed:
+			return 0, os.ErrClosed
+		default:
+		}
 		if len(buffer) < len(packet) {
 			return 0, io.ErrShortBuffer
 		}
@@ -86,12 +96,28 @@ func (f *PacketFlow) Write(packet []byte) (int, error) {
 
 // PullOutput 在专用工作队列等待，不能从主线程同步调用。
 func (f *PacketFlow) PullOutput() ([]byte, error) {
+	return f.PullOutputContext(context.Background())
+}
+
+func (f *PacketFlow) PullOutputContext(ctx context.Context) ([]byte, error) {
 	select {
 	case <-f.closed:
 		return nil, os.ErrClosed
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	case packet := <-f.outgoing:
+		select {
+		case <-f.closed:
+			return nil, os.ErrClosed
+		default:
+		}
 		return packet, nil
 	}
 }
 
-func (f *PacketFlow) Close() error { f.once.Do(func() { close(f.closed) }); return nil }
+func (f *PacketFlow) Close() error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.once.Do(func() { close(f.closed) })
+	return nil
+}

@@ -13,6 +13,7 @@ struct VelunePrototypeApp: App {
 
 private struct PrototypeView: View {
     @State private var coreResult = "待验证"
+    @State private var runtimeResult = "待验证"
     @State private var cipherResult = "待验证"
     @State private var cloudResult = "待配置 CloudKit 容器和签名能力"
     @State private var running = false
@@ -28,6 +29,7 @@ private struct PrototypeView: View {
                 Section("本机验证") {
                     LabeledContent("Mihomo 协议栈", value: coreResult)
                         .accessibilityIdentifier("core-result")
+                    LabeledContent("内核运行时", value: runtimeResult)
                     LabeledContent("配置加密", value: cipherResult)
                         .accessibilityIdentifier("cipher-result")
                     Button("执行本机验证", action: runChecks)
@@ -63,7 +65,7 @@ private struct PrototypeView: View {
                     #endif
                 }
                 Section("运行范围") {
-                    Text("核心版本：Mihomo v1.19.34；上游源码未修改。")
+                    Text("核心版本：Mihomo v1.19.34；含单文件日志并发修复补丁。")
                     Text("不会更改路由、建立 VPN 或访问你的订阅。")
                 }
             }
@@ -81,9 +83,10 @@ private struct PrototypeView: View {
         Task {
             let result = await Task.detached {
                 let status = VeluneProbePacketStack()
-                return status == 0 ? "公开接口启停通过" : "协议栈错误：\(status)"
+                return (status == 0 ? "公开接口启停通过" : "协议栈错误：\(status)", RuntimeProbe.run())
             }.value
-            coreResult = result
+            coreResult = result.0
+            runtimeResult = result.1
             do {
                 let key = SymmetricKey(size: .bits256), keyID = UUID()
                 let original = ProfileRevision(profileID: UUID(), yaml: Data("rules: []".utf8))
@@ -93,7 +96,7 @@ private struct PrototypeView: View {
             } catch {
                 cipherResult = "加密验证失败"
             }
-            let report = "Core: \(coreResult)\nCipher: \(cipherResult)\n"
+            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nCipher: \(cipherResult)\n"
             if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 do {
                     try report.write(to: directory.appendingPathComponent("probe-result.txt"), atomically: true, encoding: .utf8)

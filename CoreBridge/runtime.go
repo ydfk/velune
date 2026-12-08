@@ -1,0 +1,123 @@
+package corebridge
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/metacubex/mihomo/component/resolver"
+	"github.com/metacubex/mihomo/config"
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/statistic"
+	tun "github.com/metacubex/sing-tun"
+)
+
+// Mihomo 使用进程级状态，所有校验、应用和停止由同一把锁串行化。
+var coreMu sync.Mutex
+var activeRuntime *Runtime
+var ErrAlreadyRunning = errors.New("a Mihomo runtime is already active")
+var ErrNotRunning = errors.New("runtime is not running")
+
+type Runtime struct {
+	flow          *PacketFlow
+	stack         tun.Stack
+	configuration *config.Config
+	changes       []string
+}
+
+func ValidateConfiguration(content []byte, directory string) ([]string, error) {
+	coreMu.Lock()
+	defer coreMu.Unlock()
+	if activeRuntime != nil {
+		return nil, ErrAlreadyRunning
+	}
+	parsed, changes, err := prepareConfiguration(content, directory, "")
+	if parsed != nil {
+		closeConfiguration(parsed)
+	}
+	return changes, err
+}
+
+func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime, error) {
+	coreMu.Lock()
+	defer coreMu.Unlock()
+	if activeRuntime != nil {
+		return nil, ErrAlreadyRunning
+	}
+	if !filepath.IsAbs(directory) {
+		return nil, ErrConfiguration
+	}
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return nil, errors.New("configuration directory unavailable")
+	}
+	cfg, changes, err := prepareConfiguration(content, directory, outboundInterface)
+	if err != nil {
+		return nil, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			closeConfiguration(cfg)
+		}
+	}()
+	flow, err := NewPacketFlow(256)
+	if err != nil {
+		return nil, err
+	}
+	stack, err := NewPacketStack(flow)
+	if err != nil {
+		flow.Close()
+		return nil, err
+	}
+	executor.ApplyConfig(cfg, true)
+	if err = stack.Start(); err != nil {
+		flow.Close()
+		stack.Close()
+		tunnel.OnSuspend()
+		executor.Shutdown()
+		return nil, err
+	}
+	runtime := &Runtime{flow: flow, stack: stack, configuration: cfg, changes: changes}
+	activeRuntime = runtime
+	committed = true
+	return runtime, nil
+}
+
+func (r *Runtime) PushPacket(packet []byte) error { return r.flow.PushInput(packet) }
+
+func (r *Runtime) PullPacket(ctx context.Context) ([]byte, error) {
+	return r.flow.PullOutputContext(ctx)
+}
+
+func (r *Runtime) Adaptations() []string {
+	coreMu.Lock()
+	defer coreMu.Unlock()
+	return append([]string(nil), r.changes...)
+}
+
+func (r *Runtime) Stop() error {
+	coreMu.Lock()
+	defer coreMu.Unlock()
+	if activeRuntime != r {
+		return nil
+	}
+	tunnel.OnSuspend()
+	r.flow.Close()
+	err := r.stack.Close()
+	statistic.DefaultManager.Range(func(connection statistic.Tracker) bool { connection.Close(); return true })
+	resolver.ResetConnection()
+	executor.Shutdown()
+	closeConfiguration(r.configuration)
+	activeRuntime = nil
+	return err
+}
+
+// DNSReady 用于扩展拒绝没有隧道 DNS 服务的原型配置，避免假连接。
+func (r *Runtime) DNSReady() bool {
+	coreMu.Lock()
+	defer coreMu.Unlock()
+	return activeRuntime == r && r.configuration.DNS.Enable
+}

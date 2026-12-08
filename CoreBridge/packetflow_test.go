@@ -84,3 +84,22 @@ func TestPublicStackLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCloseDiscardsQueuedPackets(t *testing.T) {
+	for range 100 {
+		flow, _ := NewPacketFlow(1)
+		if err := flow.PushInput(testPacket()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := flow.Write(testPacket()); err != nil {
+			t.Fatal(err)
+		}
+		flow.Close()
+		if _, err := flow.Read(make([]byte, MaxPacketSize)); !errors.Is(err, os.ErrClosed) {
+			t.Fatal("closed input returned queued packet")
+		}
+		if _, err := flow.PullOutput(); !errors.Is(err, os.ErrClosed) {
+			t.Fatal("closed output returned queued packet")
+		}
+	}
+}

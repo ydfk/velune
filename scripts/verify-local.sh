@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -z "$(printenv DEVELOPER_DIR || true)" ]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+cd "$ROOT"
+swift test
+scripts/core-go.sh test -race -tags no_easytier,with_low_memory ./...
+scripts/core-go.sh vet -tags no_easytier,with_low_memory ./...
+python3 scripts/generate-prototype-project.py
+for TARGET in macos ios-simulator ios; do
+  scripts/build-core-probe.sh "$TARGET"
+done
+for SCHEME in Velune-iOS-Probe Velune-iOS-Tunnel; do
+  xcodebuild -quiet -project VelunePrototype.xcodeproj -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/verification-ios CODE_SIGNING_ALLOWED=NO build
+done
+for SCHEME in Velune-Mac-Probe Velune-Mac-Tunnel; do
+  xcodebuild -quiet -project VelunePrototype.xcodeproj -scheme "$SCHEME" -configuration Debug -derivedDataPath .build/verification-mac CODE_SIGNING_ALLOWED=NO build
+done
+xcrun swiftc -target arm64-apple-macos26.0 -import-objc-header Prototypes/Apple/Bridge.h Sources/VeluneSync/EncryptedProfile.swift Sources/VeluneSync/RevisionDecision.swift Apple/Shared/PacketRuntime.swift Prototypes/Apple/RuntimeProbe.swift Prototypes/CLI/main.swift artifacts/core/macos/libVeluneProbe.a -Xlinker -lresolv -framework Security -framework CoreFoundation -o artifacts/mac-probe
+artifacts/mac-probe

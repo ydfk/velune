@@ -16,5 +16,7 @@ export CGO_CFLAGS="-isysroot $SDKROOT -target $CLANG_TARGET $MINIMUM"
 export CGO_LDFLAGS="$CGO_CFLAGS"
 mkdir -p "$ROOT/artifacts/core/$TARGET"
 cd "$ROOT/CoreBridge"
-go build -trimpath -tags no_easytier,with_low_memory -buildmode=c-archive -o "$ROOT/artifacts/core/$TARGET/libVeluneProbe.a" ./cmd/appleprobe
+"$ROOT/scripts/core-go.sh" build -trimpath -tags no_easytier,with_low_memory -buildmode=c-archive -o "$ROOT/artifacts/core/$TARGET/libVeluneProbe.a" ./cmd/appleprobe
 shasum -a 256 "$ROOT/artifacts/core/$TARGET/libVeluneProbe.a"
+
+python3 "$ROOT/scripts/write-build-manifest.py" "$TARGET" "$SDK"
