@@ -13,3 +13,6 @@ Config/Local.xcconfig
 *.mobileprovision
 *.provisionprofile
 secrets/
+
+# Python 辅助脚本缓存
+__pycache__/

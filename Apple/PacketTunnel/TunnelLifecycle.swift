@@ -8,6 +8,8 @@ final class TunnelLifecycle: @unchecked Sendable {
     private var stopping = false
     private var runtime: PacketRuntime?
     private var pump: PacketPump?
+    private var identity: TunnelIdentity?
+    private var healthy = false
 
     func begin() throws -> UUID {
         try lock.withLock {
@@ -19,10 +21,11 @@ final class TunnelLifecycle: @unchecked Sendable {
         }
     }
 
-    func register(_ runtime: PacketRuntime, token expected: UUID) -> Bool {
+    func register(_ runtime: PacketRuntime, identity: TunnelIdentity, token expected: UUID) -> Bool {
         lock.withLock {
             guard token == expected else { return false }
             self.runtime = runtime
+            self.identity = identity
             return true
         }
     }
@@ -32,13 +35,14 @@ final class TunnelLifecycle: @unchecked Sendable {
             guard token == expected else { return false }
             self.pump = pump
             starting = false
+            healthy = true
             return true
         }
     }
 
     func finishFailedStart(token expected: UUID) {
         lock.withLock {
-            if token == expected { token = nil; runtime = nil; pump = nil }
+            if token == expected { token = nil; runtime = nil; pump = nil; identity = nil; healthy = false }
             starting = false
         }
     }
@@ -46,6 +50,8 @@ final class TunnelLifecycle: @unchecked Sendable {
     func beginStop() {
         let previous = lock.withLock {
             stopping = true
+            healthy = false
+            identity = nil
             let result = (runtime, pump)
             token = nil
             runtime = nil
@@ -55,6 +61,16 @@ final class TunnelLifecycle: @unchecked Sendable {
         previous.1?.stop()
         previous.0?.stop()
     }
+
+    func report() -> ProviderReport {
+        lock.withLock {
+            let phase: ProviderPhase = stopping || (runtime != nil && !healthy && !starting) ? .stopping
+                : starting ? .starting : runtime != nil && healthy ? .running : .stopped
+            return ProviderReport(phase: phase, sessionID: token, identity: identity)
+        }
+    }
+
+    func markUnhealthy() { lock.withLock { healthy = false } }
 
     func finishStop() { lock.withLock { stopping = false } }
 }

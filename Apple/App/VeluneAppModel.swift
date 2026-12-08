@@ -1,0 +1,157 @@
+import Foundation
+import Observation
+
+@MainActor @Observable final class VeluneAppModel {
+    let tunnel = TunnelController(driver: SystemTunnelDriver())
+    var profiles: [ProfileRecord] = []
+    var selectedID: UUID?
+    var isBusy = false
+    var errorMessage: String?
+    var importPresented = false
+
+    @ObservationIgnored private var library: ProfileLibrary?
+    @ObservationIgnored private var preparer: CoreConfigurationPreparer?
+    @ObservationIgnored private var sharedContainer: URL?
+    @ObservationIgnored private var loaded = false
+
+    var selected: ProfileRecord? { profiles.first { $0.id == selectedID } }
+    var running: ProfileRecord? { profiles.first { $0.id == tunnel.activeIdentity?.profileID } }
+
+    func load() async {
+        guard !loaded else { return }
+        loaded = true
+        do {
+            var support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                     appropriateFor: nil, create: true).appendingPathComponent("Velune")
+            #if DEBUG && targetEnvironment(simulator)
+            if let value = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"], let id = UUID(uuidString: value) {
+                support = support.appendingPathComponent("UITests").appendingPathComponent(id.uuidString)
+            }
+            #endif
+            let validator = try CoreProfileValidator(directory: support.appendingPathComponent("validation"))
+            library = try ProfileLibrary(
+                root: support.appendingPathComponent("library"), secrets: KeychainProfileSecrets(),
+                fetcher: SubscriptionDownloader(), validator: validator
+            )
+            preparer = try CoreConfigurationPreparer(directory: support.appendingPathComponent("preparation"))
+            #if !targetEnvironment(simulator)
+            sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup)
+            #endif
+            if try await library?.retryRemovalCleanup() == false { errorMessage = "部分已删除配置的本地数据仍待清理，请稍后重试。" }
+            try await reload()
+        } catch { errorMessage = AppErrorText.message(error) }
+        await tunnel.refresh()
+    }
+
+    @discardableResult
+    func perform(_ action: @MainActor (ProfileLibrary) async throws -> Void) async -> Bool {
+        guard !isBusy, let library else { return false }
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            try await action(library)
+            try await reload()
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            errorMessage = AppErrorText.message(error)
+            return false
+        }
+    }
+
+    func select(_ id: UUID) async { _ = await perform { try await $0.select(id) } }
+
+    func remove(_ ids: [UUID]) async {
+        _ = await perform { library in
+            for id in ids {
+                if try await library.remove(id) == false { self.errorMessage = "配置已删除，部分本地数据将在稍后重试清理。" }
+            }
+        }
+    }
+
+    func connect() async {
+        let attempt = ConnectionSnapshotAttempt()
+        do {
+            try await tunnel.connect { [self] in
+                guard let library, let preparer, let id = selectedID, let record = selected else { throw AppSetupError.noProfile }
+                guard let sharedContainer else { throw AppSetupError.sharedContainerMissing }
+                let content = try await library.content(for: id)
+                let prepared = try await preparer.prepare(content)
+                guard try await library.records().first(where: { $0.id == id })?.revisionID == record.revisionID else {
+                    throw ProfileLibraryError.revisionConflict
+                }
+                try Task.checkCancellation()
+                let snapshot = RuntimeSnapshot(profileID: id, yaml: prepared.yaml, resources: prepared.resources)
+                let store = SnapshotStore(container: sharedContainer)
+                try await store.saveCandidate(snapshot)
+                try Task.checkCancellation()
+                try await store.activate(snapshot.revisionID)
+                attempt.revisionID = snapshot.revisionID
+                return TunnelIdentity(profileID: id, revisionID: snapshot.revisionID)
+            }
+        } catch is CancellationError {
+            await restorePreviousSnapshot(attempt.revisionID)
+        } catch {
+            errorMessage = AppErrorText.message(error)
+            await restorePreviousSnapshot(attempt.revisionID)
+        }
+    }
+
+    private func restorePreviousSnapshot(_ revision: UUID?) async {
+        guard let revision, let sharedContainer, !tunnel.systemStatus.isActive,
+              FileManager.default.fileExists(atPath: sharedContainer.appendingPathComponent("previous-snapshot.json").path)
+        else { return }
+        do { _ = try await SnapshotStore(container: sharedContainer).rollback(ifActiveRevisionID: revision) }
+        catch { errorMessage = "连接未完成，上一份运行配置的恢复也未完成，请重新选择配置后重试。" }
+    }
+
+    private func reload() async throws {
+        profiles = try await library?.records() ?? []
+        selectedID = try await library?.selectedProfileID()
+    }
+}
+
+@MainActor private final class ConnectionSnapshotAttempt { var revisionID: UUID? }
+
+private enum AppSetupError: Error, Equatable { case noProfile, sharedContainerMissing }
+
+enum AppErrorText {
+    static func message(_ error: any Error) -> String {
+        if let error = error as? CoreProfileValidationError { return error.errorDescription ?? "配置未通过检查。" }
+        if let error = error as? ResourcePreparationError { return error.errorDescription ?? "资源准备失败。" }
+        if let error = error as? SubscriptionDownloadError {
+            switch error {
+            case .secureTransportRequired: return "系统要求安全连接，请使用 HTTPS 订阅地址。"
+            case .httpStatus(let code): return "服务返回错误（\(code)），请稍后更新。"
+            case .oversized: return "下载内容超过容量限制。"
+            case .invalidURL: return "请检查订阅地址与请求设置。"
+            default: return "下载失败，请检查网络或稍后重试。"
+            }
+        }
+        if let error = error as? ProfileLibraryError {
+            switch error {
+            case .invalidName: return "请输入不超过 120 字的配置名称。"
+            case .revisionConflict: return "配置在操作期间已变化，请重新打开后重试。"
+            case .remoteReadOnly: return "请先复制为本地配置，再进行编辑。"
+            case .credentialsUnavailable: return "无法访问本机钥匙串，请检查系统解锁与签名状态。"
+            case .notFound: return "这份配置已被删除。"
+            default: return "无法保存配置，请检查文件或稍后重试。"
+            }
+        }
+        if let error = error as? TunnelControlError {
+            switch error {
+            case .unsupportedEnvironment: return "模拟器可验证配置管理，系统隧道需要在真实设备上验证。"
+            case .extensionApprovalRequired: return "请在系统设置中允许 Velune 网络扩展；若系统提示重启，请先完成重启。"
+            case .providerMismatch: return "运行中的配置与本次请求不一致，请断开后重试。"
+            case .busy: return "连接操作仍在进行，请稍候。"
+            default: return "连接未完成，请检查系统 VPN 授权与网络后重试。"
+            }
+        }
+        if let error = error as? AppSetupError {
+            return error == .noProfile ? "请先导入并选择一份配置。" : "共享容器不可用，请检查 App Group 签名能力。"
+        }
+        return "操作未完成，请稍后重试。"
+    }
+}

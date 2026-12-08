@@ -1,0 +1,149 @@
+import SwiftUI
+
+private enum MainSection: String, CaseIterable, Identifiable {
+    case overview = "概览", profiles = "配置", settings = "设置"
+    var id: Self { self }
+    var symbol: String {
+        switch self { case .overview: "water.waves"; case .profiles: "square.stack"; case .settings: "gearshape" }
+    }
+}
+
+struct VeluneRootView: View {
+    @Bindable var model: VeluneAppModel
+    @State private var section: MainSection? = .overview
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Group {
+            #if os(macOS)
+            NavigationSplitView {
+                List(MainSection.allCases, selection: $section) { item in Label(item.rawValue, systemImage: item.symbol).tag(item) }
+                    .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+                    .navigationTitle("Velune")
+            } detail: {
+                NavigationStack { content(section ?? .overview) }
+            }
+            #else
+            TabView {
+                Tab("概览", systemImage: "water.waves") { NavigationStack { content(.overview) } }
+                Tab("配置", systemImage: "square.stack") { NavigationStack { content(.profiles) } }
+                Tab("设置", systemImage: "gearshape") { NavigationStack { content(.settings) } }
+            }
+            #endif
+        }
+        .sheet(isPresented: $model.importPresented) { ImportProfileView(model: model) }
+        .alert("未完成操作", isPresented: Binding(get: { model.errorMessage != nil && !model.importPresented }, set: { if !$0 { model.errorMessage = nil } })) {
+            Button("好", role: .cancel) { model.errorMessage = nil }
+        } message: { Text(model.errorMessage ?? "") }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await model.tunnel.refresh()
+                do { try await Task.sleep(for: .seconds(model.tunnel.canDisconnect ? 2 : 15)) }
+                catch { return }
+            }
+        }
+    }
+
+    @ViewBuilder private func content(_ section: MainSection) -> some View {
+        switch section {
+        case .overview: VeluneOverviewView(model: model)
+        case .profiles: ProfileListView(model: model)
+        case .settings: VeluneSettingsView()
+        }
+    }
+}
+
+struct VeluneOverviewView: View {
+    @Bindable var model: VeluneAppModel
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 20) {
+                    Image(systemName: "water.waves")
+                        .font(.system(.largeTitle, design: .rounded))
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                    Text(statusTitle).font(.title2.weight(.semibold))
+                    if model.tunnel.canDisconnect {
+                        Button("断开连接", systemImage: "power") { Task { await model.tunnel.disconnect() } }
+                            .buttonStyle(.glass)
+                            .controlSize(.large)
+                    } else {
+                        Button("连接", systemImage: "power") { Task { await model.connect() } }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.large)
+                            .disabled(model.selected == nil || !model.tunnel.canConnect || model.isBusy)
+                    }
+                    if model.tunnel.phase == .unavailable {
+                        Text("模拟器可管理配置，连接需使用真实设备。")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+            }
+            Section("当前配置") {
+                if model.profiles.isEmpty {
+                    ContentUnavailableView {
+                        Label("从一份配置开始", systemImage: "square.stack")
+                    } description: {
+                        Text("导入订阅链接或本地 YAML，管理你的连接。")
+                    } actions: {
+                        Button("导入配置") { model.importPresented = true }.buttonStyle(.bordered)
+                    }
+                } else {
+                    Picker("下次连接使用", selection: Binding(get: { model.selectedID }, set: { id in
+                        if let id { Task { await model.select(id) } }
+                    })) {
+                        Text("选择配置").tag(nil as UUID?)
+                        ForEach(model.profiles) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                    .disabled(model.isBusy)
+                    if let running = model.running { LabeledContent("正在使用", value: running.name) }
+                }
+            }
+            if let failure = model.tunnel.failure, failure != .unsupportedEnvironment {
+                Section {
+                    Label(AppErrorText.message(failure), systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("微澜")
+        .toolbar { Button("导入配置", systemImage: "plus") { model.importPresented = true }.accessibilityIdentifier("import-profile") }
+    }
+
+    private var statusTitle: String {
+        switch model.tunnel.phase {
+        case .unconfigured, .disconnected: "未连接"
+        case .preparing: "正在准备配置"
+        case .starting, .connecting: "正在连接"
+        case .verifying: "正在确认连接"
+        case .connected: "隧道已连接"
+        case .reasserting: "正在恢复连接"
+        case .disconnecting: "正在断开"
+        case .unavailable: "未连接"
+        case .failed: "连接未完成"
+        }
+    }
+}
+
+struct VeluneSettingsView: View {
+    var body: some View {
+        Form {
+            Section("同步") {
+                LabeledContent("iCloud", value: "尚未可用")
+                Text("此开发版本尚未提供跨设备同步。").font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("关于") {
+                LabeledContent("Velune", value: "0.1.0")
+                LabeledContent("Mihomo", value: "1.19.34")
+                Text("包含日志并发修复补丁。").font(.footnote).foregroundStyle(.secondary)
+                Link("查看内核源代码", destination: URL(string: "https://github.com/MetaCubeX/mihomo/tree/v1.19.34")!)
+            }
+        }.formStyle(.grouped).navigationTitle("设置")
+    }
+}

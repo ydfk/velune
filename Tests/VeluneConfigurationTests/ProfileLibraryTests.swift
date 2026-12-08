@@ -267,3 +267,18 @@ extension ProfileLibraryTests {
         }
     }
 }
+
+extension ProfileLibraryTests {
+    @Test func staleEditorRevisionCannotOverwriteNewerContent() async throws {
+        try await withRoot { root in
+            let library = try ProfileLibrary(root: root, secrets: FixtureSecrets(), fetcher: FixtureFetcher([]), validator: FixtureValidator())
+            let first = try await library.importLocal(name: "Local", content: original)
+            let updated = try await library.editLocal(first.id, content: Data("new version".utf8), expectedRevisionID: first.revisionID)
+            await #expect(throws: ProfileLibraryError.revisionConflict) {
+                try await library.editLocal(first.id, content: Data("stale editor".utf8), expectedRevisionID: first.revisionID)
+            }
+            #expect(try await library.content(for: first.id) == Data("new version".utf8))
+            #expect(try await library.records().first?.revisionID == updated.revisionID)
+        }
+    }
+}

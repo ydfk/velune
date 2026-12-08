@@ -9,5 +9,5 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>NetworkExtension</key><dict>
 <key>NEProviderClasses</key><dict><key>com.apple.networkextension.packet-tunnel</key><string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string></dict>
-<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)dev.velune.prototype.tunnel</string>
+<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 </dict></dict></plist>

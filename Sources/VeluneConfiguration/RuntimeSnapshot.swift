@@ -222,6 +222,11 @@ public actor SnapshotStore {
         return previous
     }
 
+    public func rollback(ifActiveRevisionID expected: UUID) throws -> RuntimeSnapshot? {
+        guard try SnapshotReader.active(in: container).revisionID == expected else { return nil }
+        return try rollback()
+    }
+
     public func active() throws -> RuntimeSnapshot {
         try SnapshotReader.active(in: container)
     }

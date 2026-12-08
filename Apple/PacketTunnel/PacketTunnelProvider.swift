@@ -16,11 +16,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         do {
             guard let configuration = protocolConfiguration as? NETunnelProviderProtocol,
                   let group = configuration.providerConfiguration?["appGroup"] as? String,
-                  group == "group.dev.velune.shared",
+                  group == TunnelIdentifiers.appGroup,
                   let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
             else { throw TunnelSetupError.missingConfiguration }
             // 只读取共享容器内的固定快照，不接受来自 URL 或启动参数的任意文件路径。
             let snapshot = try SnapshotReader.activeConfiguration(in: container)
+            if let profile = options?["profileID"] as? String, let revision = options?["revisionID"] as? String {
+                guard UUID(uuidString: profile) == snapshot.profileID, UUID(uuidString: revision) == snapshot.revisionID else {
+                    throw TunnelSetupError.missingConfiguration
+                }
+            } else if options?["profileID"] != nil || options?["revisionID"] != nil {
+                throw TunnelSetupError.missingConfiguration
+            }
+            let identity = TunnelIdentity(profileID: snapshot.profileID, revisionID: snapshot.revisionID)
             let content = snapshot.yaml
             let interface = try await physicalInterface()
             let runtime = try PacketRuntime(
@@ -30,7 +38,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             )
             guard runtime.dnsReady else { runtime.stop(); throw PacketRuntimeError.invalidConfiguration }
             pendingRuntime = runtime
-            guard lifecycle.register(runtime, token: token) else { throw CancellationError() }
+            guard lifecycle.register(runtime, identity: identity, token: token) else { throw CancellationError() }
             let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "192.0.2.1")
             let ipv4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.255.252"])
             ipv4.includedRoutes = [NEIPv4Route.default()]
@@ -44,6 +52,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             settings.mtu = 1500
             try await setTunnelNetworkSettings(settings)
             let created = PacketPump(flow: packetFlow, runtime: runtime) { [weak self] in
+                self?.lifecycle.markUnhealthy()
                 self?.cancelTunnelWithError(PacketRuntimeError.stopped)
             }
             guard lifecycle.activate(created, token: token) else { throw CancellationError() }
@@ -60,6 +69,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         lifecycle.beginStop()
         try? await setTunnelNetworkSettings(nil)
         lifecycle.finishStop()
+    }
+
+    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
+        guard let request = try? TunnelMessageCodec.request(from: messageData) else {
+            completionHandler?(nil)
+            return
+        }
+        let reply = TunnelReply(requestID: request.id, report: lifecycle.report())
+        completionHandler?(try? TunnelMessageCodec.encode(reply))
     }
 
     private func physicalInterface() async throws -> String {

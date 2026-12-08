@@ -33,10 +33,12 @@
 | --- | --- |
 | Velune-iOS-Probe | iOS 技术验证页面 |
 | Velune-Mac-Probe | macOS 技术验证页面 |
-| Velune-iOS-Tunnel | iOS Packet Tunnel app extension，当前独立构建 |
-| Velune-Mac-Tunnel | macOS system extension，当前独立构建 |
+| Velune-iOS | 正式 iPhone 宿主，嵌入 Packet Tunnel |
+| Velune-Mac | 正式 Mac 宿主，嵌入 system extension |
+| Velune-iOS-Tunnel | iOS Packet Tunnel app extension，可独立构建 |
+| Velune-Mac-Tunnel | macOS system extension，可独立构建 |
 
-隧道目标尚未嵌入正式宿主、完成签名或安装激活。当前扩展要求启用 DNS，接受静态配置与准备完成的 inline provider 配置；外部 provider 必须先经宿主冻结，详见 [资源准备](PROVIDER_RESOURCES.md)。
+隧道已嵌入正式宿主并检查包结构；真实签名与系统激活尚待验证。正式宿主和连接模块见 [宿主说明](HOST_AND_TUNNEL.md)。当前扩展要求启用 DNS，接受静态配置与准备完成的 inline provider 配置；外部 provider 必须先经宿主冻结，详见 [资源准备](PROVIDER_RESOURCES.md)。
 
 最低系统 26、arm64；当前 Xcode 27.2、Swift 6.4.2、Go 1.26.5。通过 DEVELOPER_DIR 指定 Xcode，不修改全局设置。
 
@@ -60,7 +62,7 @@ VeluneConfiguration 提供 SnapshotStore 和 SnapshotReader：
 
 ## 签名与 iCloud
 
-Team ID：B6AA23TY3H。Bundle ID dev.velune.prototype、App Group group.dev.velune.shared、容器 iCloud.dev.velune.prototype 均为候选，注册和能力未验证。
+Team ID：B6AA23TY3H。正式 Bundle ID dev.velune / dev.velune.tunnel，探针 dev.velune.prototype；App Group group.dev.velune.shared、容器 iCloud.dev.velune.prototype 均为候选，注册和能力未验证。
 
 可选编译条件 VELUNE_CLOUDKIT_PROBE 与 Config/CloudProbe.entitlements 用于合成配置探针。真正执行需要匹配签名、CloudKit/Keychain 能力，以及测试环境登录同一 Apple Account 并启用钥匙串。跨设备读回成功前不能记为同步完成。
 

@@ -96,3 +96,22 @@ extension SnapshotStoreTests {
         }
     }
 }
+
+extension SnapshotStoreTests {
+    @Test func conditionalRollbackCannotReplaceANewerActivation() async throws {
+        try await withDirectory { directory in
+            let store = SnapshotStore(container: directory)
+            let first = RuntimeSnapshot(profileID: UUID(), yaml: Data("first".utf8))
+            let second = RuntimeSnapshot(profileID: first.profileID, yaml: Data("second".utf8))
+            for snapshot in [first, second] {
+                try await store.saveCandidate(snapshot)
+                try await store.activate(snapshot.revisionID)
+            }
+            #expect(try await store.rollback(ifActiveRevisionID: first.revisionID) == nil)
+            #expect(try await store.active() == second)
+            #expect(try await store.rollback(ifActiveRevisionID: second.revisionID) == first)
+            #expect(try await store.rollback(ifActiveRevisionID: second.revisionID) == nil)
+            #expect(try await store.active() == first)
+        }
+    }
+}

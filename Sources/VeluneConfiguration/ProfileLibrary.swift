@@ -141,10 +141,11 @@ public actor ProfileLibrary {
     }
 
     @discardableResult
-    public func editLocal(_ id: UUID, content: Data) async throws -> ProfileRecord {
+    public func editLocal(_ id: UUID, content: Data, expectedRevisionID: UUID? = nil) async throws -> ProfileRecord {
         let original = try entity(id)
         guard original.source == ProfileSourceKind.local.rawValue else { throw ProfileLibraryError.remoteReadOnly }
         let baseRevision = original.revisionID
+        guard expectedRevisionID == nil || expectedRevisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }
         try await validate(content)
         let latest = try entity(id)
         guard latest.revisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }

@@ -6,11 +6,14 @@ let package = Package(
     platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [
         .library(name: "VeluneSync", targets: ["VeluneSync"]),
-        .library(name: "VeluneConfiguration", targets: ["VeluneConfiguration"])
+        .library(name: "VeluneConfiguration", targets: ["VeluneConfiguration"]),
+        .library(name: "VeluneTunnel", targets: ["VeluneTunnel"])
     ],
     targets: [
         .target(name: "VeluneSync"),
         .target(name: "VeluneConfiguration"),
+        .target(name: "VeluneTunnel"),
+        .testTarget(name: "VeluneTunnelTests", dependencies: ["VeluneTunnel"]),
         .testTarget(name: "VeluneConfigurationTests", dependencies: ["VeluneConfiguration"]),
         .testTarget(name: "VeluneSyncTests", dependencies: ["VeluneSync"])
     ]
