@@ -1,0 +1,34 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+810DFD0CD6189B20BD50D1BF = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Prototypes/Apple/VelunePrototypeApp.swift"; sourceTree = SOURCE_ROOT; };
+BBB6096A505D4F0B79DA88B2 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/VeluneSync/EncryptedProfile.swift"; sourceTree = SOURCE_ROOT; };
+BB5A299C8AC0011BED9B5356 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/VeluneSync/RevisionDecision.swift"; sourceTree = SOURCE_ROOT; };
+9414E20EB9326208F305FFA5 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Prototypes/Apple/CloudProbe.swift"; sourceTree = SOURCE_ROOT; };
+D6D2A14C0A920E239FB7BD49 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Prototype.xcconfig; sourceTree = SOURCE_ROOT; };
+9A0B4BCF55D7A08F47386322 = { isa = PBXBuildFile; fileRef = 810DFD0CD6189B20BD50D1BF; };
+B9CCB96DDFD07D68AD16A33D = { isa = PBXBuildFile; fileRef = BBB6096A505D4F0B79DA88B2; };
+5D8004415CCAA16CD8D570B0 = { isa = PBXBuildFile; fileRef = BB5A299C8AC0011BED9B5356; };
+86B987DD2744294D45DFFE7A = { isa = PBXBuildFile; fileRef = 9414E20EB9326208F305FFA5; };
+14C7F54B6FD8F777661DFD1A = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (9A0B4BCF55D7A08F47386322,B9CCB96DDFD07D68AD16A33D,5D8004415CCAA16CD8D570B0,86B987DD2744294D45DFFE7A); runOnlyForDeploymentPostprocessing = 0; };
+78C35CCEF3B24CD6D7CBA40F = { isa = PBXFileReference; explicitFileType = wrapper.application; path = "Velune-iOS-Probe.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+8AE9FDA2AF0013C46A0F4F70 = { isa = XCBuildConfiguration; baseConfigurationReference = D6D2A14C0A920E239FB7BD49; buildSettings = { SDKROOT = iphoneos; CORE_PLATFORM = ios; PRODUCT_NAME = "$(TARGET_NAME)"; "CORE_PLATFORM[sdk=iphonesimulator*]" = "ios-simulator"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+1D1C7B39F3277C841A07D213 = { isa = XCBuildConfiguration; baseConfigurationReference = D6D2A14C0A920E239FB7BD49; buildSettings = { SDKROOT = iphoneos; CORE_PLATFORM = ios; PRODUCT_NAME = "$(TARGET_NAME)"; "CORE_PLATFORM[sdk=iphonesimulator*]" = "ios-simulator"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; }; name = Release; };
+5FB2A2291B7AA71853486D60 = { isa = XCConfigurationList; buildConfigurations = (8AE9FDA2AF0013C46A0F4F70,1D1C7B39F3277C841A07D213); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+CE8BFF31C33E52B334DB5650 = { isa = PBXNativeTarget; buildConfigurationList = 5FB2A2291B7AA71853486D60; buildPhases = (14C7F54B6FD8F777661DFD1A); buildRules = (); dependencies = (); name = "Velune-iOS-Probe"; productName = "Velune-iOS-Probe"; productReference = 78C35CCEF3B24CD6D7CBA40F; productType = "com.apple.product-type.application"; };
+99C112D40289BFFE4BC47D66 = { isa = PBXBuildFile; fileRef = 810DFD0CD6189B20BD50D1BF; };
+24CE7439CFA3CDFDF1634D80 = { isa = PBXBuildFile; fileRef = BBB6096A505D4F0B79DA88B2; };
+DAF87229B5BB0E756F8251EE = { isa = PBXBuildFile; fileRef = BB5A299C8AC0011BED9B5356; };
+E1C1A4D8F05D4F8F1A4A3CC7 = { isa = PBXBuildFile; fileRef = 9414E20EB9326208F305FFA5; };
+D7AA9C1A26EB6B86E97E44AD = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (99C112D40289BFFE4BC47D66,24CE7439CFA3CDFDF1634D80,DAF87229B5BB0E756F8251EE,E1C1A4D8F05D4F8F1A4A3CC7); runOnlyForDeploymentPostprocessing = 0; };
+567C8D0F6E22F567B3B60BC2 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = "Velune-Mac-Probe.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+991C9215537D25C925DBD959 = { isa = XCBuildConfiguration; baseConfigurationReference = D6D2A14C0A920E239FB7BD49; buildSettings = { SDKROOT = macosx; CORE_PLATFORM = macos; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+FDBD41DA49D7F8010F4850CB = { isa = XCBuildConfiguration; baseConfigurationReference = D6D2A14C0A920E239FB7BD49; buildSettings = { SDKROOT = macosx; CORE_PLATFORM = macos; PRODUCT_NAME = "$(TARGET_NAME)"; }; name = Release; };
+808EE7F329BEEEC8A7C16A1A = { isa = XCConfigurationList; buildConfigurations = (991C9215537D25C925DBD959,FDBD41DA49D7F8010F4850CB); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+CC87E9398E1DBD04249AEEA0 = { isa = PBXNativeTarget; buildConfigurationList = 808EE7F329BEEEC8A7C16A1A; buildPhases = (D7AA9C1A26EB6B86E97E44AD); buildRules = (); dependencies = (); name = "Velune-Mac-Probe"; productName = "Velune-Mac-Probe"; productReference = 567C8D0F6E22F567B3B60BC2; productType = "com.apple.product-type.application"; };
+0A3E27B8CA818264D75C8D81 = { isa = PBXGroup; children = (78C35CCEF3B24CD6D7CBA40F,567C8D0F6E22F567B3B60BC2); name = Products; sourceTree = "<group>"; };
+0035FE99EA2940F7FA633A58 = { isa = PBXGroup; children = (810DFD0CD6189B20BD50D1BF,BBB6096A505D4F0B79DA88B2,BB5A299C8AC0011BED9B5356,9414E20EB9326208F305FFA5,D6D2A14C0A920E239FB7BD49,0A3E27B8CA818264D75C8D81); sourceTree = "<group>"; };
+73EBF6644258C120893E685D = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; }; name = Debug; };
+0B0C687DF8B6B8DC790B519C = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; }; name = Release; };
+AAB2723FF2C8E6D1C298C1E4 = { isa = XCConfigurationList; buildConfigurations = (73EBF6644258C120893E685D,0B0C687DF8B6B8DC790B519C); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+244210E48437B6556980A702 = { isa = PBXProject; attributes = { LastUpgradeCheck = 2720; }; buildConfigurationList = AAB2723FF2C8E6D1C298C1E4; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; knownRegions = (en, "zh-Hans", Base); mainGroup = 0035FE99EA2940F7FA633A58; productRefGroup = 0A3E27B8CA818264D75C8D81; projectDirPath = ""; projectRoot = ""; targets = (CE8BFF31C33E52B334DB5650,CC87E9398E1DBD04249AEEA0); };
+}; rootObject = 244210E48437B6556980A702; }

@@ -1,0 +1,15 @@
+# 构建产物与研究依赖
+.build/
+DerivedData/
+artifacts/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+# 本机签名与敏感资料
+Config/Local.xcconfig
+.env
+.env.*
+*.p12
+*.mobileprovision
+*.provisionprofile
+secrets/
