@@ -1,0 +1,164 @@
+import Foundation
+
+public enum ProxyMode: String, Codable, CaseIterable, Sendable {
+    case rule, global, direct
+}
+
+public struct CoreControlRequest: Codable, Equatable, Sendable {
+    public enum Command: String, Codable, Sendable { case groups, members, select, mode, setMode, delay }
+    public let command: Command
+    public var group: String?
+    public var node: String?
+    public var mode: ProxyMode?
+    public var query: String?
+    public var offset: Int?
+    public var limit: Int?
+    public var url: String?
+    public var timeoutMilliseconds: Int?
+
+    public init(_ command: Command, group: String? = nil, node: String? = nil, mode: ProxyMode? = nil,
+                query: String? = nil, offset: Int? = nil, limit: Int? = nil, url: String? = nil,
+                timeoutMilliseconds: Int? = nil) {
+        self.command = command; self.group = group; self.node = node; self.mode = mode
+        self.query = query; self.offset = offset; self.limit = limit; self.url = url
+        self.timeoutMilliseconds = timeoutMilliseconds
+    }
+
+    public var isValid: Bool {
+        guard (offset ?? 0) >= 0, (1...32).contains(limit ?? 16), (query?.utf8.count ?? 0) <= 128,
+              [group, node].compactMap({ $0 }).allSatisfy({ !$0.isEmpty && $0.utf8.count <= 512 && !$0.utf8.contains(where: { $0 == 0 || $0 == 10 || $0 == 13 }) }),
+              (url?.utf8.count ?? 0) <= 4096 else { return false }
+        switch command {
+        case .groups, .mode: return true
+        case .members: return group != nil
+        case .select: return group != nil && node != nil
+        case .setMode: return mode != nil
+        case .delay: return group != nil && node != nil && (100...5000).contains(timeoutMilliseconds ?? 3000)
+        }
+    }
+}
+
+public struct ProxyGroupSummary: Codable, Equatable, Identifiable, Sendable {
+    public let name: String
+    public let type: String
+    public let selected: String
+    public let selectable: Bool
+    public let hidden: Bool
+    public let memberCount: Int
+    public var id: String { name }
+
+    public init(name: String, type: String, selected: String, selectable: Bool, hidden: Bool = false, memberCount: Int) {
+        self.name = name; self.type = type; self.selected = selected; self.selectable = selectable
+        self.hidden = hidden; self.memberCount = memberCount
+    }
+}
+
+public struct ProxyMemberSummary: Codable, Equatable, Sendable {
+    public let name: String
+    public let type: String
+    public let isGroup: Bool
+    public let supportsUDP: Bool
+
+    public init(name: String, type: String, isGroup: Bool = false, supportsUDP: Bool = true) {
+        self.name = name; self.type = type; self.isGroup = isGroup; self.supportsUDP = supportsUDP
+    }
+}
+
+public struct ProxyGroupPage: Codable, Equatable, Sendable {
+    public let items: [ProxyGroupSummary]
+    public let total: Int
+    public let nextOffset: Int?
+
+    public init(items: [ProxyGroupSummary], total: Int, nextOffset: Int? = nil) {
+        self.items = items; self.total = total; self.nextOffset = nextOffset
+    }
+}
+
+public struct ProxyMemberPage: Codable, Equatable, Sendable {
+    public let group: ProxyGroupSummary
+    public let items: [ProxyMemberSummary]
+    public let total: Int
+    public let nextOffset: Int?
+
+    public init(group: ProxyGroupSummary, items: [ProxyMemberSummary], total: Int, nextOffset: Int? = nil) {
+        self.group = group; self.items = items; self.total = total; self.nextOffset = nextOffset
+    }
+}
+
+public struct ProxyMeasurement: Codable, Equatable, Sendable {
+    public let node: String
+    public let durationMilliseconds: UInt16
+    public init(node: String, durationMilliseconds: UInt16) { self.node = node; self.durationMilliseconds = durationMilliseconds }
+}
+
+public enum CoreControlFailure: String, Error, Codable, Sendable {
+    case invalidRequest, notRunning, notFound, notSelectable, busy, timeout, testFailed, tooLarge
+}
+
+public struct CoreControlReply: Codable, Equatable, Sendable {
+    public let error: CoreControlFailure?
+    public let mode: ProxyMode?
+    public let groups: ProxyGroupPage?
+    public let members: ProxyMemberPage?
+    public let selection: ProxyGroupSummary?
+    public let measurement: ProxyMeasurement?
+
+    public init(error: CoreControlFailure? = nil, mode: ProxyMode? = nil, groups: ProxyGroupPage? = nil,
+                members: ProxyMemberPage? = nil, selection: ProxyGroupSummary? = nil, measurement: ProxyMeasurement? = nil) {
+        self.error = error; self.mode = mode; self.groups = groups; self.members = members
+        self.selection = selection; self.measurement = measurement
+    }
+
+    public func validate(for request: CoreControlRequest) throws {
+        let count = [mode != nil, groups != nil, members != nil, selection != nil, measurement != nil].filter({ $0 }).count
+        if let error {
+            guard count == 0 else { throw TunnelMessageError.invalidMessage }
+            throw error
+        }
+        guard count == 1 else { throw TunnelMessageError.invalidMessage }
+        switch request.command {
+        case .mode, .setMode:
+            guard mode != nil, request.command != .setMode || mode == request.mode else { throw TunnelMessageError.invalidMessage }
+        case .groups:
+            guard let groups else { throw TunnelMessageError.invalidMessage }
+            try Self.validatePage(total: groups.total, count: groups.items.count, next: groups.nextOffset, request: request)
+        case .members:
+            guard let members, members.group.name == request.group else { throw TunnelMessageError.invalidMessage }
+            try Self.validatePage(total: members.total, count: members.items.count, next: members.nextOffset, request: request)
+        case .select:
+            guard selection?.name == request.group, selection?.selected == request.node, selection?.selectable == true else { throw TunnelMessageError.invalidMessage }
+        case .delay:
+            guard measurement?.node == request.node else { throw TunnelMessageError.invalidMessage }
+        }
+    }
+
+    private static func validatePage(total: Int, count: Int, next: Int?, request: CoreControlRequest) throws {
+        let offset = request.offset ?? 0
+        guard total >= offset, count <= (request.limit ?? 16), count <= total - offset else { throw TunnelMessageError.invalidMessage }
+        if let next {
+            guard count > 0, next == offset + count, next < total else { throw TunnelMessageError.invalidMessage }
+        } else if count != total - offset { throw TunnelMessageError.invalidMessage }
+    }
+}
+
+public enum CoreControlCodec {
+    public static let maximumBytes = 12288
+
+    public static func encode(_ request: CoreControlRequest) throws -> Data {
+        guard request.isValid else { throw CoreControlFailure.invalidRequest }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let encoded = try encoder.encode(request)
+        guard encoded.count <= maximumBytes else { throw TunnelMessageError.oversizedMessage }
+        return encoded
+    }
+
+    public static func reply(from content: Data, matching request: CoreControlRequest) throws -> CoreControlReply {
+        guard content.count <= maximumBytes else { throw TunnelMessageError.oversizedMessage }
+        let reply: CoreControlReply
+        do { reply = try JSONDecoder().decode(CoreControlReply.self, from: content) }
+        catch { throw TunnelMessageError.invalidMessage }
+        try reply.validate(for: request)
+        return reply
+    }
+}

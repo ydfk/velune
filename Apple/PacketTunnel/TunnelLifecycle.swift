@@ -70,6 +70,13 @@ final class TunnelLifecycle: @unchecked Sendable {
         }
     }
 
+    func controlRuntime(for request: TunnelRequest) -> PacketRuntime? {
+        lock.withLock {
+            guard !starting, !stopping, healthy, token == request.sessionID, identity == request.identity else { return nil }
+            return runtime
+        }
+    }
+
     func markUnhealthy() { lock.withLock { healthy = false } }
 
     func finishStop() { lock.withLock { stopping = false } }

@@ -8,7 +8,15 @@ private enum TunnelSetupError: Error {
 }
 
 final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
-    private let lifecycle = TunnelLifecycle()
+    private let lifecycle: TunnelLifecycle
+    private let controls: ProviderControlService
+
+    override init() {
+        let lifecycle = TunnelLifecycle()
+        self.lifecycle = lifecycle
+        controls = ProviderControlService(lifecycle: lifecycle)
+        super.init()
+    }
 
     nonisolated(nonsending) override func startTunnel(options: [String: NSObject]? = nil) async throws {
         let token = try lifecycle.begin()
@@ -72,12 +80,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
-        guard let request = try? TunnelMessageCodec.request(from: messageData) else {
-            completionHandler?(nil)
-            return
-        }
-        let reply = TunnelReply(requestID: request.id, report: lifecycle.report())
-        completionHandler?(try? TunnelMessageCodec.encode(reply))
+        controls.handle(messageData, completion: completionHandler)
     }
 
     private func physicalInterface() async throws -> String {

@@ -1,0 +1,55 @@
+--- a/adapter/outboundgroup/selector.go
++++ b/adapter/outboundgroup/selector.go
+@@ -5,6 +5,7 @@
+ 	"encoding/json"
+ 	"errors"
+ 
++	"github.com/metacubex/mihomo/common/atomic"
+ 	C "github.com/metacubex/mihomo/constant"
+ 	P "github.com/metacubex/mihomo/constant/provider"
+ )
+@@ -16,7 +17,7 @@
+ type Selector struct {
+ 	*GroupBase
+ 	disableUDP bool
+-	selected   string
++	selected   atomic.TypedValue[string]
+ 	testUrl    string
+ }
+ 
+@@ -83,7 +84,7 @@
+ func (s *Selector) Set(name string) error {
+ 	for _, proxy := range s.GetProxies(false) {
+ 		if proxy.Name() == name {
+-			s.selected = name
++			s.selected.Store(name)
+ 			return nil
+ 		}
+ 	}
+@@ -92,7 +93,7 @@
+ }
+ 
+ func (s *Selector) ForceSet(name string) {
+-	s.selected = name
++	s.selected.Store(name)
+ }
+ 
+ // Unwrap implements C.ProxyAdapter
+@@ -103,7 +104,7 @@
+ func (s *Selector) selectedProxy(touch bool) C.Proxy {
+ 	proxies := s.GetProxies(touch)
+ 	for _, proxy := range proxies {
+-		if proxy.Name() == s.selected {
++		if proxy.Name() == s.selected.Load() {
+ 			return proxy
+ 		}
+ 	}
+@@ -134,7 +135,7 @@
+ 			EmptyFallback:  emptyFallback,
+ 			Providers:      providers,
+ 		}),
+-		selected:   selectorOption.DefaultSelected,
++		selected:   atomic.NewTypedValue(selectorOption.DefaultSelected),
+ 		disableUDP: option.DisableUDP,
+ 		testUrl:    option.URL,
+ 	}, nil

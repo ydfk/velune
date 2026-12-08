@@ -22,10 +22,14 @@ var ErrAlreadyRunning = errors.New("a Mihomo runtime is already active")
 var ErrNotRunning = errors.New("runtime is not running")
 
 type Runtime struct {
-	flow          *PacketFlow
-	stack         tun.Stack
-	configuration *config.Config
-	changes       []string
+	flow           *PacketFlow
+	stack          tun.Stack
+	configuration  *config.Config
+	changes        []string
+	controlContext context.Context
+	controlCancel  context.CancelFunc
+	controlSlots   chan struct{}
+	controlJobs    sync.WaitGroup
 }
 
 func ValidateConfiguration(content []byte, directory string) ([]string, error) {
@@ -80,7 +84,8 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 		executor.Shutdown()
 		return nil, err
 	}
-	runtime := &Runtime{flow: flow, stack: stack, configuration: cfg, changes: changes}
+	controlContext, controlCancel := context.WithCancel(context.Background())
+	runtime := &Runtime{controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, configuration: cfg, changes: changes}
 	activeRuntime = runtime
 	committed = true
 	return runtime, nil
@@ -104,10 +109,12 @@ func (r *Runtime) Stop() error {
 	if activeRuntime != r {
 		return nil
 	}
+	r.controlCancel()
 	tunnel.OnSuspend()
 	r.flow.Close()
 	err := r.stack.Close()
 	statistic.DefaultManager.Range(func(connection statistic.Tracker) bool { connection.Close(); return true })
+	r.controlJobs.Wait()
 	resolver.ResetConnection()
 	executor.Shutdown()
 	closeConfiguration(r.configuration)

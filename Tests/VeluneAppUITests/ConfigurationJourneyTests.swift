@@ -39,3 +39,35 @@ final class ConfigurationJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["还没有配置"].waitForExistence(timeout: 10))
     }
 }
+
+extension ConfigurationJourneyTests {
+    @MainActor func testSyntheticCoreNodeChoiceAndModeAcknowledgement() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launchEnvironment["VELUNE_UI_TEST_NODES"] = "1"
+        app.launch()
+        let tab = app.tabBars.buttons["节点"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15))
+        tab.tap()
+        XCTAssertTrue(app.staticTexts["合成配置测试，不建立系统隧道。"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Choice"].waitForExistence(timeout: 10))
+        let mode = app.buttons["proxy-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        mode.tap()
+        app.buttons["全局"].tap()
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        XCTAssertTrue(mode.label.contains("全局") || (mode.value as? String)?.contains("全局") == true)
+        app.staticTexts["Choice"].tap()
+        let node = app.buttons["选择 B"]
+        XCTAssertTrue(node.waitForExistence(timeout: 10))
+        node.tap()
+        let selected = app.descendants(matching: .any)["current-node"].firstMatch
+        let acknowledged = NSPredicate(format: "value == %@", "B")
+        expectation(for: acknowledged, evaluatedWith: selected)
+        waitForExpectations(timeout: 10)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Synthetic core choice B acknowledged"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+}

@@ -1,10 +1,10 @@
 import SwiftUI
 
 private enum MainSection: String, CaseIterable, Identifiable {
-    case overview = "概览", profiles = "配置", settings = "设置"
+    case overview = "概览", nodes = "节点", profiles = "配置", settings = "设置"
     var id: Self { self }
     var symbol: String {
-        switch self { case .overview: "water.waves"; case .profiles: "square.stack"; case .settings: "gearshape" }
+        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .settings: "gearshape" }
     }
 }
 
@@ -26,11 +26,13 @@ struct VeluneRootView: View {
             #else
             TabView {
                 Tab("概览", systemImage: "water.waves") { NavigationStack { content(.overview) } }
+                Tab("节点", systemImage: "network") { NavigationStack { content(.nodes) } }
                 Tab("配置", systemImage: "square.stack") { NavigationStack { content(.profiles) } }
                 Tab("设置", systemImage: "gearshape") { NavigationStack { content(.settings) } }
             }
             #endif
         }
+        .onChange(of: model.tunnel.confirmedSession, initial: true) { _, report in model.nodes.bind(report) }
         .sheet(isPresented: $model.importPresented) { ImportProfileView(model: model) }
         .alert("未完成操作", isPresented: Binding(get: { model.errorMessage != nil && !model.importPresented }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("好", role: .cancel) { model.errorMessage = nil }
@@ -48,6 +50,7 @@ struct VeluneRootView: View {
     @ViewBuilder private func content(_ section: MainSection) -> some View {
         switch section {
         case .overview: VeluneOverviewView(model: model)
+        case .nodes: NodeListView(controller: model.nodes, synthetic: model.isSyntheticNodeSession)
         case .profiles: ProfileListView(model: model)
         case .settings: VeluneSettingsView()
         }
@@ -141,7 +144,7 @@ struct VeluneSettingsView: View {
             Section("关于") {
                 LabeledContent("Velune", value: "0.1.0")
                 LabeledContent("Mihomo", value: "1.19.34")
-                Text("包含日志并发修复补丁。").font(.footnote).foregroundStyle(.secondary)
+                Text("包含已记录的并发修复补丁。").font(.footnote).foregroundStyle(.secondary)
                 Link("查看内核源代码", destination: URL(string: "https://github.com/MetaCubeX/mihomo/tree/v1.19.34")!)
             }
         }.formStyle(.grouped).navigationTitle("设置")

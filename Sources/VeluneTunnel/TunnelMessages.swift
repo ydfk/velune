@@ -29,32 +29,41 @@ public struct ProviderReport: Codable, Equatable, Sendable {
 }
 
 public struct TunnelRequest: Codable, Equatable, Sendable {
-    public enum Command: String, Codable, Sendable { case status }
+    public enum Command: String, Codable, Sendable { case status, control }
     public let version: Int
     public let id: UUID
     public let command: Command
+    public let sessionID: UUID?
+    public let identity: TunnelIdentity?
+    public let control: CoreControlRequest?
 
-    public init(command: Command = .status, id: UUID = UUID()) {
+    public init(command: Command = .status, id: UUID = UUID(), sessionID: UUID? = nil, identity: TunnelIdentity? = nil, control: CoreControlRequest? = nil) {
         version = 1
         self.id = id
         self.command = command
+        self.sessionID = sessionID; self.identity = identity; self.control = control
     }
 }
+
+public enum TunnelReplyFailure: String, Codable, Sendable { case notReady, staleSession, busy }
 
 public struct TunnelReply: Codable, Equatable, Sendable {
     public let version: Int
     public let requestID: UUID
     public let report: ProviderReport
+    public let control: CoreControlReply?
+    public let failure: TunnelReplyFailure?
 
-    public init(requestID: UUID, report: ProviderReport) {
+    public init(requestID: UUID, report: ProviderReport, control: CoreControlReply? = nil, failure: TunnelReplyFailure? = nil) {
         version = 1
         self.requestID = requestID
         self.report = report
+        self.control = control; self.failure = failure
     }
 }
 
 public enum TunnelMessageError: Error, Equatable {
-    case invalidMessage, oversizedMessage, unsupportedVersion, mismatchedRequest
+    case invalidMessage, oversizedMessage, unsupportedVersion, mismatchedRequest, mismatchedSession
 }
 
 public enum TunnelMessageCodec {
@@ -66,6 +75,12 @@ public enum TunnelMessageCodec {
     public static func request(from content: Data) throws -> TunnelRequest {
         let request: TunnelRequest = try decode(content)
         guard request.version == 1 else { throw TunnelMessageError.unsupportedVersion }
+        switch request.command {
+        case .status:
+            guard request.sessionID == nil, request.identity == nil, request.control == nil else { throw TunnelMessageError.invalidMessage }
+        case .control:
+            guard request.sessionID != nil, request.identity != nil, request.control?.isValid == true else { throw TunnelMessageError.invalidMessage }
+        }
         return request
     }
 
@@ -74,11 +89,23 @@ public enum TunnelMessageCodec {
         guard reply.version == 1 else { throw TunnelMessageError.unsupportedVersion }
         guard reply.requestID == request.id else { throw TunnelMessageError.mismatchedRequest }
         guard reply.report.phase != .running || reply.report.isReady else { throw TunnelMessageError.invalidMessage }
+        if request.command == .status {
+            guard reply.control == nil, reply.failure == nil else { throw TunnelMessageError.invalidMessage }
+        } else if reply.failure == nil {
+            guard reply.report.sessionID == request.sessionID, reply.report.identity == request.identity, reply.report.isReady else {
+                throw TunnelMessageError.mismatchedSession
+            }
+            guard reply.control != nil else { throw TunnelMessageError.invalidMessage }
+        } else {
+            guard reply.control == nil else { throw TunnelMessageError.invalidMessage }
+        }
         return reply
     }
 
     private static func encodeValue<T: Encodable>(_ value: T) throws -> Data {
-        let encoded = try JSONEncoder().encode(value)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let encoded = try encoder.encode(value)
         guard encoded.count <= maximumBytes else { throw TunnelMessageError.oversizedMessage }
         return encoded
     }

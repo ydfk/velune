@@ -1,0 +1,135 @@
+import Foundation
+import Observation
+
+@MainActor public protocol CoreControlling: AnyObject {
+    func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply
+}
+
+@MainActor @Observable public final class NodeController {
+    public private(set) var session: ProviderReport?
+    public private(set) var groups: [ProxyGroupSummary] = []
+    public private(set) var mode: ProxyMode?
+    public private(set) var nextGroupsOffset: Int?
+    public private(set) var loading = false
+    public private(set) var mutating = false
+    public private(set) var failure: String?
+
+    @ObservationIgnored private let driver: any CoreControlling
+    @ObservationIgnored private var generation: UInt64 = 0
+    @ObservationIgnored private var search = ""
+
+    public init(driver: any CoreControlling) { self.driver = driver }
+
+    public func bind(_ report: ProviderReport?) {
+        let valid = report?.isReady == true ? report : nil
+        guard valid != session else { return }
+        generation &+= 1
+        session = valid; groups = []; mode = nil; nextGroupsOffset = nil
+        loading = false; mutating = false; failure = nil
+    }
+
+    public func reload(query: String = "") async {
+        generation &+= 1
+        let token = generation
+        search = query
+        guard let session else { groups = []; mode = nil; return }
+        loading = true; failure = nil
+        defer { if token == generation { loading = false } }
+        do {
+            let reply = try await driver.control(CoreControlRequest(.groups, query: query, offset: 0, limit: 16), session: session)
+            guard token == generation, self.session == session else { return }
+            try reply.validate(for: CoreControlRequest(.groups, query: query, offset: 0, limit: 16))
+            groups = reply.groups?.items ?? []
+            nextGroupsOffset = reply.groups?.nextOffset
+            let modeReply = try await driver.control(CoreControlRequest(.mode), session: session)
+            guard token == generation, self.session == session else { return }
+            try modeReply.validate(for: CoreControlRequest(.mode))
+            mode = modeReply.mode
+        } catch is CancellationError {
+            return
+        } catch {
+            if token == generation { failure = Self.message(error) }
+        }
+    }
+
+    public func loadMoreGroups() async {
+        guard !loading, let offset = nextGroupsOffset, let session else { return }
+        let token = generation
+        loading = true
+        defer { if token == generation { loading = false } }
+        do {
+            let request = CoreControlRequest(.groups, query: search, offset: offset, limit: 16)
+            let reply = try await driver.control(request, session: session)
+            guard token == generation, self.session == session else { return }
+            try reply.validate(for: request)
+            groups += reply.groups?.items ?? []
+            nextGroupsOffset = reply.groups?.nextOffset
+        } catch {
+            if token == generation { failure = Self.message(error) }
+        }
+    }
+
+    public func members(of group: String, query: String = "", offset: Int = 0) async throws -> ProxyMemberPage {
+        let request = CoreControlRequest(.members, group: group, query: query, offset: offset, limit: 16)
+        let reply = try await execute(request)
+        guard let page = reply.members else { throw TunnelMessageError.invalidMessage }
+        return page
+    }
+
+    public func select(group: String, node: String) async throws -> ProxyGroupSummary {
+        guard !mutating else { throw CoreControlFailure.busy }
+        let current = session
+        mutating = true
+        defer { if session == current { mutating = false } }
+        let reply = try await execute(CoreControlRequest(.select, group: group, node: node))
+        guard session == current else { throw CancellationError() }
+        guard let summary = reply.selection else { throw TunnelMessageError.invalidMessage }
+        if let index = groups.firstIndex(where: { $0.name == group }) { groups[index] = summary }
+        return summary
+    }
+
+    public func setMode(_ requested: ProxyMode) async {
+        guard !mutating else { return }
+        let current = session
+        mutating = true; failure = nil
+        defer { if session == current { mutating = false } }
+        do {
+            let reply = try await execute(CoreControlRequest(.setMode, mode: requested))
+            guard session == current else { return }
+            mode = reply.mode
+        }
+        catch is CancellationError { return }
+        catch { if session == current { failure = Self.message(error) } }
+    }
+
+    public func measure(group: String, node: String) async throws -> ProxyMeasurement {
+        let reply = try await execute(CoreControlRequest(.delay, group: group, node: node, timeoutMilliseconds: 3000))
+        guard let result = reply.measurement else { throw TunnelMessageError.invalidMessage }
+        return result
+    }
+
+    private func execute(_ request: CoreControlRequest) async throws -> CoreControlReply {
+        guard let session else { throw CoreControlFailure.notRunning }
+        let reply = try await driver.control(request, session: session)
+        try Task.checkCancellation()
+        guard self.session == session else { throw CancellationError() }
+        try reply.validate(for: request)
+        return reply
+    }
+
+    nonisolated public static func message(_ error: any Error) -> String {
+        if let error = error as? CoreControlFailure {
+            switch error {
+            case .busy: return "测试或切换仍在进行，请稍候。"
+            case .timeout: return "延迟测试超时。"
+            case .testFailed: return "测试未成功，请检查节点与网络。"
+            case .notSelectable: return "此策略组由内核自动选择。"
+            case .notFound: return "节点或策略组已不可用，请刷新。"
+            case .notRunning: return "连接后可查看并切换运行中的节点。"
+            case .tooLarge: return "资料超过单次读取限制，请缩小范围。"
+            case .invalidRequest: return "请求参数无效，请刷新后重试。"
+            }
+        }
+        return "无法确认内核状态，请刷新或重新连接。"
+    }
+}

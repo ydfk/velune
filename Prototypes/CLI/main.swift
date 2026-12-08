@@ -13,7 +13,7 @@ let restored = try ProfileCipher.open(encrypted, key: key, keyID: keyID)
 guard restored == original else {
     fatalError("认证加密往返失败")
 }
-print("PASS: Swift → C → Go → Mihomo packet stack (atomic log patch)")
+print("PASS: Swift → C → Go → Mihomo packet stack (audited concurrency patches)")
 print("PASS: authenticated profile encryption round-trip")
 
 try RuntimeProbe.verify()

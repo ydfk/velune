@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从固定上游生成单文件构建覆盖；不写入 Go 模块缓存或上游检出。"""
+"""从固定上游生成已审计并发补丁的构建副本；不修改模块缓存。"""
 from pathlib import Path
 import difflib
 import hashlib
@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+from core_patches import PATCH_RULES
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = "github.com/metacubex/mihomo@v1.19.34"
@@ -31,30 +33,31 @@ def main():
     module = json.loads(subprocess.check_output(
         ["go", "mod", "download", "-json", MODULE], cwd=ROOT/"CoreBridge", text=True
     ))
-    source = Path(module["Dir"])/"log/log.go"
-    original = source.read_text()
-    if hashlib.sha256(source.read_bytes()).hexdigest() != EXPECTED_HASH:
-        raise SystemExit("Mihomo log source changed; review the atomic-level patch before building")
-    patched = original
-    for before, after in [
-        ('"os"\n', '"os"\n\t"sync/atomic"\n'),
-        ("level  = INFO", "level  atomic.Int32"),
-        ("func init() {\n", "func init() {\n\tlevel.Store(int32(INFO))\n"),
-        ("return level\n", "return LogLevel(level.Load())\n"),
-        ("level = newLevel", "level.Store(int32(newLevel))"),
-        ("data.LogLevel < level", "data.LogLevel < Level()"),
-    ]:
-        if patched.count(before) != 1:
-            raise SystemExit("Patch precondition failed")
-        patched = patched.replace(before, after)
-    difference = "".join(difflib.unified_diff(
-        original.splitlines(True), patched.splitlines(True), "a/log/log.go", "b/log/log.go"
-    ))
-    patch = ROOT/"patches/mihomo/0001-atomic-log-level.patch"
-    if "--write-patch" in sys.argv:
-        atomic_write(patch, difference)
-    if not patch.exists() or patch.read_text() != difference:
-        raise SystemExit("Checked-in patch does not match the generated source")
+    if PATCH_RULES[0]["source"] != "log/log.go" or PATCH_RULES[0]["sha256"] != EXPECTED_HASH:
+        raise SystemExit("Fixed log-source hash guard differs from patch rules")
+    patched_sources = {}
+    for rule in PATCH_RULES:
+        source = Path(module["Dir"])/rule["source"]
+        original = source.read_text()
+        if hashlib.sha256(source.read_bytes()).hexdigest() != rule["sha256"]:
+            raise SystemExit("Pinned source changed; review patch: "+rule["source"])
+        patched = original
+        for before, after, count in rule["replacements"]:
+            if patched.count(before) != count:
+                raise SystemExit("Patch precondition failed: "+rule["source"])
+            patched = patched.replace(before, after)
+        if rule.get("format"):
+            patched = subprocess.check_output(["gofmt"], input=patched, text=True)
+        difference = "".join(difflib.unified_diff(
+            original.splitlines(True), patched.splitlines(True),
+            "a/"+rule["source"], "b/"+rule["source"]
+        ))
+        patch = ROOT/"patches/mihomo"/rule["patch"]
+        if "--write-patch" in sys.argv:
+            atomic_write(patch, difference)
+        if not patch.exists() or patch.read_text() != difference:
+            raise SystemExit("Checked-in patch differs from generated source: "+rule["patch"])
+        patched_sources[rule["source"]] = patched
 
     # Go 禁止覆盖 GOMODCACHE，使用本地构建副本和独立 modfile。
     copied = ROOT/".build/core-source/mihomo"
@@ -66,13 +69,14 @@ def main():
             os.chmod(folder, 0o755)
         os.replace(temporary/"source", copied)
         temporary.rmdir()
-    atomic_write(copied/"log/log.go", patched)
-    # 校验构建副本仅包含已记录的单文件补丁，拒绝残留或手工改动。
+    for relative, patched in patched_sources.items():
+        atomic_write(copied/relative, patched)
+    # 校验构建副本仅包含已记录的补丁，拒绝残留或手工改动。
     expected = {}
     for upstream in Path(module["Dir"]).rglob("*"):
         if upstream.is_file():
             relative = str(upstream.relative_to(module["Dir"]))
-            body = patched.encode() if relative == "log/log.go" else upstream.read_bytes()
+            body = patched_sources[relative].encode() if relative in patched_sources else upstream.read_bytes()
             expected[relative] = hashlib.sha256(body).hexdigest()
     actual = {
         str(file.relative_to(copied)): hashlib.sha256(file.read_bytes()).hexdigest()

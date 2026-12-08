@@ -12,7 +12,7 @@
 
 ## 原生结构
 
-iPhone 使用系统 TabView + NavigationStack，配置导入使用可取消的 sheet。已落地概览、配置与设置，节点入口随实际节点功能接入。Mac 使用 NavigationSplitView、原生设置窗口和可缩放内容。
+iPhone 使用系统 TabView + NavigationStack，配置导入使用可取消的 sheet。已落地概览、节点、配置与设置；节点数据来自实际核心回报。Mac 使用 NavigationSplitView、原生设置窗口和可缩放内容。
 
 最低触控尺寸遵循平台标准控件。Mac 窗口下限 720×520，导入窗口下限 480×420。布局让正文自然换行，不限制 Dynamic Type 的最大档位。
 
@@ -28,4 +28,4 @@ iPhone 使用系统 TabView + NavigationStack，配置导入使用可取消的 s
 
 iPhone 已检查浅色、深色与最大辅助字号；原生 UI 测试覆盖导入、重开与删除。Mac 构建与启动通过，当前环境窗口截图失败，视觉验收仍待补齐。
 
-此版本尚未完成生产 App Icon、节点页面、完整英文本地化、菜单栏与全部辅助功能测试。对应主计划任务保持未完成。
+此版本尚未完成生产 App Icon、节点收藏和离线体验、完整英文本地化、菜单栏与全部辅助功能测试。对应主计划任务保持未完成。

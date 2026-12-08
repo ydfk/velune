@@ -1,45 +1,52 @@
-# ADR：Mihomo 日志级别原子读写
+# ADR：Mihomo 必要并发修复
 
-日期：2026-12-08。状态：已应用并通过回归。
+日期：2026-12-08。状态：固定上游 v1.19.34，三处补丁已应用并通过竞争检测。当前产物不能描述为“零修改内核”。
 
 ## 问题与证据
 
-TestInvalidParsedConfigurationThenRestart 使用包含有效 SS 节点、但规则引用错误的配置。解析失败后，节点对象由 Go finalizer 释放；随后再次启动时，上游 executor.ApplyConfig 写入日志级别，finalizer 同时通过 log.Debugln 读取该变量。
+### 日志级别
 
-Go race 检测明确报告 log/log.go 的 SetLevel 和 print 发生竞争。仅在桥接层加锁无法保护上游 finalizer；显式释放成功解析的配置可以减少残留，但不能取得解析失败时的所有中间对象。
+TestInvalidParsedConfigurationThenRestart 包含有效 SS 节点，但规则引用错误。解析失败后的节点 finalizer 读取日志级别，随后 executor.ApplyConfig 同时写入级别，Go race 报告竞争。桥接锁不能保护内核自己的 finalizer。
 
-## 决策
+[0001 日志补丁](../patches/mihomo/0001-atomic-log-level.patch) 将普通整数改为原子读写；不改变日志等级与公开函数签名。
 
-保留固定上游，加入 [单文件补丁](../patches/mihomo/0001-atomic-log-level.patch)：
+### 分流模式与手动选择
 
-- 将日志级别从普通整数改为 atomic.Int32。
-- 初始化、读取、设置均使用原子操作。
-- 不改变日志等级定义和公开函数签名。
+TestConcurrentControlStateReadsAndWrites 在固定原始模式/选择代码上，实际复现 tunnel.SetMode 与 Mode 的竞争，以及 Selector.Set 与 selectedProxy 的竞争。相同测试应用补丁后通过。桥接锁只能串行化宿主调用，无法阻止处理流量的内核读取这些字段。
 
-这是编译时的上游改动，因此当前产物不能描述为“零修改内核”。协议与路由实现没有增加定制修改。
+- [0002 模式补丁](../patches/mihomo/0002-atomic-tunnel-mode.patch)：模式改为已有 atomic.Int32Enum，路由与日志通过 Mode() 原子读取。
+- [0003 选择补丁](../patches/mihomo/0003-atomic-selector-choice.patch)：手动 Selector 的选择字符串改为已有 atomic.TypedValue，初始化、Set、ForceSet 与读取使用相应操作。
 
-## 构建与审计
+仅修复共享字段的同步，不增加协议实现或定制路由算法。自动策略组仍由内核选择，本客户端当前不对它们调用强制选择接口。通过这些测试不代表所有上游并发问题已被穷尽。
 
-scripts/prepare-core-source.py 从固定 Go 模块取得源文件，检查原始 SHA-256：
+## 固定上游与校验边界
 
-    5ed821bf17536b7a012506baa1fe00550451c81b7f36e291799234ccdd7940df
+| 文件 | 未修改上游 SHA-256 |
+| --- | --- |
+| log/log.go | 5ed821bf17536b7a012506baa1fe00550451c81b7f36e291799234ccdd7940df |
+| tunnel/tunnel.go | bd0818dddd04779aad3f078819b3ca050bd8bdce29ba57e5a377770539278596 |
+| adapter/outboundgroup/selector.go | db50ca838305e1fef4cad4b1d2a070b7043af6a61ef1192bf5516cb9553b6019 |
 
-随后验证生成差异与已提交 patch 一致，在 .build/core-source 生成独立源码副本，并比较全部文件哈希，确保副本仅包含已记录补丁。使用独立 modfile 编译，不改模块缓存或 .build/research 的上游检出。
+scripts/core_patches.py 记录每个文件的固定哈希、替换文本及准确出现次数。scripts/prepare-core-source.py：
 
-Go 禁止对 GOMODCACHE 使用 overlay，因此未采用 overlay 方案。正式入口是 scripts/core-go.sh 与 scripts/build-core-probe.sh。
+1. 从固定模块读取原文，逐文件验证上述哈希。
+2. 保留原有 EXPECTED_HASH 锚点并检查其与日志补丁规则一致。
+3. 验证生成 diff 与已提交 patch 完全相同。
+4. 在 .build/core-source 生成独立副本，比较全部文件摘要；只有列出的补丁可以不同。
+5. 通过独立 modfile 构建，不修改 Go 模块缓存或原始研究检出。
 
-## 回归与撤回
+构建清单列出全部三份 patch 的哈希与产物哈希。任何上游源文件、替换条件或补丁内容发生未审查变化，构建都会拒绝继续。没有删除、跳过或放宽原始源码哈希检查。
 
-完整 race 测试覆盖原先失败路径、配置重启、实际 TCP/UDP/DNS 和本地主流协议。通过不代表上游所有并发问题都已排除。
+## 验证与撤回
 
-升级上游时先验证该问题是否已修复。若上游已提供正确原子读写，删除本补丁与准备脚本的相关替换规则，再运行相同回归。原始源文件哈希改变时构建会拒绝继续，要求重新审查。
+回归覆盖日志原失败路径、模式/选择并发访问、三种模式的实际 TCP 路径、选择 REJECT 后阻断及切回恢复、真实 HEAD 测试与停止取消，以及已有 TCP/UDP/DNS 和受控主流协议。
 
-## 与其他封装路线的比较
+升级上游时逐项检查是否已有修复。已修复的项应删除对应补丁规则与 patch，经同样回归后再更新固定版本与哈希；不能先接受未知哈希再补验。
 
-| 路线 | 维护范围 | 当前决定 |
-| --- | --- | --- |
-| 直接启动桌面二进制 | 不能作为 iOS 扩展的进程模型 | 不采用 |
-| 采用完整第三方 Apple 内核 fork | 包含额外桥接与上游差异，需逐项审计和跟进 | 暂不采用，未声称已完成审计 |
-| 固定上游 + 外置薄桥接 + 必要最小补丁 | 可明确列出和重放差异 | 采用，真机性能仍待验证 |
+历史 p1/p2/p3 构建清单保留当时的补丁范围，当前构建以最新清单为准。
 
-GPL 许可义务不因补丁很小或使用独立模块而消失。项目保留上游许可证和补丁来源，公开分发前再完成整体许可评估。
+## 封装路线与许可
+
+继续采用固定上游、外置薄桥接及必要最小补丁。没有采用完整第三方 Apple 内核 fork，也没有依赖私有 utun fd。
+
+GPL 义务不因补丁很小或使用独立模块而消失。公开分发前仍需完成整体许可与对应源码交付评估；当前未公开发布。

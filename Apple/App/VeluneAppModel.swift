@@ -2,7 +2,29 @@ import Foundation
 import Observation
 
 @MainActor @Observable final class VeluneAppModel {
-    let tunnel = TunnelController(driver: SystemTunnelDriver())
+    let tunnel: TunnelController
+    let nodes: NodeController
+
+    private(set) var isSyntheticNodeSession = false
+    #if DEBUG && targetEnvironment(simulator)
+    @ObservationIgnored private var nodeTestDriver: NodeUITestDriver?
+    #endif
+
+    init() {
+        let driver = SystemTunnelDriver()
+        tunnel = TunnelController(driver: driver)
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_NODES"] == "1",
+           UUID(uuidString: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"] ?? "") != nil {
+            let testDriver = NodeUITestDriver()
+            nodeTestDriver = testDriver
+            nodes = NodeController(driver: testDriver)
+        } else { nodes = NodeController(driver: driver) }
+        #else
+        nodes = NodeController(driver: driver)
+        #endif
+    }
+
     var profiles: [ProfileRecord] = []
     var selectedID: UUID?
     var isBusy = false
@@ -41,6 +63,15 @@ import Observation
             try await reload()
         } catch { errorMessage = AppErrorText.message(error) }
         await tunnel.refresh()
+        #if DEBUG && targetEnvironment(simulator)
+        if let nodeTestDriver {
+            do {
+                try await nodeTestDriver.start()
+                isSyntheticNodeSession = true
+                nodes.bind(nodeTestDriver.report)
+            } catch { errorMessage = "合成节点测试未能启动。" }
+        }
+        #endif
     }
 
     @discardableResult

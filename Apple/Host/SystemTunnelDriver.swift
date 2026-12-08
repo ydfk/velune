@@ -1,7 +1,7 @@
 import Foundation
 import NetworkExtension
 
-@MainActor final class SystemTunnelDriver: TunnelDriving {
+@MainActor final class SystemTunnelDriver: TunnelDriving, CoreControlling {
     private var manager: NETunnelProviderManager?
     #if os(macOS)
     private let activator = MacExtensionActivator()
@@ -59,13 +59,30 @@ import NetworkExtension
     }
 
     func report() async throws -> ProviderReport {
+        try await exchange(TunnelRequest(), timeoutSeconds: 3).report
+    }
+
+    func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
+        _ = try CoreControlCodec.encode(request)
+        guard session.isReady else { throw CoreControlFailure.notRunning }
+        let envelope = TunnelRequest(command: .control, sessionID: session.sessionID, identity: session.identity, control: request)
+        let reply = try await exchange(envelope, timeoutSeconds: request.command == .delay ? 6 : 3)
+        if let failure = reply.failure {
+            throw failure == .busy ? CoreControlFailure.busy : CoreControlFailure.notRunning
+        }
+        guard let control = reply.control else { throw TunnelMessageError.invalidMessage }
+        try control.validate(for: request)
+        return control
+    }
+
+    private func exchange(_ request: TunnelRequest, timeoutSeconds: Double) async throws -> TunnelReply {
+        try Task.checkCancellation()
         guard let session = manager?.connection as? NETunnelProviderSession,
               session.status == .connected else { throw TunnelControlError.providerUnreachable }
-        let request = TunnelRequest()
         let encoded = try TunnelMessageCodec.encode(request)
         let gate = ProviderReplyGate()
         let timeout = Task {
-            do { try await Task.sleep(for: .seconds(3)) }
+            do { try await Task.sleep(for: .seconds(timeoutSeconds)) }
             catch { return }
             gate.finish(.failure(TunnelControlError.providerUnreachable))
         }
@@ -74,6 +91,7 @@ import NetworkExtension
             try await withCheckedThrowingContinuation { continuation in
                 gate.install(continuation)
                 do {
+                    try Task.checkCancellation()
                     try session.sendProviderMessage(encoded) { content in
                         guard let content, content.count <= TunnelMessageCodec.maximumBytes else {
                             gate.finish(.failure(TunnelControlError.providerUnreachable))
@@ -84,7 +102,7 @@ import NetworkExtension
                 } catch { gate.finish(.failure(TunnelControlError.providerUnreachable)) }
             }
         } onCancel: { gate.finish(.failure(CancellationError())) }
-        return try TunnelMessageCodec.reply(from: response, matching: request).report
+        return try TunnelMessageCodec.reply(from: response, matching: request)
     }
 
     private func existingManager() async throws -> NETunnelProviderManager? {

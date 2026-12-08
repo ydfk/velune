@@ -28,7 +28,7 @@ def main():
     }
     for filename in ["go.mod", "go.sum"]:
         sources["CoreBridge/"+filename] = digest(ROOT/"CoreBridge"/filename)
-    patch = ROOT/"patches/mihomo/0001-atomic-log-level.patch"
+    patches = sorted((ROOT/"patches/mihomo").glob("*.patch"))
     manifest = {
         "schemaVersion": 1, "target": target, "architecture": "arm64",
         "minimumOS": "26.0", "tags": ["no_easytier", "with_low_memory"],
@@ -36,7 +36,7 @@ def main():
             "module": "github.com/metacubex/mihomo", "version": "v1.19.34",
             "commit": "0455d0d28c4526937380505153e65a843d8612e8",
         },
-        "patches": {str(patch.relative_to(ROOT)): digest(patch)},
+        "patches": {str(patch.relative_to(ROOT)): digest(patch) for patch in patches},
         "bridgeSources": sources,
         "sourceManifestSHA256": digest(ROOT/".build/core-source/source-manifest.json"),
         "go": subprocess.check_output(["go", "version"], text=True).strip(),

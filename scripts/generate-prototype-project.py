@@ -5,11 +5,12 @@ import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCES = [
-    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/KeychainProbe.swift", "Prototypes/Apple/ResourceProbe.swift",
+    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/KeychainProbe.swift", "Prototypes/Apple/ResourceProbe.swift", "Prototypes/Apple/ControlProbe.swift",
     "Sources/VeluneSync/EncryptedProfile.swift", "Sources/VeluneSync/RevisionDecision.swift",
     "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreProfileValidator.swift", "Apple/Shared/CoreConfigurationPreparer.swift",
 ] + [str(path.relative_to(ROOT)) for path in sorted((ROOT/"Sources/VeluneConfiguration").glob("*.swift"))]
-MESSAGE_SOURCES = ["Sources/VeluneTunnel/TunnelMessages.swift", "Sources/VeluneTunnel/TunnelIdentifiers.swift"]
+MESSAGE_SOURCES = ["Sources/VeluneTunnel/TunnelMessages.swift", "Sources/VeluneTunnel/TunnelIdentifiers.swift", "Sources/VeluneTunnel/CoreControls.swift"]
+APP_SOURCES += MESSAGE_SOURCES
 TUNNEL_SOURCES = MESSAGE_SOURCES + ["Apple/Shared/PacketRuntime.swift", "Sources/VeluneConfiguration/RuntimeSnapshot.swift", "Sources/VeluneConfiguration/SnapshotResources.swift"] + [
     str(path.relative_to(ROOT)) for path in sorted((ROOT/"Apple/PacketTunnel").glob("*.swift"))
 ]
@@ -80,7 +81,7 @@ def generate():
             if kind == "systemextension":
                 settings += ' PRODUCT_NAME = dev.velune.tunnel;'
             if mode == "Debug":
-                settings += ' SWIFT_OPTIMIZATION_LEVEL = "-Onone";'
+                settings += ' SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";'
             configs.append(add(name+mode, f'isa = XCBuildConfiguration; baseConfigurationReference = {config_ref}; buildSettings = {{ {settings} }}; name = {mode};'))
         config_list = add(name+"configs", "isa = XCConfigurationList; buildConfigurations = ("+",".join(configs)+"); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
         phases, dependencies = [phase], []

@@ -15,6 +15,7 @@ private struct PrototypeView: View {
     @State private var coreResult = "待验证"
     @State private var runtimeResult = "待验证"
     @State private var libraryResult = "待验证"
+    @State private var controlResult = "待验证"
     @State private var resourceResult = "待验证"
     @State private var keychainResult = "待验证"
     @State private var cipherResult = "待验证"
@@ -34,6 +35,7 @@ private struct PrototypeView: View {
                         .accessibilityIdentifier("core-result")
                     LabeledContent("内核运行时", value: runtimeResult)
                     LabeledContent("配置资料库", value: libraryResult)
+                    LabeledContent("节点与模式", value: controlResult)
                     LabeledContent("资源与快照", value: resourceResult)
                     LabeledContent("本机钥匙串", value: keychainResult)
                     LabeledContent("配置加密", value: cipherResult)
@@ -71,7 +73,7 @@ private struct PrototypeView: View {
                     #endif
                 }
                 Section("运行范围") {
-                    Text("核心版本：Mihomo v1.19.34；含单文件日志并发修复补丁。")
+                    Text("核心版本：Mihomo v1.19.34；含已记录的必要并发修复补丁。")
                     Text("不会更改路由、建立 VPN 或访问你的订阅。")
                 }
             }
@@ -95,6 +97,7 @@ private struct PrototypeView: View {
             runtimeResult = result.1
             libraryResult = await LibraryProbe.run()
             resourceResult = await ResourceProbe.run()
+            controlResult = await ControlProbe.run()
             keychainResult = KeychainProbe.run()
             do {
                 let key = SymmetricKey(size: .bits256), keyID = UUID()
@@ -105,7 +108,7 @@ private struct PrototypeView: View {
             } catch {
                 cipherResult = "加密验证失败"
             }
-            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
+            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nControls: \(controlResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
             if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 do {
                     try report.write(to: directory.appendingPathComponent("probe-result.txt"), atomically: true, encoding: .utf8)

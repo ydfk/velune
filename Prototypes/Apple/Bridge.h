@@ -12,3 +12,5 @@ int32_t VeluneValidateConfiguration(const char *content, int32_t length, const c
 
 int32_t VelunePlanResources(const char *content, int32_t length, char *output, int32_t capacity);
 int32_t VeluneCompileResources(const char *content, int32_t length, const char *directory, char *output, int32_t capacity);
+
+int32_t VeluneRuntimeCommand(uint64_t handle, const char *content, int32_t length, char *output, int32_t capacity);

@@ -10,7 +10,7 @@
 
 该命令执行 Swift 测试、Go race/vet、三平台 arm64 静态库、iOS/Mac App 和隧道扩展构建，以及 Mac CLI 实际调用。不会安装真实设备、激活系统 VPN 或上传配置。
 
-首次需要下载固定依赖。只读原始模块，通过独立源码副本应用 [必要日志补丁](CORE_PATCH.md)。不要把直接 go test 的原始上游结果当成补丁版结果。
+首次需要下载固定依赖。只读原始模块，通过独立源码副本应用 [必要并发补丁](CORE_PATCH.md)。不要把直接 go test 的原始上游结果当成补丁版结果。
 
 ## 单项命令
 
@@ -67,6 +67,8 @@ Team ID：B6AA23TY3H。正式 Bundle ID dev.velune / dev.velune.tunnel，探针 
 可选编译条件 VELUNE_CLOUDKIT_PROBE 与 Config/CloudProbe.entitlements 用于合成配置探针。真正执行需要匹配签名、CloudKit/Keychain 能力，以及测试环境登录同一 Apple Account 并启用钥匙串。跨设备读回成功前不能记为同步完成。
 
 Config/Local.xcconfig 已忽略，可覆盖本机设置；不得提交订阅、令牌、私钥、证书或描述文件。
+
+节点与模式控制、范围及验证见 [节点控制](NODE_CONTROL.md)。
 
 ## 后续任务
 

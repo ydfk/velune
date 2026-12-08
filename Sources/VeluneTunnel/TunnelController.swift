@@ -30,6 +30,7 @@ public enum TunnelControlError: Error, Equatable {
     public private(set) var phase: ConnectionPhase = .unconfigured
     public private(set) var systemStatus: SystemTunnelStatus = .invalid
     public private(set) var activeIdentity: TunnelIdentity?
+    public private(set) var confirmedSession: ProviderReport?
     public private(set) var failure: TunnelControlError?
 
     @ObservationIgnored private let driver: any TunnelDriving
@@ -57,6 +58,7 @@ public enum TunnelControlError: Error, Equatable {
         pending = token
         refreshSequence &+= 1
         desiredRequest = token
+        confirmedSession = nil
         failure = nil
         var startIssued = false
         defer {
@@ -107,6 +109,7 @@ public enum TunnelControlError: Error, Equatable {
 
     public func disconnect() async {
         desiredRequest = nil
+        confirmedSession = nil
         startDeadline = nil
         expectedIdentity = nil
         refreshSequence &+= 1
@@ -142,13 +145,15 @@ public enum TunnelControlError: Error, Equatable {
             guard status == .connected else { return }
             let report = try await driver.report()
             guard sequence == refreshSequence, systemStatus == .connected else { return }
-            guard report.isReady else { return }
+            guard report.isReady else { confirmedSession = nil; phase = .verifying; return }
             guard expectedIdentity == nil || report.identity == expectedIdentity else {
                 failure = .providerMismatch
                 phase = .failed
                 activeIdentity = nil
+                confirmedSession = nil
                 return
             }
+            confirmedSession = report
             activeIdentity = report.identity
             failure = nil
             phase = .connected
@@ -156,6 +161,7 @@ public enum TunnelControlError: Error, Equatable {
             return
         } catch {
             guard sequence == refreshSequence else { return }
+            confirmedSession = nil
             failure = (error as? TunnelControlError) ?? .providerUnreachable
             phase = failure == .unsupportedEnvironment ? .unavailable : .failed
         }
@@ -168,12 +174,12 @@ public enum TunnelControlError: Error, Equatable {
 
     private func apply(_ status: SystemTunnelStatus) {
         switch status {
-        case .invalid: phase = .unconfigured; activeIdentity = nil
-        case .disconnected: phase = .disconnected; activeIdentity = nil
-        case .connecting: phase = .connecting
-        case .connected: phase = .verifying
-        case .reasserting: phase = .reasserting
-        case .disconnecting: phase = .disconnecting
+        case .invalid: phase = .unconfigured; activeIdentity = nil; confirmedSession = nil
+        case .disconnected: phase = .disconnected; activeIdentity = nil; confirmedSession = nil
+        case .connecting: phase = .connecting; confirmedSession = nil
+        case .connected: if phase != .connected { phase = .verifying }
+        case .reasserting: phase = .reasserting; confirmedSession = nil
+        case .disconnecting: phase = .disconnecting; confirmedSession = nil
         }
     }
 }

@@ -70,3 +70,19 @@ final class PacketRuntime: @unchecked Sendable {
 
     deinit { stop() }
 }
+
+extension PacketRuntime {
+    func control(_ request: CoreControlRequest) throws -> CoreControlReply {
+        let encoded = try CoreControlCodec.encode(request)
+        var output = Data(repeating: 0, count: CoreControlCodec.maximumBytes)
+        let capacity = Int32(output.count)
+        let result = output.withUnsafeMutableBytes { target in
+            encoded.withUnsafeBytes { source in
+                VeluneRuntimeCommand(handle, source.baseAddress!.assumingMemoryBound(to: CChar.self),
+                                     Int32(source.count), target.baseAddress!.assumingMemoryBound(to: CChar.self), capacity)
+            }
+        }
+        guard result > 0 else { throw PacketRuntimeError.bridge(result) }
+        return try CoreControlCodec.reply(from: Data(output.prefix(Int(result))), matching: request)
+    }
+}
