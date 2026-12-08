@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "target": "ios",
+  "architecture": "arm64",
+  "minimumOS": "26.0",
+  "tags": [
+    "no_easytier",
+    "with_low_memory"
+  ],
+  "upstream": {
+    "module": "github.com/metacubex/mihomo",
+    "version": "v1.19.34",
+    "commit": "0455d0d28c4526937380505153e65a843d8612e8"
+  },
+  "patches": {
+    "patches/mihomo/0001-atomic-log-level.patch": "a7075b1a69d74aaf2d7f7da417fee5674caa11215789127149da690989398c1c"
+  },
+  "bridgeSources": {
+    "CoreBridge/cmd/appleprobe/main.go": "c257abe15f46b8eb5520df569c3bacd28bd48186bd0a6d569c8222af2694dfb7",
+    "CoreBridge/cmd/appleprobe/runtime.go": "eb7d94d796b5b9c5216090f13d7d57729567c7d9201c9f6e7e76797f54d6d93e",
+    "CoreBridge/configuration.go": "8437f2e438dce51a25eda13b0973203c7626fd543bebfd26a3f2b4c721a0b77f",
+    "CoreBridge/packetflow.go": "8545111dfe6f26bed418c450ab21e5857ca6aea11297afe348e17609a07458a9",
+    "CoreBridge/runtime.go": "bbd69cd6a22811a1b67174c35ca4fe3e3bdc137ad36228f7ad2b5019e01e6683",
+    "CoreBridge/stack.go": "fd6a82888883fc3f6fd4bf3b90ac9133a4c42cd1e20e88610c657ccf6124acd1",
+    "CoreBridge/go.mod": "77aea3199feefdef7db4712afd9274bce5fbcccbc6b8ffdb6149417db41be009",
+    "CoreBridge/go.sum": "03d88aa5416fc678957186cd16f05ee327f8095119bb99f13aa71d877414c9eb"
+  },
+  "sourceManifestSHA256": "42b164737d71413744cdf747af78ced160de8ed75d2291eb62fae7deb123912c",
+  "go": "go version go1.26.5 darwin/arm64",
+  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "sdk": "27.2",
+  "artifact": {
+    "filename": "libVeluneProbe.a",
+    "sha256": "f8bfb338272b14a6301d1db3bd43946cbd34c5e5a9ef4975f3cf598361bde863"
+  }
+}

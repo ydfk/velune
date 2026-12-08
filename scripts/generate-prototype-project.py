@@ -5,10 +5,10 @@ import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCES = [
-    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift",
+    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/KeychainProbe.swift",
     "Sources/VeluneSync/EncryptedProfile.swift", "Sources/VeluneSync/RevisionDecision.swift",
-    "Apple/Shared/PacketRuntime.swift", "Sources/VeluneConfiguration/RuntimeSnapshot.swift",
-]
+    "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreProfileValidator.swift",
+] + [str(path.relative_to(ROOT)) for path in sorted((ROOT/"Sources/VeluneConfiguration").glob("*.swift"))]
 TUNNEL_SOURCES = ["Apple/Shared/PacketRuntime.swift", "Sources/VeluneConfiguration/RuntimeSnapshot.swift"] + [
     str(path.relative_to(ROOT)) for path in sorted((ROOT/"Apple/PacketTunnel").glob("*.swift"))
 ]

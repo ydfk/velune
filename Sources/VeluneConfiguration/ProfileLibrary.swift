@@ -1,0 +1,253 @@
+import Foundation
+import SwiftData
+
+public actor ProfileLibrary {
+    private let container: ModelContainer
+    private let context: ModelContext
+    private let files: ProfileFiles
+    private let secrets: any ProfileSecretStoring
+    private let fetcher: any SubscriptionFetching
+    private let validator: any ProfileValidating
+
+    public init(root: URL, secrets: any ProfileSecretStoring, fetcher: any SubscriptionFetching,
+                validator: any ProfileValidating) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self])
+        let configuration = ModelConfiguration(schema: schema, url: root.appendingPathComponent("library.sqlite"), cloudKitDatabase: .none)
+        container = try ModelContainer(for: schema, configurations: [configuration])
+        context = ModelContext(container)
+        context.autosaveEnabled = false
+        files = ProfileFiles(root: root)
+        self.secrets = secrets
+        self.fetcher = fetcher
+        self.validator = validator
+    }
+
+    public func records() throws -> [ProfileRecord] {
+        try entities().map { try $0.record() }.sorted {
+            $0.order == $1.order ? $0.id.uuidString < $1.id.uuidString : $0.order < $1.order
+        }
+    }
+
+    public func content(for id: UUID) throws -> Data {
+        let profile = try entity(id)
+        return try files.read(profile: id, revision: profile.revisionID, expectedDigest: profile.digest)
+    }
+
+    public func selectedProfileID() throws -> UUID? {
+        try context.fetch(FetchDescriptor<LibraryDeviceState>()).first?.selectedProfileID
+    }
+
+    public func select(_ id: UUID?) throws {
+        if let id { _ = try entity(id) }
+        let state = try deviceState()
+        state.selectedProfileID = id
+        try save()
+    }
+
+    @discardableResult
+    public func importLocal(name: String, content: Data) async throws -> ProfileRecord {
+        let name = try validatedName(name)
+        try await validate(content)
+        return try insert(name: name, content: content, source: nil, etag: nil, usage: nil)
+    }
+
+    @discardableResult
+    public func importFile(_ url: URL, name: String? = nil) async throws -> ProfileRecord {
+        guard url.isFileURL else { throw ProfileLibraryError.invalidSource }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let content: Data
+        do {
+            let file = try FileHandle(forReadingFrom: url)
+            defer { try? file.close() }
+            content = try file.read(upToCount: SnapshotReader.maximumSize + 1) ?? Data()
+        } catch {
+            throw ProfileLibraryError.fileUnavailable
+        }
+        return try await importLocal(name: name ?? url.deletingPathExtension().lastPathComponent, content: content)
+    }
+
+    @discardableResult
+    public func addSubscription(name: String, url: URL) async throws -> ProfileRecord {
+        let name = try validatedName(name)
+        try validateSource(url)
+        let downloaded = try await fetcher.fetch(url, etag: nil)
+        guard let content = downloaded.content else { throw ProfileLibraryError.invalidContent }
+        try await validate(content)
+        return try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage)
+    }
+
+    @discardableResult
+    public func updateSubscription(_ id: UUID, force: Bool = false) async throws -> ProfileRecord {
+        let original = try entity(id)
+        guard original.source == ProfileSourceKind.subscription.rawValue else { throw ProfileLibraryError.notSubscription }
+        let baseRevision = original.revisionID
+        let cachedIsValid = (try? files.read(profile: id, revision: baseRevision, expectedDigest: original.digest)) != nil
+        let oldETag = force || !cachedIsValid ? nil : original.etag
+        let source = try secrets.source(for: id)
+        try validateSource(source)
+        let downloaded = try await fetcher.fetch(source, etag: oldETag)
+        try Task.checkCancellation()
+        if let content = downloaded.content { try await validate(content) }
+        let latest = try entity(id)
+        // 网络请求期间可能发生编辑或删除，旧响应不能覆盖更新的版本。
+        guard latest.revisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }
+        if let content = downloaded.content {
+            let revision = UUID()
+            let digest = try files.write(content, profile: id, revision: revision)
+            latest.revisionID = revision
+            latest.digest = digest
+            latest.etag = downloaded.etag
+            latest.updatedAt = Date()
+            if let usage = downloaded.usage { latest.encodedUsage = try JSONEncoder().encode(usage) }
+            do {
+                try save()
+            } catch {
+                try? files.remove(profile: id, revision: revision)
+                throw error
+            }
+        } else {
+            guard oldETag != nil else { throw ProfileLibraryError.invalidContent }
+            _ = try files.read(profile: id, revision: latest.revisionID, expectedDigest: latest.digest)
+            latest.updatedAt = Date()
+            if let etag = downloaded.etag { latest.etag = etag }
+            if let usage = downloaded.usage { latest.encodedUsage = try JSONEncoder().encode(usage) }
+            try save()
+        }
+        return try latest.record()
+    }
+
+    public func rename(_ id: UUID, to name: String) throws {
+        try entity(id).name = validatedName(name)
+        try save()
+    }
+
+    public func reorder(_ ids: [UUID]) throws {
+        let current = try entities()
+        guard ids.count == current.count, Set(ids).count == ids.count, Set(ids) == Set(current.map(\.id)) else {
+            throw ProfileLibraryError.revisionConflict
+        }
+        let positions = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        for profile in current { profile.order = positions[profile.id]! }
+        try save()
+    }
+
+    @discardableResult
+    public func duplicateAsLocal(_ id: UUID, name: String) throws -> ProfileRecord {
+        let name = try validatedName(name)
+        let content = try content(for: id)
+        return try insert(name: name, content: content, source: nil, etag: nil, usage: nil)
+    }
+
+    @discardableResult
+    public func editLocal(_ id: UUID, content: Data) async throws -> ProfileRecord {
+        let original = try entity(id)
+        guard original.source == ProfileSourceKind.local.rawValue else { throw ProfileLibraryError.remoteReadOnly }
+        let baseRevision = original.revisionID
+        try await validate(content)
+        let latest = try entity(id)
+        guard latest.revisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }
+        let revision = UUID()
+        let digest = try files.write(content, profile: id, revision: revision)
+        latest.revisionID = revision
+        latest.digest = digest
+        latest.updatedAt = Date()
+        do { try save() } catch {
+            try? files.remove(profile: id, revision: revision)
+            throw error
+        }
+        return try latest.record()
+    }
+
+    // 删除资料不操作 VPN 会话。凭据清理失败会保留持久化待办，以便下次重试。
+    @discardableResult
+    public func remove(_ id: UUID) throws -> Bool {
+        let profile = try entity(id)
+        let isSubscription = profile.source == ProfileSourceKind.subscription.rawValue
+        let state = try deviceState()
+        if state.selectedProfileID == id { state.selectedProfileID = nil }
+        context.delete(profile)
+        context.insert(PendingProfileRemoval(profileID: id, removeSecret: isSubscription))
+        try save()
+        return try retryRemovalCleanup()
+    }
+
+    @discardableResult
+    public func retryRemovalCleanup() throws -> Bool {
+        let pending = try context.fetch(FetchDescriptor<PendingProfileRemoval>())
+        for item in pending {
+            var completed = true
+            if item.removeSecret {
+                do { try secrets.removeSource(for: item.profileID) } catch { completed = false }
+            }
+            do { try files.removeProfile(item.profileID) } catch { completed = false }
+            if completed { context.delete(item) }
+        }
+        try save()
+        return try context.fetchCount(FetchDescriptor<PendingProfileRemoval>()) == 0
+    }
+
+    private func insert(name: String, content: Data, source: URL?, etag: String?, usage: SubscriptionUsage?) throws -> ProfileRecord {
+        let record = ProfileRecord(
+            id: UUID(), name: name, source: source == nil ? .local : .subscription,
+            revisionID: UUID(), updatedAt: Date(), order: (try entities().map(\.order).max() ?? -1) + 1, usage: usage
+        )
+        let digest = try files.write(content, profile: record.id, revision: record.revisionID)
+        do {
+            if let source { try secrets.saveSource(source, for: record.id) }
+            let entity = try StoredProfile(record: record, digest: digest, etag: etag)
+            context.insert(entity)
+            try save()
+        } catch {
+            context.rollback()
+            try? files.remove(profile: record.id, revision: record.revisionID)
+            if source != nil {
+                do { try secrets.removeSource(for: record.id) } catch {
+                    context.insert(PendingProfileRemoval(profileID: record.id, removeSecret: true))
+                    try save()
+                }
+            }
+            throw error
+        }
+        return record
+    }
+
+    private func validate(_ content: Data) async throws {
+        guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw ProfileLibraryError.invalidContent }
+        try Task.checkCancellation()
+        try await validator.validate(content)
+        try Task.checkCancellation()
+    }
+
+    private func validatedName(_ name: String) throws -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 120 else { throw ProfileLibraryError.invalidName }
+        return trimmed
+    }
+
+    private func validateSource(_ url: URL) throws {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
+              url.user == nil, url.password == nil, url.absoluteString.utf8.count <= 16384 else {
+            throw ProfileLibraryError.invalidSource
+        }
+    }
+
+    private func entities() throws -> [StoredProfile] { try context.fetch(FetchDescriptor<StoredProfile>()) }
+
+    private func entity(_ id: UUID) throws -> StoredProfile {
+        guard let found = try entities().first(where: { $0.id == id }) else { throw ProfileLibraryError.notFound }
+        return found
+    }
+
+    private func deviceState() throws -> LibraryDeviceState {
+        if let state = try context.fetch(FetchDescriptor<LibraryDeviceState>()).first { return state }
+        let state = LibraryDeviceState()
+        context.insert(state)
+        return state
+    }
+
+    private func save() throws {
+        do { try context.save() } catch { context.rollback(); throw ProfileLibraryError.corruptStore }
+    }
+}

@@ -14,6 +14,8 @@ struct VelunePrototypeApp: App {
 private struct PrototypeView: View {
     @State private var coreResult = "待验证"
     @State private var runtimeResult = "待验证"
+    @State private var libraryResult = "待验证"
+    @State private var keychainResult = "待验证"
     @State private var cipherResult = "待验证"
     @State private var cloudResult = "待配置 CloudKit 容器和签名能力"
     @State private var running = false
@@ -30,6 +32,8 @@ private struct PrototypeView: View {
                     LabeledContent("Mihomo 协议栈", value: coreResult)
                         .accessibilityIdentifier("core-result")
                     LabeledContent("内核运行时", value: runtimeResult)
+                    LabeledContent("配置资料库", value: libraryResult)
+                    LabeledContent("本机钥匙串", value: keychainResult)
                     LabeledContent("配置加密", value: cipherResult)
                         .accessibilityIdentifier("cipher-result")
                     Button("执行本机验证", action: runChecks)
@@ -87,6 +91,8 @@ private struct PrototypeView: View {
             }.value
             coreResult = result.0
             runtimeResult = result.1
+            libraryResult = await LibraryProbe.run()
+            keychainResult = KeychainProbe.run()
             do {
                 let key = SymmetricKey(size: .bits256), keyID = UUID()
                 let original = ProfileRevision(profileID: UUID(), yaml: Data("rules: []".utf8))
@@ -96,7 +102,7 @@ private struct PrototypeView: View {
             } catch {
                 cipherResult = "加密验证失败"
             }
-            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nCipher: \(cipherResult)\n"
+            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
             if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 do {
                     try report.write(to: directory.appendingPathComponent("probe-result.txt"), atomically: true, encoding: .utf8)

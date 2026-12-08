@@ -119,3 +119,15 @@ func VeluneRuntimeDNSReady(handle C.uint64_t) C.int32_t {
 	}
 	return 0
 }
+
+//export VeluneValidateConfiguration
+func VeluneValidateConfiguration(content *C.char, length C.int32_t, directory *C.char) C.int32_t {
+	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil {
+		return 1
+	}
+	_, err := bridge.ValidateConfiguration(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory))
+	if errors.Is(err, bridge.ErrProviderPrototype) {
+		return 8
+	}
+	return resultCode(err)
+}

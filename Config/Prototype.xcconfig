@@ -8,6 +8,7 @@ MACOSX_DEPLOYMENT_TARGET = 26.0
 PRODUCT_BUNDLE_IDENTIFIER = dev.velune.prototype
 SWIFT_OBJC_BRIDGING_HEADER = $(SRCROOT)/Prototypes/Apple/Bridge.h
 GENERATE_INFOPLIST_FILE = YES
+CODE_SIGN_ENTITLEMENTS = Config/ProbeHost.entitlements
 INFOPLIST_KEY_CFBundleDisplayName = Velune Probe
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES

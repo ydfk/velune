@@ -5,7 +5,7 @@ if [ -z "$(printenv DEVELOPER_DIR || true)" ]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 cd "$ROOT"
-swift test
+python3 scripts/test-swift.py
 scripts/core-go.sh test -race -tags no_easytier,with_low_memory ./...
 scripts/core-go.sh vet -tags no_easytier,with_low_memory ./...
 python3 scripts/generate-prototype-project.py

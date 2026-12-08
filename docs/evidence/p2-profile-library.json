@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-08",
+  "commands": [
+    "scripts/verify-local.sh",
+    "xcodebuild Velune-iOS-Probe CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-",
+    "simctl install and launch on named simulator"
+  ],
+  "swiftTests": 32,
+  "goRaceAndVet": "passed",
+  "coreTargets": [
+    "macos arm64",
+    "ios-simulator arm64",
+    "ios arm64"
+  ],
+  "xcodeTargets": [
+    "Velune-iOS-Probe",
+    "Velune-iOS-Tunnel",
+    "Velune-Mac-Probe",
+    "Velune-Mac-Tunnel"
+  ],
+  "simulator": {
+    "name": "Velune iPhone 15 Pro Max",
+    "system": "iOS 26.5",
+    "signing": "local ad hoc with simulator entitlement section",
+    "report": "Core: 公开接口启停通过\nRuntime: 配置加载、超时、停止与重启通过\nLibrary: 实际内核校验、导入、编辑与删除通过\nKeychain: 合成来源的保存、读取与删除通过\nCipher: 认证加密往返通过\n"
+  },
+  "sourceSHA256": {
+    "CoreBridge/cmd/appleprobe/runtime.go": "eb7d94d796b5b9c5216090f13d7d57729567c7d9201c9f6e7e76797f54d6d93e",
+    "Sources/VeluneConfiguration/KeychainProfileSecrets.swift": "4b59e203488af4cc818dd2f0a69f4085cb141a3d6b908200ba0d6c8b25af3f52",
+    "Sources/VeluneConfiguration/ProfileLibrary.swift": "094b9e0bf14b063f36f9e5898f0ad62906a94aad738ffb3e2ebb34a5c9d5db15",
+    "Sources/VeluneConfiguration/ProfileModels.swift": "eb17c0ad0c30b153c58a09b1cd310da30dfe2076566822b24c0465deab5246b9",
+    "Sources/VeluneConfiguration/ProfilePersistence.swift": "14a30d3a5ef714d24fa40659e551d0c68ed7eeb55d23353bce1e9115abc8aea0",
+    "Sources/VeluneConfiguration/RuntimeSnapshot.swift": "fa40b6b7fc9b37583f153f01b7efd2e72aa06d3df831b30373363e94772cc2c7",
+    "Sources/VeluneConfiguration/SubscriptionDownloader.swift": "393de91be253a180f6eabc3725373e6637905061ce4e12a1f9a01c1220209aba",
+    "Tests/VeluneConfigurationTests/ProfileLibraryTests.swift": "c2f559c9e25de9c4f342036d3868e7dab5ce3c57d86fee6c700d85cb87fcbbec",
+    "Tests/VeluneConfigurationTests/SnapshotStoreTests.swift": "f9c849665dd97a0557b43e833e4a54781363861f9d168f0921f969f7ae464e5a",
+    "Tests/VeluneConfigurationTests/SubscriptionDownloaderTests.swift": "cdf5d735ae8d022af03413e6c6a483f57132b8453e10102c2b6147b55d6ec3fd",
+    "scripts/test-swift.py": "eb6ddbb680df8b1d223e2ed3d0f5058556218b5cbad23e6064c0783de899fcc3"
+  },
+  "limitations": [
+    "no real device or system VPN validation",
+    "no CloudKit or cross-device roundtrip",
+    "static configuration only; provider resources are pending",
+    "default ATS retained; no global HTTP exception"
+  ]
+}

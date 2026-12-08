@@ -15,7 +15,7 @@
 ## 单项命令
 
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-    swift test
+    python3 scripts/test-swift.py
     scripts/core-go.sh test -race -tags no_easytier,with_low_memory ./...
     scripts/core-go.sh vet -tags no_easytier,with_low_memory ./...
     scripts/build-core-probe.sh macos
@@ -56,6 +56,8 @@ VeluneConfiguration 提供 SnapshotStore 和 SnapshotReader：
 
 已创建 Velune iPhone 15 Pro Max / iOS 26.5。原型启动自动测试，结果显示于界面及 Documents/probe-result.txt。真实 iPhone 暂不操作。
 
+模拟器 Keychain 探针需要本地签名，可在构建参数使用 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-；项目的 ProbeHost.entitlements 指定候选访问组。已完成合成条目保存、读取与删除，不代表真实证书或 CloudKit 能力开通。默认不放宽 ATS；明文 HTTP 可能被系统拒绝。
+
 ## 签名与 iCloud
 
 Team ID：B6AA23TY3H。Bundle ID dev.velune.prototype、App Group group.dev.velune.shared、容器 iCloud.dev.velune.prototype 均为候选，注册和能力未验证。
@@ -66,4 +68,4 @@ Config/Local.xcconfig 已忽略，可覆盖本机设置；不得提交订阅、�
 
 ## 后续任务
 
-继续 P1 签名与云端资格验证；补齐 provider 资源、配置资料库和宿主连接管理。已做快照基础设施不代表 P2 整阶段完成。真机联网、功耗、锁屏与系统扩展安装仍待验收。
+继续 P1 签名与云端资格验证；补齐 provider 资源、正式界面和宿主连接管理。配置业务层已建立，详见 [配置资料库](CONFIGURATION_LIBRARY.md)。已做快照基础设施不代表 P2 整阶段完成。真机联网、功耗、锁屏与系统扩展安装仍待验收。
