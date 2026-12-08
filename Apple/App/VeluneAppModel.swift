@@ -5,6 +5,8 @@ import Observation
     let tunnel: TunnelController
     let nodes: NodeController
     let nodeCollection = NodeCollectionController()
+    let offlineCatalog = OfflineCatalogController()
+    var preparationNotice: String?
 
     private(set) var isSyntheticNodeSession = false
     #if DEBUG && targetEnvironment(simulator)
@@ -33,9 +35,12 @@ import Observation
     var importPresented = false
 
     @ObservationIgnored private var library: ProfileLibrary?
-    @ObservationIgnored private var preparer: CoreConfigurationPreparer?
+    @ObservationIgnored private var preparationService: PreparedConfigurationService?
     @ObservationIgnored private var sharedContainer: URL?
     @ObservationIgnored private var loaded = false
+
+    var nodeProfileID: UUID? { nodes.session?.identity?.profileID ?? tunnel.activeIdentity?.profileID ?? selectedID }
+    var nodeProfileRevisionID: UUID? { profiles.first { $0.id == nodeProfileID }?.revisionID }
 
     var selected: ProfileRecord? { profiles.first { $0.id == selectedID } }
     var running: ProfileRecord? { profiles.first { $0.id == tunnel.activeIdentity?.profileID } }
@@ -57,7 +62,12 @@ import Observation
                 fetcher: SubscriptionDownloader(), validator: validator
             )
             if let library { nodeCollection.attach(library) }
-            preparer = try CoreConfigurationPreparer(directory: support.appendingPathComponent("preparation"))
+            if let library {
+                let service = try PreparedConfigurationService(library: library, directory: support.appendingPathComponent("preparation"))
+                preparationService = service
+                offlineCatalog.attach(service)
+                do { try await service.cleanup() } catch { preparationNotice = "部分准备缓存尚待清理，原始配置不受影响。" }
+            }
             #if !targetEnvironment(simulator)
             sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup)
             #endif
@@ -66,7 +76,9 @@ import Observation
         } catch { errorMessage = AppErrorText.message(error) }
         await tunnel.refresh()
         #if DEBUG && targetEnvironment(simulator)
-        if let nodeTestDriver, let library {
+        let offlineFixture = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_OFFLINE"] == "1"
+            && UUID(uuidString: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"] ?? "") != nil
+        if (nodeTestDriver != nil || offlineFixture), let library {
             do {
                 let records = try await library.records()
                 let profileID: UUID
@@ -75,9 +87,16 @@ import Observation
                     profileID = try await library.importLocal(name: "Node UI fixture", content: NodeUITestDriver.configuration).id
                     try await reload()
                 }
-                try await nodeTestDriver.start(profileID: profileID)
-                isSyntheticNodeSession = true
-                nodes.bind(nodeTestDriver.report)
+                if offlineFixture {
+                    try await library.select(profileID)
+                    try await reload()
+                    isSyntheticNodeSession = true
+                }
+                if let nodeTestDriver {
+                    try await nodeTestDriver.start(profileID: profileID)
+                    isSyntheticNodeSession = true
+                    nodes.bind(nodeTestDriver.report)
+                }
             } catch { errorMessage = "合成节点测试未能启动。" }
         }
         #endif
@@ -107,6 +126,8 @@ import Observation
         _ = await perform { library in
             for id in ids {
                 if try await library.remove(id) == false { self.errorMessage = "配置已删除，部分本地数据将在稍后重试清理。" }
+                do { try await self.preparationService?.remove(id) }
+                catch { self.preparationNotice = "配置已删除，部分准备缓存将在稍后重试清理。" }
             }
         }
     }
@@ -115,10 +136,11 @@ import Observation
         let attempt = ConnectionSnapshotAttempt()
         do {
             try await tunnel.connect { [self] in
-                guard let library, let preparer, let id = selectedID, let record = selected else { throw AppSetupError.noProfile }
+                guard let library, let preparationService, let id = selectedID, let record = selected else { throw AppSetupError.noProfile }
                 guard let sharedContainer else { throw AppSetupError.sharedContainerMissing }
-                let content = try await library.content(for: id)
-                let prepared = try await preparer.prepare(content)
+                let outcome = try await preparationService.prepareProfile(id, force: false)
+                let prepared = outcome.profile.snapshot
+                preparationNotice = outcome.usingPreviousAfterFailure ? "资源刷新未完成，本次使用最近校验的准备结果。" : nil
                 guard try await library.records().first(where: { $0.id == id })?.revisionID == record.revisionID else {
                     throw ProfileLibraryError.revisionConflict
                 }

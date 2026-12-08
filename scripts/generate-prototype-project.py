@@ -5,9 +5,9 @@ import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCES = [
-    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/KeychainProbe.swift", "Prototypes/Apple/ResourceProbe.swift", "Prototypes/Apple/ControlProbe.swift",
+    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/KeychainProbe.swift", "Prototypes/Apple/ResourceProbe.swift", "Prototypes/Apple/ControlProbe.swift", "Prototypes/Apple/PreparationProbe.swift",
     "Sources/VeluneSync/EncryptedProfile.swift", "Sources/VeluneSync/RevisionDecision.swift",
-    "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreProfileValidator.swift", "Apple/Shared/CoreConfigurationPreparer.swift",
+    "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreProfileValidator.swift", "Apple/Shared/CoreConfigurationPreparer.swift", "Apple/Shared/PreparedConfigurationService.swift",
 ] + [str(path.relative_to(ROOT)) for path in sorted((ROOT/"Sources/VeluneConfiguration").glob("*.swift"))]
 MESSAGE_SOURCES = ["Sources/VeluneTunnel/"+name+".swift" for name in ["TunnelMessages", "TunnelIdentifiers", "CoreControls", "DeviceRoutingStore", "DeviceRoutingRuntime"]]
 APP_SOURCES += MESSAGE_SOURCES

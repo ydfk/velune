@@ -68,7 +68,7 @@ Team ID：B6AA23TY3H。正式 Bundle ID dev.velune / dev.velune.tunnel，探针 
 
 Config/Local.xcconfig 已忽略，可覆盖本机设置；不得提交订阅、令牌、私钥、证书或描述文件。
 
-节点与模式控制、范围及验证见 [节点控制](NODE_CONTROL.md)。扩展启动前的本机选择恢复见 [本机选择恢复](DEVICE_ROUTING.md)。收藏、固定、重排及排序见 [收藏与排序](NODE_COLLECTIONS.md)。
+节点与模式控制、范围及验证见 [节点控制](NODE_CONTROL.md)。扩展启动前的本机选择恢复见 [本机选择恢复](DEVICE_ROUTING.md)。收藏、固定、重排及排序见 [收藏与排序](NODE_COLLECTIONS.md)。源版本绑定、连接缓存复用与只读离线目录见 [准备缓存与目录](PREPARED_CATALOG.md)。
 
 ## 后续任务
 

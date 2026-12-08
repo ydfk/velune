@@ -17,6 +17,7 @@ private struct PrototypeView: View {
     @State private var libraryResult = "待验证"
     @State private var controlResult = "待验证"
     @State private var resourceResult = "待验证"
+    @State private var preparationResult = "待验证"
     @State private var keychainResult = "待验证"
     @State private var cipherResult = "待验证"
     @State private var cloudResult = "待配置 CloudKit 容器和签名能力"
@@ -37,6 +38,7 @@ private struct PrototypeView: View {
                     LabeledContent("配置资料库", value: libraryResult)
                     LabeledContent("节点与模式", value: controlResult)
                     LabeledContent("资源与快照", value: resourceResult)
+                    LabeledContent("准备与缓存", value: preparationResult)
                     LabeledContent("本机钥匙串", value: keychainResult)
                     LabeledContent("配置加密", value: cipherResult)
                         .accessibilityIdentifier("cipher-result")
@@ -97,6 +99,7 @@ private struct PrototypeView: View {
             runtimeResult = result.1
             libraryResult = await LibraryProbe.run()
             resourceResult = await ResourceProbe.run()
+            preparationResult = await PreparationProbe.run()
             controlResult = await ControlProbe.run()
             keychainResult = KeychainProbe.run()
             do {
@@ -108,7 +111,7 @@ private struct PrototypeView: View {
             } catch {
                 cipherResult = "加密验证失败"
             }
-            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nControls: \(controlResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
+            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nPreparation: \(preparationResult)\nControls: \(controlResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
             if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 do {
                     try report.write(to: directory.appendingPathComponent("probe-result.txt"), atomically: true, encoding: .utf8)

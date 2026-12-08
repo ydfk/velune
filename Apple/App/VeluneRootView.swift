@@ -50,9 +50,9 @@ struct VeluneRootView: View {
     @ViewBuilder private func content(_ section: MainSection) -> some View {
         switch section {
         case .overview: VeluneOverviewView(model: model)
-        case .nodes: NodeListView(controller: model.nodes, collection: model.nodeCollection,
-                                  profileID: model.nodes.session?.identity?.profileID ?? model.selectedID,
-                                  synthetic: model.isSyntheticNodeSession)
+        case .nodes: NodeListView(controller: model.nodes, collection: model.nodeCollection, offline: model.offlineCatalog,
+                                  profileID: model.nodeProfileID, profileRevisionID: model.nodeProfileRevisionID,
+                                  tunnelIsActive: model.tunnel.canDisconnect, synthetic: model.isSyntheticNodeSession)
         case .profiles: ProfileListView(model: model)
         case .settings: VeluneSettingsView()
         }
@@ -89,6 +89,7 @@ struct VeluneOverviewView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 28)
             }
+            if let notice = model.preparationNotice { Section { Text(notice).font(.footnote).foregroundStyle(.secondary) } }
             Section("当前配置") {
                 if model.profiles.isEmpty {
                     ContentUnavailableView {

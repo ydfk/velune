@@ -3,7 +3,10 @@ import SwiftUI
 struct NodeListView: View {
     @Bindable var controller: NodeController
     @Bindable var collection: NodeCollectionController
+    @Bindable var offline: OfflineCatalogController
     let profileID: UUID?
+    let profileRevisionID: UUID?
+    var tunnelIsActive = false
     var synthetic = false
     @State private var query = ""
 
@@ -13,56 +16,11 @@ struct NodeListView: View {
     var body: some View {
         List {
             if synthetic { Section { Text("合成配置测试，不建立系统隧道。").foregroundStyle(.secondary) } }
-            if controller.session == nil {
-                Section {
-                    ContentUnavailableView(profileID == nil ? "先选择一份配置" : "尚未连接", systemImage: "network",
-                        description: Text(profileID == nil ? "导入并选择配置后，可在这里管理节点。" : "可整理这份配置的收藏与固定记录。连接后可选择节点和测试延迟。"))
-                }
-            } else {
-                if let notice = controller.restorationNotice { Section { Text(notice).foregroundStyle(.secondary) } }
-                if let notice = controller.persistenceNotice { Section { Text(notice).foregroundStyle(.secondary) } }
-                Section("分流模式") {
-                    Picker("模式", selection: Binding(get: { controller.mode }, set: { mode in
-                        if let mode { Task { await controller.setMode(mode) } }
-                    })) {
-                        Text("读取中").tag(nil as ProxyMode?)
-                        ForEach(ProxyMode.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
-                    }.accessibilityIdentifier("proxy-mode").disabled(controller.mutating || controller.loading)
-                    if controller.mode == .direct && !synthetic {
-                        Text("直连模式仍保持系统隧道连接。").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            if !favorites.isEmpty {
-                Section {
-                    ForEach(favorites.filter { matches($0.node) || matches($0.group) }) { item in
-                        savedFavorite(item)
-                    }.onMove { moveFavorites($0, to: $1) }
-                } header: { Text("收藏") } footer: {
-                    Text("打开后确认节点是否仍在配置中。").font(.footnote)
-                }
-            }
-            if !pins.isEmpty {
-                Section("固定") {
-                    ForEach(pins.filter { matches($0.name) }) { pin in
-                        savedPin(pin)
-                    }.onMove { movePins($0, to: $1) }
-                }
-            }
-            if controller.session != nil {
-                Section("策略组") {
-                    ForEach(controller.groups.filter { group in !group.hidden && !pins.contains(where: { $0.name == group.name }) }) { group in
-                        groupLink(group).contextMenu {
-                            Button("固定策略组", systemImage: "pin") {
-                                Task { await collection.apply(.pin(PinnedNodeGroup(name: group.name, kind: group.type), enabled: true)) }
-                            }.disabled(!collection.canEdit)
-                        }
-                    }
-                    if controller.nextGroupsOffset != nil {
-                        Button("载入更多策略组") { Task { await controller.loadMoreGroups() } }.disabled(controller.loading)
-                    }
-                }
-            }
+            connectionSection
+            offlineSection
+            favoritesSection
+            pinsSection
+            runtimeGroupsSection
             if controller.loading || collection.loading { ProgressView("正在读取节点资料") }
             if let failure = controller.failure { Section { Text(failure).foregroundStyle(.secondary) } }
             if let failure = collection.failure { Section { Text(failure).foregroundStyle(.secondary) } }
@@ -78,13 +36,96 @@ struct NodeListView: View {
         }
         .refreshable {
             await collection.bind(profileID)
+            await offline.bind(profileID)
             if controller.session != nil { await controller.reload(query: query) }
         }
-        .task(id: profileID) { await collection.bind(profileID) }
+        .task(id: (profileID?.uuidString ?? "") + (profileRevisionID?.uuidString ?? "")) {
+            await collection.bind(profileID)
+            await offline.bind(profileID)
+        }
         .task(id: (controller.session?.sessionID?.uuidString ?? "") + query) {
             guard controller.session != nil else { return }
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             await controller.reload(query: query)
+        }
+    }
+
+    private var visibleGroups: [ProxyGroupSummary] {
+        controller.groups.filter { group in !group.hidden && !pins.contains(where: { $0.name == group.name }) }
+    }
+
+    @ViewBuilder private var connectionSection: some View {
+        if controller.session == nil {
+            Section {
+                ContentUnavailableView(profileID == nil ? "先选择一份配置" : tunnelIsActive ? "等待运行节点" : "尚未连接", systemImage: "network",
+                    description: Text(profileID == nil ? "导入并选择配置后，可在这里管理节点。" : tunnelIsActive ? "会话尚未确认。可先查看准备记录，运行节点需等待扩展回报。" : "可整理这份配置的收藏与固定记录。连接后可选择节点和测试延迟。"))
+            }
+        } else {
+            if let notice = controller.restorationNotice { Section { Text(notice).foregroundStyle(.secondary) } }
+            if let notice = controller.persistenceNotice { Section { Text(notice).foregroundStyle(.secondary) } }
+            Section("分流模式") {
+                Picker("模式", selection: Binding(get: { controller.mode }, set: { mode in
+                    if let mode { Task { await controller.setMode(mode) } }
+                })) {
+                    Text("读取中").tag(nil as ProxyMode?)
+                    ForEach(ProxyMode.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                }.accessibilityIdentifier("proxy-mode").disabled(controller.mutating || controller.loading)
+                if controller.mode == .direct && !synthetic {
+                    Text("直连模式仍保持系统隧道连接。").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var offlineSection: some View {
+        if controller.session == nil, profileID != nil {
+            Section("离线目录") {
+                NavigationLink {
+                    OfflineNodeCatalogView(offline: offline, collection: collection)
+                } label: {
+                    Label(offline.prepared == nil ? "准备节点目录" : "查看准备好的节点", systemImage: "list.bullet")
+                }.accessibilityIdentifier("open-offline-catalog")
+                if offline.loading { ProgressView("正在读取准备记录") }
+            }
+        }
+    }
+
+    @ViewBuilder private var favoritesSection: some View {
+        if !favorites.isEmpty {
+            Section {
+                ForEach(favorites.filter { matches($0.node) || matches($0.group) }) { item in
+                    savedFavorite(item)
+                }.onMove { moveFavorites($0, to: $1) }
+            } header: { Text("收藏") } footer: {
+                Text("打开后确认节点是否仍在配置中。").font(.footnote)
+            }
+        }
+    }
+
+    @ViewBuilder private var pinsSection: some View {
+        if !pins.isEmpty {
+            Section("固定") {
+                ForEach(pins.filter { matches($0.name) }) { pin in
+                    savedPin(pin)
+                }.onMove { movePins($0, to: $1) }
+            }
+        }
+    }
+
+    @ViewBuilder private var runtimeGroupsSection: some View {
+        if controller.session != nil {
+            Section("策略组") {
+                ForEach(controller.groups.filter { group in !group.hidden && !pins.contains(where: { $0.name == group.name }) }) { group in
+                    groupLink(group).contextMenu {
+                        Button("固定策略组", systemImage: "pin") {
+                            Task { await collection.apply(.pin(PinnedNodeGroup(name: group.name, kind: group.type), enabled: true)) }
+                        }.disabled(!collection.canEdit)
+                    }
+                }
+                if controller.nextGroupsOffset != nil {
+                    Button("载入更多策略组") { Task { await controller.loadMoreGroups() } }.disabled(controller.loading)
+                }
+            }
         }
     }
 

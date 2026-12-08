@@ -141,3 +141,46 @@ extension ConfigurationJourneyTests {
         throw NSError(domain: "VeluneUITests", code: 1)
     }
 }
+
+extension ConfigurationJourneyTests {
+    @MainActor func testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launchEnvironment["VELUNE_UI_TEST_OFFLINE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["节点"].tap()
+        try reveal(app.staticTexts["尚未连接"], in: app, needsHitTarget: false)
+        XCTAssertTrue(app.staticTexts["尚未连接"].exists)
+        let open = app.buttons["open-offline-catalog"]
+        try reveal(open, in: app)
+        open.tap()
+        app.buttons["prepare-offline-catalog"].tap()
+        let group = app.buttons["offline-group-Choice"]
+        try reveal(group, in: app)
+        XCTAssertTrue(group.exists)
+        group.tap()
+        let favorite = app.buttons["收藏 B"]
+        try reveal(favorite, in: app)
+        favorite.tap()
+        XCTAssertTrue(app.buttons["取消收藏 B"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["选择 B"].exists)
+        let prepared = XCTAttachment(screenshot: app.screenshot())
+        prepared.name = "Offline catalog from actual core with favorite B"
+        prepared.lifetime = .keepAlways
+        add(prepared)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["节点"].tap()
+        try reveal(app.staticTexts["尚未连接"], in: app, needsHitTarget: false)
+        XCTAssertTrue(app.staticTexts["尚未连接"].exists)
+        try reveal(app.buttons["open-offline-catalog"], in: app)
+        app.buttons["open-offline-catalog"].tap()
+        try reveal(app.buttons["offline-group-Choice"], in: app)
+        app.buttons["offline-group-Choice"].tap()
+        try reveal(app.buttons["取消收藏 B"], in: app)
+        XCTAssertTrue(app.buttons["取消收藏 B"].exists)
+        XCTAssertFalse(app.buttons["选择 B"].exists)
+    }
+}
