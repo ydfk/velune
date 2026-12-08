@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-public actor ProfileLibrary {
+public actor ProfileLibrary: NodeCollectionStoring {
     private let container: ModelContainer
     private let context: ModelContext
     private let files: ProfileFiles
@@ -12,7 +12,7 @@ public actor ProfileLibrary {
     public init(root: URL, secrets: any ProfileSecretStoring, fetcher: any SubscriptionFetching,
                 validator: any ProfileValidating) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self])
+        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self])
         let configuration = ModelConfiguration(schema: schema, url: root.appendingPathComponent("library.sqlite"), cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = ModelContext(container)
@@ -32,6 +32,33 @@ public actor ProfileLibrary {
     public func content(for id: UUID) throws -> Data {
         let profile = try entity(id)
         return try files.read(profile: id, revision: profile.revisionID, expectedDigest: profile.digest)
+    }
+
+    public func nodeCollection(for profileID: UUID) throws -> NodeCollectionSnapshot {
+        _ = try entity(profileID)
+        guard let stored = try nodeCollectionEntity(profileID) else { return NodeCollectionSnapshot(profileID: profileID) }
+        guard stored.payload.count <= 1024 * 1024 else { throw NodeCollectionError.invalidContent }
+        let snapshot = try JSONDecoder().decode(NodeCollectionSnapshot.self, from: stored.payload)
+        guard snapshot.profileID == profileID else { throw NodeCollectionError.invalidContent }
+        try snapshot.validate()
+        return snapshot
+    }
+
+    @discardableResult
+    public func updateNodeCollection(for profileID: UUID, edit: NodeCollectionEdit) throws -> NodeCollectionSnapshot {
+        let previous = try nodeCollection(for: profileID)
+        let next = try previous.applying(edit)
+        guard next != previous else { return previous }
+        let payload = try JSONEncoder().encode(next)
+        guard payload.count <= 1024 * 1024 else { throw NodeCollectionError.invalidContent }
+        if let stored = try nodeCollectionEntity(profileID) { stored.payload = payload }
+        else { context.insert(StoredNodeCollection(profileID: profileID, payload: payload)) }
+        try save()
+        return next
+    }
+
+    private func nodeCollectionEntity(_ profileID: UUID) throws -> StoredNodeCollection? {
+        try context.fetch(FetchDescriptor<StoredNodeCollection>()).first { $0.profileID == profileID }
     }
 
     public func selectedProfileID() throws -> UUID? {
@@ -168,6 +195,7 @@ public actor ProfileLibrary {
         let isSubscription = profile.source == ProfileSourceKind.subscription.rawValue
         let state = try deviceState()
         if state.selectedProfileID == id { state.selectedProfileID = nil }
+        if let collection = try nodeCollectionEntity(id) { context.delete(collection) }
         context.delete(profile)
         context.insert(PendingProfileRemoval(profileID: id, removeSecret: isSubscription))
         try save()

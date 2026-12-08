@@ -1,0 +1,248 @@
+{
+  "date": "2026-12-08",
+  "swiftTests": {
+    "total": 82,
+    "moduleCounts": [
+      31,
+      7,
+      44
+    ]
+  },
+  "uiTests": {
+    "light": {
+      "devicesAndConfigurations": [
+        {
+          "device": {
+            "architecture": "arm64",
+            "deviceId": "98532245-FB05-4C1F-A857-F8C865697A64",
+            "deviceName": "Velune iPhone 15 Pro Max",
+            "modelName": "iPhone 15 Pro Max",
+            "osBuildNumber": "23F77",
+            "osVersion": "26.5",
+            "platform": "iOS Simulator"
+          },
+          "expectedFailures": 0,
+          "failedTests": 0,
+          "passedTests": 2,
+          "skippedTests": 0,
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ],
+      "environmentDescription": "Velune-iOS · Built with macOS 27.2.1",
+      "expectedFailures": 0,
+      "failedTests": 0,
+      "finishTime": 1796736821.225,
+      "passedTests": 2,
+      "result": "Passed",
+      "runtimeWarnings": [],
+      "skippedTests": 0,
+      "startTime": 1796736729.726,
+      "statistics": [],
+      "testFailures": [],
+      "title": "Test - Velune-iOS",
+      "topInsights": [],
+      "totalTestCount": 2
+    },
+    "darkMaximumAccessibility": {
+      "devicesAndConfigurations": [
+        {
+          "device": {
+            "architecture": "arm64",
+            "deviceId": "98532245-FB05-4C1F-A857-F8C865697A64",
+            "deviceName": "Velune iPhone 15 Pro Max",
+            "modelName": "iPhone 15 Pro Max",
+            "osBuildNumber": "23F77",
+            "osVersion": "26.5",
+            "platform": "iOS Simulator"
+          },
+          "expectedFailures": 0,
+          "failedTests": 0,
+          "passedTests": 1,
+          "skippedTests": 0,
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ],
+      "environmentDescription": "Velune-iOS · Built with macOS 27.2.1",
+      "expectedFailures": 0,
+      "failedTests": 0,
+      "finishTime": 1796737077.806,
+      "passedTests": 1,
+      "result": "Passed",
+      "runtimeWarnings": [],
+      "skippedTests": 0,
+      "startTime": 1796737022.914,
+      "statistics": [],
+      "testFailures": [],
+      "title": "Test - Velune-iOS",
+      "topInsights": [],
+      "totalTestCount": 1
+    }
+  },
+  "uiRunner": {
+    "currentSourceSHA256": "04e704ebdb2dab17ee6b3b4262a1ef28adfb080cd7e2da360e1d4feb948c4ce6",
+    "note": "Explicit scrolling helper added after the light run; shipped product source unchanged between runs",
+    "initialLargeRun": {
+      "devicesAndConfigurations": [
+        {
+          "device": {
+            "architecture": "arm64",
+            "deviceId": "98532245-FB05-4C1F-A857-F8C865697A64",
+            "deviceName": "Velune iPhone 15 Pro Max",
+            "modelName": "iPhone 15 Pro Max",
+            "osBuildNumber": "23F77",
+            "osVersion": "26.5",
+            "platform": "iOS Simulator"
+          },
+          "expectedFailures": 0,
+          "failedTests": 1,
+          "passedTests": 0,
+          "skippedTests": 0,
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ],
+      "environmentDescription": "Velune-iOS · Built with macOS 27.2.1",
+      "expectedFailures": 0,
+      "failedTests": 1,
+      "finishTime": 1796736886.184,
+      "passedTests": 0,
+      "result": "Failed",
+      "runtimeWarnings": [],
+      "skippedTests": 0,
+      "startTime": 1796736850.23,
+      "statistics": [],
+      "testFailures": [
+        {
+          "failureText": "XCTAssertTrue failed",
+          "targetName": "Velune-iOS-UITests",
+          "testIdentifier": 1,
+          "testIdentifierString": "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement()",
+          "testIdentifierURL": "test://com.apple.xcode/VelunePrototype/Velune-iOS-UITests/ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement",
+          "testName": "testSyntheticCoreNodeChoiceAndModeAcknowledgement()"
+        }
+      ],
+      "title": "Test - Velune-iOS",
+      "topInsights": [],
+      "totalTestCount": 1
+    },
+    "resolution": "Lazy List did not instantiate offscreen B at maximum text size; test now scrolls to actual controls before assertions and taps"
+  },
+  "fullVerification": {
+    "command": "scripts/verify-local.sh",
+    "passed": true,
+    "goRace": "passed (cached; Go source unchanged)",
+    "goVet": "passed",
+    "appleProductTargets": 6,
+    "bundleChecks": [
+      "ios",
+      "macos"
+    ],
+    "systemVPNVerified": false
+  },
+  "sourceSHA256": {
+    "Apple/App/GroupMembersView.swift": "44b4ba889e329434dfe4d176a90950fbb30f4d0fe23ec04a14a5fe286436ea54",
+    "Apple/App/ImportProfileView.swift": "f9f79760565f1516fc978508a9afde5ff120b226429f6425a013c5e2b2bdb0d0",
+    "Apple/App/NodeListView.swift": "b47f0fe1bec2d73cf09c507fa3defaa55832f4f232ab69fe241e2771bf34c635",
+    "Apple/App/NodeUITestSupport.swift": "7588175b7fe63527ea6305d1cf6974b21ca8cb3530aa54dad33d204e7405cd2d",
+    "Apple/App/ProfileListView.swift": "5735448b0f1d2c8c641c1b06014440adb3e1b133126e000283c19e640d7eb96c",
+    "Apple/App/VeluneApp.swift": "472ac5a1f8671a0d757232bfc8ad8ddfef21b3079bb824482d713c6d5136fc80",
+    "Apple/App/VeluneAppModel.swift": "2d0f7508427d9bb4a4169f668b294390df57e60bb6e84715944a9a0a0dbaa79a",
+    "Apple/App/VeluneRootView.swift": "2fea82ce4b7d29aac1758469cb11859049a6cbb68e34cf64cbf65cdf9c9f568c",
+    "Sources/VeluneConfiguration/KeychainProfileSecrets.swift": "4b59e203488af4cc818dd2f0a69f4085cb141a3d6b908200ba0d6c8b25af3f52",
+    "Sources/VeluneConfiguration/NodeCollectionController.swift": "4ece60035baa18bc6df3abc2a11f77a8925d0a442c721e806e8df8d75ac70dce",
+    "Sources/VeluneConfiguration/NodeCollectionModels.swift": "a8f494a413a7e30728c3b2220f12f096e6bf144b14bd3d066c917e8e2e7292ca",
+    "Sources/VeluneConfiguration/NodeCollectionPersistence.swift": "5d3bea231bd324b543b41f77cfae012067b82544ffc15349170321dad8992398",
+    "Sources/VeluneConfiguration/ProfileLibrary.swift": "7e05617e27b8f7d608821d700187f68e9f18e302f6b8c93301eb5039a7b08530",
+    "Sources/VeluneConfiguration/ProfileModels.swift": "eb17c0ad0c30b153c58a09b1cd310da30dfe2076566822b24c0465deab5246b9",
+    "Sources/VeluneConfiguration/ProfilePersistence.swift": "14a30d3a5ef714d24fa40659e551d0c68ed7eeb55d23353bce1e9115abc8aea0",
+    "Sources/VeluneConfiguration/ResourceFetching.swift": "bb8029bffe8557cba5e26832e00d2240b2827ad86069951dadd1aba69f8cd3cb",
+    "Sources/VeluneConfiguration/RuntimeSnapshot.swift": "29a1781ab50a5a4cf8eb143c514058bea428a5203037ff27319755ff67fc85d9",
+    "Sources/VeluneConfiguration/SnapshotResources.swift": "742cdce1925b947f49876fba379514e741be732a5f935eb99cff302130b0752b",
+    "Sources/VeluneConfiguration/SubscriptionDownloader.swift": "0cea1ea41b2877fedfba6b2d2a32975033611b4139b8f6bc09f5fbf2f1e7acfb",
+    "Tests/VeluneConfigurationTests/NodeCollectionControllerTests.swift": "be1554eb52dd03ac55441973435f8fe64e8b449c8bb2faf5ad26248db8fae333",
+    "Tests/VeluneConfigurationTests/NodeCollectionTests.swift": "35cd184cd51800f8089d38f9bec0a9239ef07120c4c012bcf771ff451073396c",
+    "Tests/VeluneConfigurationTests/ProfileLibraryTests.swift": "bb96c6c777657b695dfbd13eb538f80dee7eb3a6a54d95ed4ab453b52db0dd6e",
+    "Tests/VeluneConfigurationTests/SnapshotResourceTests.swift": "c74a1e4bd9ba96d589ab787f496793312d5e72f895dd6e3fb10b536a6b72dd3a",
+    "Tests/VeluneConfigurationTests/SnapshotStoreTests.swift": "03eb6e9f30bac2e9526889ad119881a33a0a84bead1e9e59b02582c60e7d0ae6",
+    "Tests/VeluneConfigurationTests/SubscriptionDownloaderTests.swift": "027e8c30bb9fdd213b311405beb1cf29d6e9af100adc153d7f6a2eb7177f071f",
+    "VelunePrototype.xcodeproj/project.pbxproj": "dd9588db4e52a72e61855dbd52a6d755f735e1585f564a47fa8411f99de1fca3",
+    "scripts/generate-prototype-project.py": "8189ea7feebffba4488502e00b8ae1975a187727142ab2180a662bf122710c63",
+    "scripts/verify-local.sh": "9e8a0ed2c0aec85cc85640050871680718720883aedfa0360c13509b4f881d62"
+  },
+  "imageSHA256": {
+    "docs/evidence/p3-node-collections-light.png": "62ab7d75d7aa06a9588a536d31e9c8204ff7e7fa8ab64fa11f52a545a3619046",
+    "docs/evidence/p3-node-favorite-filter-light.png": "980c88a63d5bae7eff4e0e74ef4de9a6484af3b1dccff3a4799377407c3941c5",
+    "docs/evidence/p3-node-collections-dark-large.png": "c7f92c7faa85b25f73faca57615c985b548dcae29077a41c31ff0617a1e9f7e4",
+    "docs/evidence/p3-node-favorite-filter-dark-large.png": "7e4ebfeb57670a5ed3fe7cc7defcb9aa36150ac4a1735902c4bda29d6cfbf0f6"
+  },
+  "coreBuilds": {
+    "macos": {
+      "buildManifestSHA256": "5d7d134d347a47c242f2ac8bb27c684f999882dbdbb84a49d756b8c966d5439f",
+      "artifactSHA256": "dfc6d97b5b1c602e77000951dc200bc6a97ef08c63540dee462761783ec4e366",
+      "patches": 3
+    },
+    "ios": {
+      "buildManifestSHA256": "504e2151f5257e7e6635c0c6b9e04907a13dc12a496a0df08ebafe294a1424cf",
+      "artifactSHA256": "f63ec1507b83422b8a7b11c4875f62442d1538af4faf766c8d14ff0e43b571d5",
+      "patches": 3
+    },
+    "ios-simulator": {
+      "buildManifestSHA256": "0d230970082dce2b001677d11f7bef87d4e61712b2ff98c098bb34e697a6cbe3",
+      "artifactSHA256": "78b3a9dec59ce858d9cee51538202539d5bbc2d32eafa6c5c058c180afd23a1f",
+      "patches": 3
+    }
+  },
+  "nativeReview": {
+    "light": "favorites and pinned section after relaunch, filtered B detail reviewed",
+    "darkMaximumAccessibility": "wrapping and scrollable sections reviewed; actions and relaunch passed; single capture does not show entire tall content",
+    "macOS": "build only; visual capture unavailable"
+  },
+  "simulatorSettings": {
+    "before": {
+      "appearance": "light",
+      "contentSize": "large"
+    },
+    "test": {
+      "appearance": "dark",
+      "contentSize": "accessibility-extra-extra-extra-large"
+    },
+    "restored": {
+      "appearance": "light",
+      "contentSize": "large"
+    }
+  },
+  "coverage": [
+    "old SwiftData schema migration preserves profile and YAML",
+    "favorites/pins/sort preferences survive reopen and YAML revision updates",
+    "profile isolation and version parent relationships",
+    "exact reorder and idempotent edits",
+    "profile deletion removes node collection in same database save",
+    "failed saves preserve last confirmed display",
+    "late or mismatched profile replies rejected",
+    "measured delays sort ahead of missing values with stable ties",
+    "real local core node/mode ACK followed by bookmark, pin, process relaunch and favorite filter"
+  ],
+  "limits": {
+    "payloadBytes": 1048576,
+    "favorites": 1024,
+    "pins": 128,
+    "sortGroups": 256,
+    "completeSortMembers": 4096
+  },
+  "limitations": [
+    "local-only collections; no CloudKit transport/outbox/conflict handling",
+    "no offline runtime catalog or node preselection",
+    "logical label identity is not endpoint identity",
+    "no physical device or system VPN operation",
+    "no native Mac visual or full localization audit",
+    "no end-to-end large production subscription or performance audit"
+  ]
+}

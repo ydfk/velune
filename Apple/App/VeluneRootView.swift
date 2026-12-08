@@ -50,7 +50,9 @@ struct VeluneRootView: View {
     @ViewBuilder private func content(_ section: MainSection) -> some View {
         switch section {
         case .overview: VeluneOverviewView(model: model)
-        case .nodes: NodeListView(controller: model.nodes, synthetic: model.isSyntheticNodeSession)
+        case .nodes: NodeListView(controller: model.nodes, collection: model.nodeCollection,
+                                  profileID: model.nodes.session?.identity?.profileID ?? model.selectedID,
+                                  synthetic: model.isSyntheticNodeSession)
         case .profiles: ProfileListView(model: model)
         case .settings: VeluneSettingsView()
         }

@@ -50,18 +50,20 @@ extension ConfigurationJourneyTests {
         XCTAssertTrue(tab.waitForExistence(timeout: 15))
         tab.tap()
         XCTAssertTrue(app.staticTexts["合成配置测试，不建立系统隧道。"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Choice"].waitForExistence(timeout: 10))
         let mode = app.buttons["proxy-mode"]
         XCTAssertTrue(mode.waitForExistence(timeout: 5))
         mode.tap()
         app.buttons["全局"].tap()
         XCTAssertTrue(mode.waitForExistence(timeout: 5))
         XCTAssertTrue(mode.label.contains("全局") || (mode.value as? String)?.contains("全局") == true)
+        try reveal(app.staticTexts["Choice"], in: app)
         app.staticTexts["Choice"].tap()
         let node = app.buttons["选择 B"]
-        XCTAssertTrue(node.waitForExistence(timeout: 10))
+        try reveal(node, in: app)
+        XCTAssertTrue(node.exists)
         node.tap()
         let selected = app.descendants(matching: .any)["current-node"].firstMatch
+        try reveal(selected, in: app, upward: false, needsHitTarget: false)
         let acknowledged = NSPredicate(format: "value == %@", "B")
         expectation(for: acknowledged, evaluatedWith: selected)
         waitForExpectations(timeout: 10)
@@ -69,6 +71,23 @@ extension ConfigurationJourneyTests {
         screenshot.name = "Synthetic core choice B acknowledged"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+        let favorite = app.buttons["收藏 B"]
+        try reveal(favorite, in: app)
+        XCTAssertTrue(favorite.exists)
+        favorite.tap()
+        XCTAssertTrue(app.buttons["取消收藏 B"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        try reveal(app.staticTexts["收藏"], in: app, needsHitTarget: false)
+        XCTAssertTrue(app.staticTexts["收藏"].exists)
+        let groupRow = app.buttons["group-row-Choice"]
+        try reveal(groupRow, in: app)
+        XCTAssertTrue(groupRow.exists)
+        groupRow.press(forDuration: 1)
+        let pin = app.buttons["固定策略组"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        try reveal(app.staticTexts["固定"], in: app, needsHitTarget: false)
+        XCTAssertTrue(app.staticTexts["固定"].exists)
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
@@ -77,14 +96,48 @@ extension ConfigurationJourneyTests {
         let global = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "全局", "全局")
         expectation(for: global, evaluatedWith: restoredMode)
         waitForExpectations(timeout: 10)
-        app.staticTexts["Choice"].tap()
+        try reveal(app.staticTexts["收藏"], in: app, needsHitTarget: false)
+        XCTAssertTrue(app.staticTexts["收藏"].exists)
+        try reveal(app.staticTexts["固定"], in: app, needsHitTarget: false)
+        XCTAssertTrue(app.staticTexts["固定"].exists)
+        let collectionsScreenshot = XCTAttachment(screenshot: app.screenshot())
+        collectionsScreenshot.name = "Favorites and pinned groups after relaunch"
+        collectionsScreenshot.lifetime = .keepAlways
+        add(collectionsScreenshot)
+        try reveal(app.buttons["group-row-Choice"], in: app)
+        app.buttons["group-row-Choice"].tap()
         let restoredNode = app.descendants(matching: .any)["current-node"].firstMatch
+        try reveal(restoredNode, in: app, upward: false, needsHitTarget: false)
         expectation(for: acknowledged, evaluatedWith: restoredNode)
         waitForExpectations(timeout: 10)
+        try reveal(app.staticTexts["合成配置测试，不建立系统隧道。"], in: app, upward: false, needsHitTarget: false)
         XCTAssertTrue(app.staticTexts["合成配置测试，不建立系统隧道。"].exists)
+        try reveal(app.buttons["取消收藏 B"], in: app)
+        XCTAssertTrue(app.buttons["取消收藏 B"].exists)
+        app.buttons["node-display-options"].tap()
+        app.buttons["仅看收藏"].tap()
+        try reveal(app.buttons["选择 B"], in: app)
+        XCTAssertTrue(app.buttons["选择 B"].exists)
+        let noOther = NSPredicate(format: "exists == false")
+        expectation(for: noOther, evaluatedWith: app.buttons["选择 A"])
+        waitForExpectations(timeout: 10)
         let restoredScreenshot = XCTAttachment(screenshot: app.screenshot())
-        restoredScreenshot.name = "Synthetic core choice B restored after relaunch"
+        restoredScreenshot.name = "Favorites and pinned group persisted with restored B"
         restoredScreenshot.lifetime = .keepAlways
         add(restoredScreenshot)
+    }
+}
+
+
+// 大字号下 List 会按可见范围创建单元格；先滚动到真实控件再执行断言或点击。
+@MainActor private extension ConfigurationJourneyTests {
+    func reveal(_ element: XCUIElement, in app: XCUIApplication,
+                upward: Bool = true, needsHitTarget: Bool = true) throws {
+        for _ in 0..<10 {
+            if element.exists && (!needsHitTarget || element.isHittable) { return }
+            if upward { app.swipeUp() } else { app.swipeDown() }
+        }
+        XCTFail("滚动后仍未找到目标控件。")
+        throw NSError(domain: "VeluneUITests", code: 1)
     }
 }

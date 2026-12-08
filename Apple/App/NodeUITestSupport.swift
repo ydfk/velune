@@ -5,36 +5,34 @@ import Foundation
 @MainActor final class NodeUITestDriver: CoreControlling {
     private var runtime: DeviceRoutingRuntime?
     private let preferences: URL
-    private let profileID: UUID
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("velune-node-ui-" + UUID().uuidString)
-    private(set) var report: ProviderReport
+    private(set) var report = ProviderReport(phase: .stopped)
+
+    static let configuration = Data("""
+    mode: rule
+    proxies:
+      - {name: A, type: direct}
+      - {name: B, type: direct}
+    proxy-groups:
+      - name: Choice
+        type: select
+        proxies: [A, B, REJECT]
+        url: http://127.0.0.1:9
+    rules: ["MATCH,Choice"]
+    dns:
+      enable: true
+      enhanced-mode: redir-host
+      nameserver: [127.0.0.1]
+    """.utf8)
 
     init(rootID: UUID) {
-        profileID = rootID
         preferences = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Velune/UITests").appendingPathComponent(rootID.uuidString).appendingPathComponent("node-test")
-        report = ProviderReport(phase: .stopped)
     }
 
-    func start() async throws {
-        let directory = directory, preferences = preferences, profileID = profileID
+    func start(profileID: UUID) async throws {
+        let directory = directory, preferences = preferences, yaml = Self.configuration
         runtime = try await Task.detached {
-            let yaml = Data("""
-            mode: rule
-            proxies:
-              - {name: A, type: direct}
-              - {name: B, type: direct}
-            proxy-groups:
-              - name: Choice
-                type: select
-                proxies: [A, B, REJECT]
-                url: http://127.0.0.1:9
-            rules: ["MATCH,Choice"]
-            dns:
-              enable: true
-              enhanced-mode: redir-host
-              nameserver: [127.0.0.1]
-            """.utf8)
             let core = try PacketRuntime(configuration: yaml, directory: directory, outboundInterface: "")
             return DeviceRoutingRuntime(core: core, store: DeviceRoutingStore(container: preferences), profileID: profileID)
         }.value

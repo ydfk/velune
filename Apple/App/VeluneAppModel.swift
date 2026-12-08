@@ -4,6 +4,7 @@ import Observation
 @MainActor @Observable final class VeluneAppModel {
     let tunnel: TunnelController
     let nodes: NodeController
+    let nodeCollection = NodeCollectionController()
 
     private(set) var isSyntheticNodeSession = false
     #if DEBUG && targetEnvironment(simulator)
@@ -55,6 +56,7 @@ import Observation
                 root: support.appendingPathComponent("library"), secrets: KeychainProfileSecrets(),
                 fetcher: SubscriptionDownloader(), validator: validator
             )
+            if let library { nodeCollection.attach(library) }
             preparer = try CoreConfigurationPreparer(directory: support.appendingPathComponent("preparation"))
             #if !targetEnvironment(simulator)
             sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup)
@@ -64,9 +66,16 @@ import Observation
         } catch { errorMessage = AppErrorText.message(error) }
         await tunnel.refresh()
         #if DEBUG && targetEnvironment(simulator)
-        if let nodeTestDriver {
+        if let nodeTestDriver, let library {
             do {
-                try await nodeTestDriver.start()
+                let records = try await library.records()
+                let profileID: UUID
+                if let existing = records.first(where: { $0.name == "Node UI fixture" }) { profileID = existing.id }
+                else {
+                    profileID = try await library.importLocal(name: "Node UI fixture", content: NodeUITestDriver.configuration).id
+                    try await reload()
+                }
+                try await nodeTestDriver.start(profileID: profileID)
                 isSyntheticNodeSession = true
                 nodes.bind(nodeTestDriver.report)
             } catch { errorMessage = "合成节点测试未能启动。" }
