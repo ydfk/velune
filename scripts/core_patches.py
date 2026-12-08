@@ -40,4 +40,53 @@ PATCH_RULES = [
             ("selected:   selectorOption.DefaultSelected,", "selected:   atomic.NewTypedValue(selectorOption.DefaultSelected),", 1),
         ],
     },
+    {'source': 'common/queue/queue.go',
+     'sha256': 'dce56d5c8e57c4a5df35c2960ced52ee19b4441864e9908692c3321be84e71de',
+     'patch': '0004-lock-queue-empty-check.patch',
+     'format': True,
+     'replacements': [('func (q *Queue[T]) Pop() (head T) {\n'
+                       '\tif len(q.items) == 0 {\n'
+                       '\t\treturn\n'
+                       '\t}\n'
+                       '\n'
+                       '\tq.lock.Lock()\n'
+                       '\thead = q.items[0]\n'
+                       '\tq.items = q.items[1:]\n'
+                       '\tq.lock.Unlock()\n'
+                       '\treturn head\n'
+                       '}',
+                       'func (q *Queue[T]) Pop() (head T) {\n'
+                       '\tq.lock.Lock()\n'
+                       '\tdefer q.lock.Unlock()\n'
+                       '\tif len(q.items) == 0 {\n'
+                       '\t\treturn\n'
+                       '\t}\n'
+                       '\n'
+                       '\thead = q.items[0]\n'
+                       '\tq.items = q.items[1:]\n'
+                       '\treturn head\n'
+                       '}',
+                       1),
+                      ('func (q *Queue[T]) Last() (last T) {\n'
+                       '\tif len(q.items) == 0 {\n'
+                       '\t\treturn\n'
+                       '\t}\n'
+                       '\n'
+                       '\tq.lock.RLock()\n'
+                       '\tlast = q.items[len(q.items)-1]\n'
+                       '\tq.lock.RUnlock()\n'
+                       '\treturn last\n'
+                       '}',
+                       'func (q *Queue[T]) Last() (last T) {\n'
+                       '\tq.lock.RLock()\n'
+                       '\tdefer q.lock.RUnlock()\n'
+                       '\tif len(q.items) == 0 {\n'
+                       '\t\treturn\n'
+                       '\t}\n'
+                       '\n'
+                       '\tlast = q.items[len(q.items)-1]\n'
+                       '\treturn last\n'
+                       '}',
+                       1)]},
+
 ]
