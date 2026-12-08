@@ -10,7 +10,7 @@ public enum SubscriptionDownloadError: Error, Equatable {
     case secureTransportRequired
 }
 
-public struct SubscriptionDownloader: SubscriptionFetching {
+public struct SubscriptionDownloader: SubscriptionFetching, ResourceFetching {
     private let configuration: @Sendable () -> URLSessionConfiguration
 
     public init(configuration: @escaping @Sendable () -> URLSessionConfiguration = { .ephemeral }) {
@@ -20,6 +20,16 @@ public struct SubscriptionDownloader: SubscriptionFetching {
     public func fetch(_ url: URL, etag: String? = nil) async throws -> DownloadedSubscription {
         guard Self.accepts(url) else { throw SubscriptionDownloadError.invalidURL }
         return try await DownloadRequest(url: url, etag: etag, configuration: configuration()).run()
+    }
+
+    public func fetchResource(_ url: URL, headers: [String: [String]], maximumSize: Int) async throws -> Data {
+        guard Self.accepts(url), maximumSize > 0, maximumSize <= SnapshotResources.maximumFileSize,
+              ResourceRequestHeaders.accepts(headers) else { throw SubscriptionDownloadError.invalidURL }
+        let result = try await DownloadRequest(
+            url: url, etag: nil, configuration: configuration(), maximumSize: maximumSize, headers: headers
+        ).run()
+        guard let content = result.content else { throw SubscriptionDownloadError.empty }
+        return content
     }
 
     fileprivate static func accepts(_ url: URL) -> Bool {
@@ -33,6 +43,8 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
     private let url: URL
     private let etag: String?
     private let configuration: URLSessionConfiguration
+    private let maximumSize: Int
+    private let headers: [String: [String]]
     private let lock = NSLock()
     private var finished = false
     private var continuation: CheckedContinuation<DownloadedSubscription, any Error>?
@@ -41,10 +53,12 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
     private var response: HTTPURLResponse?
     private var body = Data()
 
-    init(url: URL, etag: String?, configuration: URLSessionConfiguration) {
+    init(url: URL, etag: String?, configuration: URLSessionConfiguration, maximumSize: Int = SnapshotReader.maximumSize, headers: [String: [String]] = [:]) {
         self.url = url
         self.etag = etag
         self.configuration = configuration
+        self.maximumSize = maximumSize
+        self.headers = headers
     }
 
     func run() async throws -> DownloadedSubscription {
@@ -65,7 +79,8 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
                     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
                     request.setValue("clash.meta/1.19.34 (Velune/0.1)", forHTTPHeaderField: "User-Agent")
                     request.setValue("application/yaml, text/yaml, text/plain, */*", forHTTPHeaderField: "Accept")
-                    if let etag, etag.utf8.count <= 4096, !etag.contains("\r"), !etag.contains("\n") { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+                    for (key, values) in headers { request.setValue(values.joined(separator: ", "), forHTTPHeaderField: key) }
+                    if let etag, ResourceRequestHeaders.acceptsValue(etag, maximumSize: 4096) { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
                     let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
                     self.session = session
                     let task = session.dataTask(with: request)
@@ -101,7 +116,7 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
         guard (200..<300).contains(http.statusCode) || (http.statusCode == 304 && dataTask.currentRequest?.value(forHTTPHeaderField: "If-None-Match") != nil) else {
             finish(.failure(SubscriptionDownloadError.httpStatus(http.statusCode))); completionHandler(.cancel); return
         }
-        guard response.expectedContentLength <= Int64(SnapshotReader.maximumSize) else {
+        guard response.expectedContentLength <= Int64(maximumSize) else {
             finish(.failure(SubscriptionDownloadError.oversized)); completionHandler(.cancel); return
         }
         let accepted = lock.withLock {
@@ -115,7 +130,7 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let overflow = lock.withLock {
             guard !finished else { return false }
-            guard data.count <= SnapshotReader.maximumSize - body.count else { return true }
+            guard data.count <= maximumSize - body.count else { return true }
             body.append(data)
             return false
         }
@@ -133,7 +148,7 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
             guard let response else { return .failure(SubscriptionDownloadError.transport) }
             if response.statusCode != 304 && body.isEmpty { return .failure(SubscriptionDownloadError.empty) }
             let receivedETag = response.value(forHTTPHeaderField: "ETag")
-            let safeETag = receivedETag.flatMap { $0.utf8.count <= 4096 && !$0.contains("\r") && !$0.contains("\n") ? $0 : nil }
+            let safeETag = receivedETag.flatMap { ResourceRequestHeaders.acceptsValue($0, maximumSize: 4096) ? $0 : nil }
             return .success(DownloadedSubscription(
                 content: response.statusCode == 304 ? nil : body, etag: safeETag,
                 usage: SubscriptionUsage.parse(response.value(forHTTPHeaderField: "Subscription-Userinfo"))
@@ -153,9 +168,11 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
         var redirected = URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData)
         redirected.setValue("clash.meta/1.19.34 (Velune/0.1)", forHTTPHeaderField: "User-Agent")
         redirected.setValue("application/yaml, text/yaml, text/plain, */*", forHTTPHeaderField: "Accept")
-        if target.host == url.host, target.scheme == url.scheme, target.port == url.port,
-           let etag, etag.utf8.count <= 4096, !etag.contains("\r"), !etag.contains("\n") {
-            redirected.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        if target.host == url.host, target.scheme == url.scheme, target.port == url.port {
+            for (key, values) in headers { redirected.setValue(values.joined(separator: ", "), forHTTPHeaderField: key) }
+            if let etag, ResourceRequestHeaders.acceptsValue(etag, maximumSize: 4096) {
+                redirected.setValue(etag, forHTTPHeaderField: "If-None-Match")
+            }
         }
         completionHandler(redirected)
     }

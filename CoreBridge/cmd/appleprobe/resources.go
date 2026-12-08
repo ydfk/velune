@@ -1,0 +1,66 @@
+package main
+
+/*
+#include <stdint.h>
+*/
+import "C"
+
+import (
+	"encoding/json"
+	"errors"
+	"unsafe"
+
+	bridge "velune.local/corebridge"
+)
+
+func resourceFailure(err error) C.int32_t {
+	if errors.Is(err, bridge.ErrGeodataRequired) {
+		return -10
+	}
+	if errors.Is(err, bridge.ErrConfigurationLimit) {
+		return -7
+	}
+	if errors.Is(err, bridge.ErrResourceUnsupported) {
+		return -8
+	}
+	if errors.Is(err, bridge.ErrResource) {
+		return -9
+	}
+	return -resultCode(err)
+}
+
+func copyResourceResult(content []byte, output *C.char, capacity C.int32_t) C.int32_t {
+	if output == nil || len(content) > int(capacity) {
+		return -7
+	}
+	copy(unsafe.Slice((*byte)(unsafe.Pointer(output)), int(capacity)), content)
+	return C.int32_t(len(content))
+}
+
+//export VelunePlanResources
+func VelunePlanResources(content *C.char, length C.int32_t, output *C.char, capacity C.int32_t) C.int32_t {
+	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || output == nil || capacity < 1 || capacity > 1024*1024 {
+		return -1
+	}
+	plan, err := bridge.PlanResources(C.GoBytes(unsafe.Pointer(content), C.int(length)))
+	if err != nil {
+		return resourceFailure(err)
+	}
+	encoded, err := json.Marshal(plan)
+	if err != nil {
+		return -1
+	}
+	return copyResourceResult(encoded, output, capacity)
+}
+
+//export VeluneCompileResources
+func VeluneCompileResources(content *C.char, length C.int32_t, directory *C.char, output *C.char, capacity C.int32_t) C.int32_t {
+	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil || capacity < 1 || capacity > bridge.MaxConfigurationSize {
+		return -1
+	}
+	compiled, err := bridge.CompileResourceConfiguration(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory))
+	if err != nil {
+		return resourceFailure(err)
+	}
+	return copyResourceResult(compiled, output, capacity)
+}

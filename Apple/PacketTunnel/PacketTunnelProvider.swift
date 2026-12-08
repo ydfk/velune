@@ -20,7 +20,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                   let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
             else { throw TunnelSetupError.missingConfiguration }
             // 只读取共享容器内的固定快照，不接受来自 URL 或启动参数的任意文件路径。
-            let snapshot = try SnapshotReader.active(in: container)
+            let snapshot = try SnapshotReader.activeConfiguration(in: container)
             let content = snapshot.yaml
             let interface = try await physicalInterface()
             let runtime = try PacketRuntime(

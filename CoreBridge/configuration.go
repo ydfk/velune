@@ -9,6 +9,7 @@ import (
 	"github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
+	P "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/log"
 	"go.yaml.in/yaml/v3"
 )
@@ -17,6 +18,7 @@ const MaxConfigurationSize = 4 * 1024 * 1024
 
 var ErrConfiguration = errors.New("configuration invalid")
 var ErrConfigurationLimit = errors.New("configuration exceeds resource limits")
+var ErrGeodataRequired = errors.New("geodata requires explicit resource preparation")
 var ErrProviderPrototype = errors.New("provider resources require the resource preparation stage")
 
 // 检查展开后的 YAML 成本，保留常见锚点用法，同时拒绝循环和过度展开。
@@ -41,40 +43,51 @@ func checkYAML(root *yaml.Node) error {
 	return visit(root, 0)
 }
 
-// prepareConfiguration 在 coreMu 下运行。原始配置由上层保存，适配不修改原文。
-func prepareConfiguration(content []byte, directory, outboundInterface string) (*config.Config, []string, error) {
+// 先限制 YAML 成本与文档数量，再交给内核解码。
+func readRawConfiguration(content []byte) (*config.RawConfig, error) {
 	if len(content) == 0 {
-		return nil, nil, ErrConfiguration
+		return nil, ErrConfiguration
 	}
 	if len(content) > MaxConfigurationSize {
-		return nil, nil, ErrConfigurationLimit
-	}
-	if !filepath.IsAbs(directory) {
-		return nil, nil, ErrConfiguration
+		return nil, ErrConfigurationLimit
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	var node yaml.Node
 	if err := decoder.Decode(&node); err != nil {
-		return nil, nil, ErrConfiguration
+		return nil, ErrConfiguration
 	}
 	if len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
-		return nil, nil, ErrConfiguration
+		return nil, ErrConfiguration
 	}
 	if err := checkYAML(&node); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var extra yaml.Node
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return nil, nil, ErrConfiguration
+		return nil, ErrConfiguration
 	}
 
 	raw, err := config.UnmarshalRawConfig(content)
 	if err != nil {
+		return nil, ErrConfiguration
+	}
+	if unpreparedGeodata(&node, raw) {
+		return nil, ErrGeodataRequired
+	}
+	return raw, nil
+}
+
+func prepareConfiguration(content []byte, directory, outboundInterface string) (*config.Config, []string, error) {
+	if !filepath.IsAbs(directory) {
 		return nil, nil, ErrConfiguration
 	}
-	// 原型先验证内嵌节点；资源下载和事务在后续独立实现，不能静默跳过 provider。
-	if len(raw.ProxyProvider) != 0 || len(raw.RuleProvider) != 0 {
-		return nil, nil, ErrProviderPrototype
+	raw, err := readRawConfiguration(content)
+	if err != nil {
+		return nil, nil, err
+	}
+	// 资源准备后转换为内嵌载荷，校验过程不触发 provider 下载。
+	if err := requirePreparedProviders(raw); err != nil {
+		return nil, nil, err
 	}
 	if len(raw.Listeners) != 0 || len(raw.Tunnels) != 0 || raw.IPTables.Enable {
 		return nil, nil, errors.New("additional inbounds are unsupported in Apple packet tunnels")
@@ -108,6 +121,14 @@ func prepareConfiguration(content []byte, directory, outboundInterface string) (
 	if err != nil {
 		return nil, nil, ErrConfiguration
 	}
+	for name, mapping := range raw.RuleProvider {
+		var payload []string
+		encoded, _ := yaml.Marshal(mapping["payload"])
+		if yaml.Unmarshal(encoded, &payload) != nil || parsed.RuleProviders[name].Count() != len(payload) {
+			closeConfiguration(parsed)
+			return nil, nil, ErrResource
+		}
+	}
 	return parsed, changes, nil
 }
 
@@ -118,6 +139,11 @@ func closeConfiguration(parsed *config.Config) {
 		_ = proxy.Close()
 	}
 	for _, provider := range parsed.Providers {
+		if provider.VehicleType() == P.Inline {
+			for _, proxy := range provider.Proxies() {
+				_ = proxy.Close()
+			}
+		}
 		if closer, ok := provider.(io.Closer); ok {
 			_ = closer.Close()
 		}

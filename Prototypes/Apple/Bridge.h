@@ -9,3 +9,6 @@ int32_t VeluneRuntimePull(uint64_t handle, char *buffer, int32_t capacity, int32
 int32_t VeluneRuntimeDNSReady(uint64_t handle);
 
 int32_t VeluneValidateConfiguration(const char *content, int32_t length, const char *directory);
+
+int32_t VelunePlanResources(const char *content, int32_t length, char *output, int32_t capacity);
+int32_t VeluneCompileResources(const char *content, int32_t length, const char *directory, char *output, int32_t capacity);

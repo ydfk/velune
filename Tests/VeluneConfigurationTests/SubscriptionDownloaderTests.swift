@@ -53,6 +53,29 @@ struct SubscriptionDownloaderTests {
         }
     }
 
+    @Test func resourceRequestsRespectHeadersRedirectsAndSeparateSizeLimit() async throws {
+        let downloader = SubscriptionDownloader()
+        let headers = ["Authorization": ["Bearer synthetic-resource-header"]]
+        let same = try await downloader.fetchResource(url("/resource-redirect"), headers: headers, maximumSize: 1024)
+        #expect(same == Data("authorization-present".utf8))
+        let other = try await downloader.fetchResource(url("/resource-redirect-other"), headers: headers, maximumSize: 1024)
+        #expect(other == Data("authorization-absent".utf8))
+        await #expect(throws: SubscriptionDownloadError.oversized) {
+            try await downloader.fetchResource(url("/ok"), headers: [:], maximumSize: 8)
+        }
+        let large = try await downloader.fetchResource(url("/resource-large"), headers: [:], maximumSize: 6 * 1024 * 1024)
+        #expect(large.count == 5 * 1024 * 1024)
+    }
+
+    @Test func resourceRequestsRejectForbiddenOrMalformedHeaders() async throws {
+        for headers in [["Host": ["example.invalid"]], ["Cookie": ["synthetic=1"]],
+                        ["Authorization": ["Bearer synthetic\r\nHost: example.invalid"]], ["Bad Header": ["value"]]] {
+            await #expect(throws: SubscriptionDownloadError.invalidURL) {
+                try await SubscriptionDownloader().fetchResource(url("/ok"), headers: headers, maximumSize: 1024)
+            }
+        }
+    }
+
     @Test func cancellationResumesExactlyOnce() async throws {
         let request = Task { try await SubscriptionDownloader().fetch(url("/slow")) }
         try await Task.sleep(for: .milliseconds(100))

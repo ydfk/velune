@@ -1,0 +1,210 @@
+package corebridge
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/metacubex/mihomo/component/resolver"
+	"go.yaml.in/yaml/v3"
+)
+
+const resourceConfiguration = `mode: rule
+ipv6: true
+proxy-providers:
+  remote:
+    type: http
+    url: https://example.invalid/nodes?token=synthetic-source
+    path: /untrusted/path
+    header:
+      Authorization: ["Bearer synthetic-header"]
+proxy-groups:
+  - name: Policy
+    type: select
+    use: [remote]
+rule-providers:
+  routes:
+    type: file
+    path: ./rules/routes.txt
+    behavior: ipcidr
+    format: text
+rules:
+  - RULE-SET,routes,Policy
+  - MATCH,REJECT
+hosts:
+  echo.velune.test: 127.0.0.1
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver: [127.0.0.1]
+`
+
+func stagedResources(t *testing.T, configuration []byte, content map[string][]byte) string {
+	t.Helper()
+	plan, err := PlanResources(configuration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	if err := os.Mkdir(filepath.Join(directory, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range plan.Resources {
+		if value, ok := content[request.Kind]; ok {
+			if err := os.WriteFile(filepath.Join(directory, "resources", request.Filename), value, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return directory
+}
+
+func TestResourcePlanAndFrozenRuntimeTraffic(t *testing.T) {
+	original := []byte(resourceConfiguration)
+	saved := bytes.Clone(original)
+	plan, err := PlanResources(original)
+	if err != nil || len(plan.Resources) != 2 {
+		t.Fatal("resource plan failed", err)
+	}
+	if len(plan.Resources[0].Filename) != 68 || plan.Resources[0].Headers["Authorization"][0] != "Bearer synthetic-header" || plan.Resources[1].Source != "rules/routes.txt" {
+		t.Fatal("resource plan mismatch")
+	}
+	directory := stagedResources(t, original, map[string][]byte{
+		"proxy": []byte("proxies:\n  - name: fixture-direct\n    type: direct\n"),
+		"rule":  []byte("# local rule fixture\n// ignored comment\n127.0.0.1/32\n"),
+	})
+	compiled, err := CompileResourceConfiguration(original, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(original, saved) || bytes.Contains(compiled, []byte("synthetic-source")) || bytes.Contains(compiled, []byte("synthetic-header")) {
+		t.Fatal("source modified or source credential retained in frozen config")
+	}
+	frozenPlan, err := PlanResources(compiled)
+	if err != nil || len(frozenPlan.Resources) != 0 {
+		t.Fatal("frozen configuration still requires external resources")
+	}
+	var frozen map[string]any
+	if err := yaml.Unmarshal(compiled, &frozen); err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		io.Copy(conn, conn)
+	}()
+	runtime, err := StartRuntime(compiled, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := connectedClient(t, runtime)
+	synthetic := netip.MustParseAddr("192.0.2.20")
+	resolver.InsertHostByIP(synthetic, "echo.velune.test")
+	target := netip.MustParseAddrPort(listener.Addr().String())
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := client.DialTCP(ctx, "tcp4", netip.AddrPort{}, netip.AddrPortFrom(synthetic, target.Port()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := conn.Write([]byte("prepared-provider")); err != nil {
+		t.Fatal(err)
+	}
+	output := make([]byte, len("prepared-provider"))
+	if _, err := io.ReadFull(conn, output); err != nil || string(output) != "prepared-provider" {
+		t.Fatal("provider route did not carry TCP", err)
+	}
+}
+
+func TestResourceFailuresAndIsolation(t *testing.T) {
+	original := []byte(resourceConfiguration)
+	directory := stagedResources(t, original, map[string][]byte{"proxy": []byte("proxies: [invalid]")})
+	if _, err := CompileResourceConfiguration(original, directory); err == nil {
+		t.Fatal("missing or invalid resources accepted")
+	}
+	directory = stagedResources(t, original, map[string][]byte{"proxy": []byte("proxies: []"), "rule": []byte("192.0.2.0/24")})
+	if _, err := CompileResourceConfiguration(original, directory); !errors.Is(err, ErrResource) {
+		t.Fatal("empty nodes accepted", err)
+	}
+	directory = stagedResources(t, original, map[string][]byte{"proxy": []byte("proxies:\n - name: node\n   type: direct"), "rule": []byte("not-a-cidr")})
+	if _, err := CompileResourceConfiguration(original, directory); !errors.Is(err, ErrResource) {
+		t.Fatal("invalid rule was silently dropped", err)
+	}
+	plan, _ := PlanResources(original)
+	file := filepath.Join(directory, "resources", plan.Resources[0].Filename)
+	os.Remove(file)
+	outside := filepath.Join(directory, "outside")
+	os.WriteFile(outside, []byte("proxies: []"), 0600)
+	if err := os.Symlink(outside, file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompileResourceConfiguration(original, directory); !errors.Is(err, ErrResource) {
+		t.Fatal("symlink resource accepted", err)
+	}
+	if _, err := ValidateConfiguration(staticConfiguration(), t.TempDir()); err != nil {
+		t.Fatal("failed preparation poisoned later validation", err)
+	}
+}
+
+func TestResourcePlanLimitsAndUnsupportedInputs(t *testing.T) {
+	for _, item := range []struct {
+		value       string
+		unsupported bool
+	}{
+		{"type: http\n    url: file:///private/secret", false},
+		{"type: file\n    path: ../secret", false},
+		{"type: file\n    path: /private/secret", false},
+		{"type: http\n    url: https://user:password@example.invalid/nodes", false},
+		{"type: http\n    url: https://example.invalid/nodes\n    proxy: Policy", true},
+		{"type: http\n    url: https://example.invalid/nodes\n    size-limit: -1", false},
+		{"type: http\n    url: https://example.invalid/nodes\n    header: {Host: [other.invalid]}", false},
+	} {
+		_, err := PlanResources([]byte("proxy-providers:\n  nodes:\n    " + item.value + "\n"))
+		if err == nil {
+			t.Fatal("unsafe resource accepted")
+		}
+		if item.unsupported && !errors.Is(err, ErrResourceUnsupported) {
+			t.Fatal("wrong unsupported classification", err)
+		}
+		if strings.Contains(err.Error(), "password") {
+			t.Fatal("error leaked source")
+		}
+	}
+	_, err := PlanResources([]byte("rule-providers:\n  rule:\n    type: http\n    format: mrs\n    url: https://example.invalid/rules\n"))
+	if !errors.Is(err, ErrResourceUnsupported) {
+		t.Fatal("unbounded binary format accepted", err)
+	}
+}
+
+func TestResourceYAMLAnchorsAndCompiledSizeBound(t *testing.T) {
+	original := []byte("rule-providers:\n  routes:\n    type: file\n    path: rules.yaml\n    behavior: domain\nrules:\n - RULE-SET,routes,DIRECT\n")
+	for _, body := range [][]byte{[]byte("payload: &cycle [*cycle]"), []byte("payload: [example.com]\n---\npayload: [other.com]")} {
+		directory := stagedResources(t, original, map[string][]byte{"rule": body})
+		if _, err := CompileResourceConfiguration(original, directory); err == nil {
+			t.Fatal("invalid resource document accepted")
+		}
+	}
+	directory := stagedResources(t, original, map[string][]byte{"rule": []byte("payload: ['" + strings.Repeat("x", MaxConfigurationSize) + "']")})
+	if _, err := CompileResourceConfiguration(original, directory); !errors.Is(err, ErrConfigurationLimit) {
+		t.Fatal("expanded runtime size bound missing", err)
+	}
+}

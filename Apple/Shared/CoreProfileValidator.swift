@@ -13,32 +13,13 @@ enum CoreProfileValidationError: Error, LocalizedError {
 }
 
 actor CoreProfileValidator: ProfileValidating {
-    private let directory: URL
+    private let preparer: CoreConfigurationPreparer
 
     init(directory: URL) throws {
-        self.directory = directory
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        preparer = try CoreConfigurationPreparer(directory: directory)
     }
 
     func validate(_ content: Data) async throws {
-        guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else {
-            throw CoreProfileValidationError.invalidConfiguration
-        }
-        let path = directory.path
-        let result = await Task.detached {
-            content.withUnsafeBytes { buffer in
-                path.withCString { directory in
-                    VeluneValidateConfiguration(
-                        buffer.baseAddress!.assumingMemoryBound(to: CChar.self), Int32(buffer.count), directory
-                    )
-                }
-            }
-        }.value
-        switch result {
-        case 0: return
-        case 3: throw CoreProfileValidationError.busy
-        case 8: throw CoreProfileValidationError.resourcesRequired
-        default: throw CoreProfileValidationError.invalidConfiguration
-        }
+        _ = try await preparer.prepare(content)
     }
 }

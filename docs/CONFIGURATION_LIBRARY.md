@@ -1,6 +1,6 @@
 # 配置资料库与订阅导入
 
-状态：业务层和技术原型已实现；正式配置界面、provider 资源与后台调度仍待集成。以主计划为范围基线，不代表 F01–F04 全部验收。
+状态：业务层和技术原型已实现；正式配置界面、完整 provider 格式与后台调度仍待集成。以主计划为范围基线，不代表 F01–F04 全部验收。
 
 ## 已实现
 
@@ -24,7 +24,7 @@ ProfileLibrary 是单独 actor，ModelContext 禁止自动保存，SwiftData 显
 
 网络会话不保存 Cookie、URL 缓存或 HTTP 认证信息。只接受 HTTP(S) 来源，拒绝 URL 内嵌用户名密码和 HTTPS 降级跳转。保留平台默认 ATS；若系统拒绝明文 HTTP，返回 secureTransportRequired，未配置全局放行。下载器不打印来源地址。
 
-当前完整 YAML 中的静态节点可以进入实际核心校验；proxy-provider / rule-provider 需资源准备，当前明确报错，不静默忽略。自定义请求 Header、Last-Modified、定时更新、二维码、分享与拖放仍待实现。
+核心校验已接入 YAML/text provider 准备器，HTTP 资源可以下载后冻结再检查；本地文件资源需显式附件，资料库导入界面尚未接入附件选择。资源认证 Header 在 provider 层可用；主订阅自定义请求 Header、Last-Modified、定时更新、二维码、分享与拖放仍待实现。完整边界见 [资源准备](PROVIDER_RESOURCES.md)。
 
 ## 验证
 
@@ -36,7 +36,7 @@ ProfileLibrary 是单独 actor，ModelContext 禁止自动保存，SwiftData 显
 
 ## 下一步
 
-1. 实现资源引用清单、provider 下载、完整候选验证与资源快照。
+1. 持久化资料版本的有效准备结果，补齐 MRS/Geo 与大型文件资源。
 2. 将资料库接入正式 App，补齐导入预览、编辑、更新状态与无障碍。
 3. 联通宿主连接管理与运行快照应用；更新资料本身不自动改变其他设备连接。
 4. 接入加密同步、冲突副本、密钥晚到与账号隔离。

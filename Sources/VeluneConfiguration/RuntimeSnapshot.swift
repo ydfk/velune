@@ -13,12 +13,20 @@ public struct RuntimeSnapshot: Sendable, Equatable {
     public let profileID: UUID
     public let revisionID: UUID
     public let yaml: Data
+    public let resources: [SnapshotResource]
 
-    public init(profileID: UUID, revisionID: UUID = UUID(), yaml: Data) {
+    public init(profileID: UUID, revisionID: UUID = UUID(), yaml: Data, resources: [SnapshotResource] = []) {
         self.profileID = profileID
         self.revisionID = revisionID
         self.yaml = yaml
+        self.resources = resources.sorted { $0.filename < $1.filename }
     }
+}
+
+public struct SnapshotConfiguration: Sendable, Equatable {
+    public let profileID: UUID
+    public let revisionID: UUID
+    public let yaml: Data
 }
 
 private struct SnapshotManifest: Codable {
@@ -27,6 +35,7 @@ private struct SnapshotManifest: Codable {
     let revisionID: UUID
     let byteCount: Int
     let digest: String
+    let resources: [SnapshotResourceManifest]?
 }
 
 private struct SnapshotPointer: Codable {
@@ -45,17 +54,30 @@ public enum SnapshotReader {
         return try readPointer(pointer, in: container)
     }
 
+    // 扩展仍验证全部资源，但不把原始资源同时载入内存；运行配置已冻结为 inline。
+    public static func activeConfiguration(in container: URL) throws -> SnapshotConfiguration {
+        let pointer = container.appendingPathComponent("active-snapshot.json")
+        guard FileManager.default.fileExists(atPath: pointer.path) else { throw SnapshotError.missingActiveSnapshot }
+        let snapshot = try readPointer(pointer, in: container, includeResources: false)
+        return SnapshotConfiguration(profileID: snapshot.profileID, revisionID: snapshot.revisionID, yaml: snapshot.yaml)
+    }
+
     public static func revision(_ id: UUID, in container: URL) throws -> RuntimeSnapshot {
+        try readRevision(id, in: container, includeResources: true)
+    }
+
+    private static func readRevision(_ id: UUID, in container: URL, includeResources: Bool) throws -> RuntimeSnapshot {
         let directory = snapshotDirectory(id, in: container)
         let manifest: SnapshotManifest
         do {
             manifest = try JSONDecoder().decode(
-                SnapshotManifest.self, from: limitedRead(directory.appendingPathComponent("manifest.json"), maximum: 4096)
+                SnapshotManifest.self, from: limitedRead(directory.appendingPathComponent("manifest.json"), maximum: 65536)
             )
         } catch {
             throw SnapshotError.invalidManifest
         }
-        guard manifest.schemaVersion == 1, manifest.revisionID == id,
+        guard [1, 2].contains(manifest.schemaVersion), manifest.revisionID == id,
+              (manifest.schemaVersion == 1 ? manifest.resources == nil : manifest.resources != nil),
               manifest.byteCount > 0, manifest.byteCount <= maximumSize else {
             throw SnapshotError.invalidManifest
         }
@@ -63,10 +85,28 @@ public enum SnapshotReader {
         guard content.count == manifest.byteCount, digest(content) == manifest.digest else {
             throw SnapshotError.contentMismatch
         }
-        return RuntimeSnapshot(profileID: manifest.profileID, revisionID: id, yaml: content)
+        let entries = manifest.resources ?? []
+        try SnapshotResources.validate(entries)
+        var resources: [SnapshotResource] = []
+        if !entries.isEmpty {
+            let resourceDirectory = directory.appendingPathComponent("resources", isDirectory: true)
+            let values = try resourceDirectory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink != true else { throw SnapshotError.invalidManifest }
+            for entry in entries {
+                let file = resourceDirectory.appendingPathComponent(entry.filename)
+                if includeResources {
+                    let content = try limitedRead(file, maximum: entry.byteCount)
+                    guard content.count == entry.byteCount, digest(content) == entry.digest else { throw SnapshotError.contentMismatch }
+                    resources.append(SnapshotResource(filename: entry.filename, content: content))
+                } else {
+                    try verifyResource(file, manifest: entry)
+                }
+            }
+        }
+        return RuntimeSnapshot(profileID: manifest.profileID, revisionID: id, yaml: content, resources: resources)
     }
 
-    fileprivate static func readPointer(_ url: URL, in container: URL) throws -> RuntimeSnapshot {
+    fileprivate static func readPointer(_ url: URL, in container: URL, includeResources: Bool = true) throws -> RuntimeSnapshot {
         let pointer: SnapshotPointer
         do {
             pointer = try JSONDecoder().decode(
@@ -76,19 +116,37 @@ public enum SnapshotReader {
             throw SnapshotError.invalidManifest
         }
         guard pointer.schemaVersion == 1 else { throw SnapshotError.invalidManifest }
-        return try revision(pointer.revisionID, in: container)
+        return try readRevision(pointer.revisionID, in: container, includeResources: includeResources)
     }
 
-    fileprivate static func snapshotDirectory(_ id: UUID, in container: URL) -> URL {
+    static func snapshotDirectory(_ id: UUID, in container: URL) -> URL {
         container.appendingPathComponent("runtime-snapshots", isDirectory: true)
             .appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
-    fileprivate static func digest(_ content: Data) -> String {
+    static func digest(_ content: Data) -> String {
         SHA256.hash(data: content).map { String(format: "%02x", $0) }.joined()
     }
 
+    private static func verifyResource(_ url: URL, manifest: SnapshotResourceManifest) throws {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw SnapshotError.invalidManifest }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var hash = SHA256()
+        var count = 0
+        while let block = try file.read(upToCount: 65536), !block.isEmpty {
+            guard block.count <= manifest.byteCount - count else { throw SnapshotError.contentMismatch }
+            count += block.count
+            hash.update(data: block)
+        }
+        let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+        guard count == manifest.byteCount, digest == manifest.digest else { throw SnapshotError.contentMismatch }
+    }
+
     private static func limitedRead(_ url: URL, maximum: Int) throws -> Data {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw SnapshotError.invalidManifest }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let content = try file.read(upToCount: maximum + 1) ?? Data()
@@ -111,6 +169,7 @@ public actor SnapshotStore {
         guard !snapshot.yaml.isEmpty, snapshot.yaml.count <= SnapshotReader.maximumSize else {
             throw SnapshotError.oversizedContent
         }
+        let resources = try SnapshotResources.manifests(for: snapshot.resources)
         try fileManager.createDirectory(
             at: container, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
@@ -127,9 +186,16 @@ public actor SnapshotStore {
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fileManager.removeItem(at: staging) }
         let manifest = SnapshotManifest(
-            schemaVersion: 1, profileID: snapshot.profileID, revisionID: snapshot.revisionID,
-            byteCount: snapshot.yaml.count, digest: SnapshotReader.digest(snapshot.yaml)
+            schemaVersion: 2, profileID: snapshot.profileID, revisionID: snapshot.revisionID,
+            byteCount: snapshot.yaml.count, digest: SnapshotReader.digest(snapshot.yaml), resources: resources
         )
+        if !snapshot.resources.isEmpty {
+            let resourceDirectory = staging.appendingPathComponent("resources", isDirectory: true)
+            try fileManager.createDirectory(at: resourceDirectory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            for resource in snapshot.resources {
+                try protectedWrite(resource.content, to: resourceDirectory.appendingPathComponent(resource.filename))
+            }
+        }
         try protectedWrite(snapshot.yaml, to: staging.appendingPathComponent("config.yaml"))
         try protectedWrite(try JSONEncoder().encode(manifest), to: staging.appendingPathComponent("manifest.json"))
         // 同一文件系统内重命名后，读取者才可能看到完整目录。

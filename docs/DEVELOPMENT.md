@@ -36,7 +36,7 @@
 | Velune-iOS-Tunnel | iOS Packet Tunnel app extension，当前独立构建 |
 | Velune-Mac-Tunnel | macOS system extension，当前独立构建 |
 
-隧道目标尚未嵌入正式宿主、完成签名或安装激活。当前扩展要求启用 DNS 的静态配置；provider 资源暂时明确拒绝，后续实现下载事务。
+隧道目标尚未嵌入正式宿主、完成签名或安装激活。当前扩展要求启用 DNS，接受静态配置与准备完成的 inline provider 配置；外部 provider 必须先经宿主冻结，详见 [资源准备](PROVIDER_RESOURCES.md)。
 
 最低系统 26、arm64；当前 Xcode 27.2、Swift 6.4.2、Go 1.26.5。通过 DEVELOPER_DIR 指定 Xcode，不修改全局设置。
 
@@ -46,7 +46,7 @@ VeluneConfiguration 提供 SnapshotStore 和 SnapshotReader：
 
 1. 先通过核心检查原始 YAML 与资源。
 2. 创建 RuntimeSnapshot，使用 saveCandidate 保存完整候选。
-3. 用户应用时调用 activate；此调用本身不会启动或重启 VPN。
+3. YAML 与资源一起保存；用户应用时调用 activate，此调用本身不会启动或重启 VPN。
 4. 扩展从共享容器 active-snapshot.json 读取版本并校验正文。
 5. 失败时调用 rollback 恢复上一有效版本，再由宿主处理连接。
 

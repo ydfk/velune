@@ -63,6 +63,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(304)
             elif path == "/header-check":
                 self.send(200, b"etag-forwarded" if self.headers.get("If-None-Match") else b"etag-absent")
+            elif path == "/resource-redirect":
+                self.send(302, headers={"Location": "/resource-header-check"})
+            elif path == "/resource-redirect-other":
+                self.send(302, headers={"Location": f"http://localhost:{self.server.server_port}/resource-header-check"})
+            elif path == "/resource-header-check":
+                self.send(200, b"authorization-present" if self.headers.get("Authorization") else b"authorization-absent")
+            elif path == "/resource-large":
+                self.send(200, b"x" * (5 * 1024 * 1024))
             elif path == "/slow":
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(CONTENT)))
