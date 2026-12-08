@@ -18,11 +18,12 @@ public struct ProviderReport: Codable, Equatable, Sendable {
     public let phase: ProviderPhase
     public let sessionID: UUID?
     public let identity: TunnelIdentity?
+    public let restoration: RoutingRestoration?
 
-    public init(phase: ProviderPhase, sessionID: UUID? = nil, identity: TunnelIdentity? = nil) {
+    public init(phase: ProviderPhase, sessionID: UUID? = nil, identity: TunnelIdentity? = nil, restoration: RoutingRestoration? = nil) {
         self.phase = phase
         self.sessionID = sessionID
-        self.identity = identity
+        self.identity = identity; self.restoration = restoration
     }
 
     public var isReady: Bool { phase == .running && sessionID != nil && identity != nil }

@@ -8,6 +8,7 @@ final class TunnelLifecycle: @unchecked Sendable {
     private var stopping = false
     private var runtime: PacketRuntime?
     private var pump: PacketPump?
+    private var routing: DeviceRoutingRuntime?
     private var identity: TunnelIdentity?
     private var healthy = false
 
@@ -21,10 +22,11 @@ final class TunnelLifecycle: @unchecked Sendable {
         }
     }
 
-    func register(_ runtime: PacketRuntime, identity: TunnelIdentity, token expected: UUID) -> Bool {
+    func register(_ runtime: PacketRuntime, routing: DeviceRoutingRuntime, identity: TunnelIdentity, token expected: UUID) -> Bool {
         lock.withLock {
             guard token == expected else { return false }
             self.runtime = runtime
+            self.routing = routing
             self.identity = identity
             return true
         }
@@ -42,7 +44,7 @@ final class TunnelLifecycle: @unchecked Sendable {
 
     func finishFailedStart(token expected: UUID) {
         lock.withLock {
-            if token == expected { token = nil; runtime = nil; pump = nil; identity = nil; healthy = false }
+            if token == expected { token = nil; runtime = nil; routing = nil; pump = nil; identity = nil; healthy = false }
             starting = false
         }
     }
@@ -52,9 +54,10 @@ final class TunnelLifecycle: @unchecked Sendable {
             stopping = true
             healthy = false
             identity = nil
-            let result = (runtime, pump)
+            let result = (routing, pump)
             token = nil
             runtime = nil
+            routing = nil
             pump = nil
             return result
         }
@@ -66,14 +69,14 @@ final class TunnelLifecycle: @unchecked Sendable {
         lock.withLock {
             let phase: ProviderPhase = stopping || (runtime != nil && !healthy && !starting) ? .stopping
                 : starting ? .starting : runtime != nil && healthy ? .running : .stopped
-            return ProviderReport(phase: phase, sessionID: token, identity: identity)
+            return ProviderReport(phase: phase, sessionID: token, identity: identity, restoration: routing?.restoration)
         }
     }
 
-    func controlRuntime(for request: TunnelRequest) -> PacketRuntime? {
+    func controlRuntime(for request: TunnelRequest) -> DeviceRoutingRuntime? {
         lock.withLock {
             guard !starting, !stopping, healthy, token == request.sessionID, identity == request.identity else { return nil }
-            return runtime
+            return routing
         }
     }
 

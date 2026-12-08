@@ -69,5 +69,22 @@ extension ConfigurationJourneyTests {
         screenshot.name = "Synthetic core choice B acknowledged"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["节点"].tap()
+        let restoredMode = app.buttons["proxy-mode"]
+        let global = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "全局", "全局")
+        expectation(for: global, evaluatedWith: restoredMode)
+        waitForExpectations(timeout: 10)
+        app.staticTexts["Choice"].tap()
+        let restoredNode = app.descendants(matching: .any)["current-node"].firstMatch
+        expectation(for: acknowledged, evaluatedWith: restoredNode)
+        waitForExpectations(timeout: 10)
+        XCTAssertTrue(app.staticTexts["合成配置测试，不建立系统隧道。"].exists)
+        let restoredScreenshot = XCTAttachment(screenshot: app.screenshot())
+        restoredScreenshot.name = "Synthetic core choice B restored after relaunch"
+        restoredScreenshot.lifetime = .keepAlways
+        add(restoredScreenshot)
     }
 }

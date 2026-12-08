@@ -102,20 +102,22 @@ public struct CoreControlReply: Codable, Equatable, Sendable {
     public let members: ProxyMemberPage?
     public let selection: ProxyGroupSummary?
     public let measurement: ProxyMeasurement?
+    public let persistence: RoutingPersistence?
 
     public init(error: CoreControlFailure? = nil, mode: ProxyMode? = nil, groups: ProxyGroupPage? = nil,
-                members: ProxyMemberPage? = nil, selection: ProxyGroupSummary? = nil, measurement: ProxyMeasurement? = nil) {
+                members: ProxyMemberPage? = nil, selection: ProxyGroupSummary? = nil, measurement: ProxyMeasurement? = nil,
+                persistence: RoutingPersistence? = nil) {
         self.error = error; self.mode = mode; self.groups = groups; self.members = members
-        self.selection = selection; self.measurement = measurement
+        self.selection = selection; self.measurement = measurement; self.persistence = persistence
     }
 
     public func validate(for request: CoreControlRequest) throws {
         let count = [mode != nil, groups != nil, members != nil, selection != nil, measurement != nil].filter({ $0 }).count
         if let error {
-            guard count == 0 else { throw TunnelMessageError.invalidMessage }
+            guard count == 0, persistence == nil else { throw TunnelMessageError.invalidMessage }
             throw error
         }
-        guard count == 1 else { throw TunnelMessageError.invalidMessage }
+        guard count == 1, persistence == nil || request.command == .select || request.command == .setMode else { throw TunnelMessageError.invalidMessage }
         switch request.command {
         case .mode, .setMode:
             guard mode != nil, request.command != .setMode || mode == request.mode else { throw TunnelMessageError.invalidMessage }

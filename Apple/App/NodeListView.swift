@@ -13,6 +13,8 @@ struct NodeListView: View {
             } else {
                 List {
                     if synthetic { Section { Text("合成配置测试，不建立系统隧道。").foregroundStyle(.secondary) } }
+                    if let notice = controller.restorationNotice { Section { Text(notice).foregroundStyle(.secondary) } }
+                    if let notice = controller.persistenceNotice { Section { Text(notice).foregroundStyle(.secondary) } }
                     Section("分流模式") {
                         Picker("模式", selection: Binding(get: { controller.mode }, set: { mode in
                             if let mode { Task { await controller.setMode(mode) } }
@@ -89,6 +91,7 @@ private struct GroupMembersView: View {
                     Text("由内核自动选择，无需手动切换。").font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            if let notice = controller.persistenceNotice { Section { Text(notice).foregroundStyle(.secondary) } }
             if batchID != nil {
                 Section {
                     ProgressView(value: Double(testedCount), total: Double(max(totalCount, 1)))

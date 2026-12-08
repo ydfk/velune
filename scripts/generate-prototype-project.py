@@ -9,7 +9,7 @@ APP_SOURCES = [
     "Sources/VeluneSync/EncryptedProfile.swift", "Sources/VeluneSync/RevisionDecision.swift",
     "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreProfileValidator.swift", "Apple/Shared/CoreConfigurationPreparer.swift",
 ] + [str(path.relative_to(ROOT)) for path in sorted((ROOT/"Sources/VeluneConfiguration").glob("*.swift"))]
-MESSAGE_SOURCES = ["Sources/VeluneTunnel/TunnelMessages.swift", "Sources/VeluneTunnel/TunnelIdentifiers.swift", "Sources/VeluneTunnel/CoreControls.swift"]
+MESSAGE_SOURCES = ["Sources/VeluneTunnel/"+name+".swift" for name in ["TunnelMessages", "TunnelIdentifiers", "CoreControls", "DeviceRoutingStore", "DeviceRoutingRuntime"]]
 APP_SOURCES += MESSAGE_SOURCES
 TUNNEL_SOURCES = MESSAGE_SOURCES + ["Apple/Shared/PacketRuntime.swift", "Sources/VeluneConfiguration/RuntimeSnapshot.swift", "Sources/VeluneConfiguration/SnapshotResources.swift"] + [
     str(path.relative_to(ROOT)) for path in sorted((ROOT/"Apple/PacketTunnel").glob("*.swift"))

@@ -1,0 +1,152 @@
+{
+  "date": "2026-12-08",
+  "swiftTests": {
+    "total": 74,
+    "moduleCounts": [
+      31,
+      7,
+      36
+    ]
+  },
+  "uiTests": {
+    "devicesAndConfigurations": [
+      {
+        "device": {
+          "architecture": "arm64",
+          "deviceId": "98532245-FB05-4C1F-A857-F8C865697A64",
+          "deviceName": "Velune iPhone 15 Pro Max",
+          "modelName": "iPhone 15 Pro Max",
+          "osBuildNumber": "23F77",
+          "osVersion": "26.5",
+          "platform": "iOS Simulator"
+        },
+        "expectedFailures": 0,
+        "failedTests": 0,
+        "passedTests": 2,
+        "skippedTests": 0,
+        "testPlanConfiguration": {
+          "configurationId": "1",
+          "configurationName": "Test Scheme Action"
+        }
+      }
+    ],
+    "environmentDescription": "Velune-iOS · Built with macOS 27.2.1",
+    "expectedFailures": 0,
+    "failedTests": 0,
+    "finishTime": 1796735921.327,
+    "passedTests": 2,
+    "result": "Passed",
+    "runtimeWarnings": [],
+    "skippedTests": 0,
+    "startTime": 1796735853.157,
+    "statistics": [],
+    "testFailures": [],
+    "title": "Test - Velune-iOS",
+    "topInsights": [],
+    "totalTestCount": 2
+  },
+  "nativeProbe": [
+    "Core: 公开接口启停通过",
+    "Runtime: 配置加载、超时、停止与重启通过",
+    "Library: 实际内核校验、导入、编辑与删除通过",
+    "Resources: 合成资源准备、快照读回与实际内核加载通过",
+    "Controls: 实际内核分页、节点选择、模式切换与本机恢复通过",
+    "Keychain: 合成来源的保存、读取与删除通过",
+    "Cipher: 认证加密往返通过"
+  ],
+  "fullVerification": {
+    "command": "scripts/verify-local.sh",
+    "passed": true,
+    "goRace": "passed (cached, unchanged Go sources)",
+    "goVet": "passed",
+    "appleProductTargets": 6,
+    "bundleStructureChecks": [
+      "ios",
+      "macos"
+    ],
+    "systemSigningAndActivationVerified": false
+  },
+  "scenarioChecks": [
+    "successful core ACK persists before reply",
+    "restart restores B and direct via real C ABI",
+    "removed B falls back to configured A and reports unavailable choice",
+    "same profile survives revision changes; other profile remains independent",
+    "failed core mutation leaves saved value intact",
+    "concurrent mutations persist final acknowledged core choice",
+    "successful change with failed save remains effective and warns",
+    "corrupt records preserved without silent overwrite",
+    "bounded content, profile identity and symbolic-link rejection",
+    "simulator UI reads global and B after process relaunch"
+  ],
+  "coreBuilds": {
+    "macos": {
+      "manifestSHA256": "b0ea623064e211711d1502407a30fc9b01cc26bf127629d597fb067a02d31287",
+      "artifactSHA256": "09a923a1cc4ef2dcec0d8a3f8349fa895049af1a4420d9e18a7ac1e62db8ae58",
+      "patchCount": 3
+    },
+    "ios-simulator": {
+      "manifestSHA256": "ba51b0ecb246f6085ceeb67bf7b7b6b5f203a2452aae47688b7daca041758f51",
+      "artifactSHA256": "ef6152d0a181052c0eb1acd70c39c3b98ee9c33a766794d9d1bab3902b82d536",
+      "patchCount": 3
+    },
+    "ios": {
+      "manifestSHA256": "f0e44f8d5901c4377aae6a422c3fd9e3ac7b35b1a248dee87a2c209f1cbf9f18",
+      "artifactSHA256": "4d291b50d36c65ddca71828faf8458db5f5b66fe553896cad95434a9f223bae6",
+      "patchCount": 3
+    }
+  },
+  "sourceSHA256": {
+    "Apple/App/ImportProfileView.swift": "f9f79760565f1516fc978508a9afde5ff120b226429f6425a013c5e2b2bdb0d0",
+    "Apple/App/NodeListView.swift": "30adeaba718b38a9f8dafd42523b9914eaedb02fd874c5a6643818e4bd0acdac",
+    "Apple/App/NodeUITestSupport.swift": "a4510c08c3024d38d74f743773bf90ee7d14177517263db95da17fe32f36136a",
+    "Apple/App/ProfileListView.swift": "5735448b0f1d2c8c641c1b06014440adb3e1b133126e000283c19e640d7eb96c",
+    "Apple/App/VeluneApp.swift": "472ac5a1f8671a0d757232bfc8ad8ddfef21b3079bb824482d713c6d5136fc80",
+    "Apple/App/VeluneAppModel.swift": "b3ecf64e1e2f688c6b30724d2424564f22edab277f12c612b215d4d95fe66353",
+    "Apple/App/VeluneRootView.swift": "22339d77ab5ca16907d19068a213dd86b41555986e85063d0673ae94af6c2f25",
+    "Apple/Host/MacExtensionActivator.swift": "bb7764802660ada9649206ae9c3936296be3a6114b2ec9acb233803f06974938",
+    "Apple/Host/SystemTunnelDriver.swift": "61b842a6174e9498f1f312c9078b2d641b700e0eceab9bca03e574375aa3881c",
+    "Apple/MacTunnel/main.swift": "dd34d1b564cb4797a1671863c1ce37b7ab5bf071264db44b05bec8341eefe103",
+    "Apple/PacketTunnel/PacketPump.swift": "35bb29ab81721f0e01f7358b3ca6247dab5197e535130b8f5fa6df90838c73e8",
+    "Apple/PacketTunnel/PacketTunnelProvider.swift": "3fcc6610fd66c9d6cb2486d96a61cf76ff0c3e0171f506d26cfe9880a7105111",
+    "Apple/PacketTunnel/ProviderControlService.swift": "538fd9b12bb81edcff6c61bd1e8ece323c1935a6f1f85677cb518e73f29a1922",
+    "Apple/PacketTunnel/TunnelLifecycle.swift": "e691bfc03453967397860ac3df842ff67c2b579038233ef93aa6991594119580",
+    "Apple/Shared/CoreConfigurationPreparer.swift": "792aa8052d88d13825d66950c53c5b19e679daaccfb1530df637dc6630c724ca",
+    "Apple/Shared/CoreProfileValidator.swift": "038b7f67b012bb5e3d2ed60674fec027317e249be2ad4e0f5fbebed0b273fa05",
+    "Apple/Shared/PacketRuntime.swift": "34936e657faca60f5db8c97fa59efdd613e0926aea22258b5758697616085c37",
+    "Prototypes/Apple/ControlProbe.swift": "b54a165ac7ca6023ef20e7b1eaa67b4d7d7bb096dfa95457fcbc75bf8dc8cf31",
+    "Sources/VeluneTunnel/CoreControls.swift": "b01f050a02d71991a888ca067beb9e18871b18c9adf0ec619fa0d9fb487b0f70",
+    "Sources/VeluneTunnel/DeviceRoutingRuntime.swift": "0564cd1d37c2aa7bd13173f3053181afbb397ecb5c627f6b33ec67e03d09573c",
+    "Sources/VeluneTunnel/DeviceRoutingStore.swift": "4ef2f3233bd99ba5fc64a296de6d95cf221f3f8a7f5ff86b294ab6cbc6c3d31d",
+    "Sources/VeluneTunnel/NodeController.swift": "bf9ae2ccf2263e6f4f7b453924827329103ca59712f7a6ef8802c70463151970",
+    "Sources/VeluneTunnel/TunnelController.swift": "8b6208f90527a51f8fd848c583f36560bce5555ae64521fe80917c4ddb8fc1cb",
+    "Sources/VeluneTunnel/TunnelIdentifiers.swift": "54ad986fcc3e59282bf99830877181d356e5e8304b658f9cf69c43d1dba8c7de",
+    "Sources/VeluneTunnel/TunnelMessages.swift": "be824c3b8fa54adfbbd4f8955e0cd1eb383c6b1ad68a2b1d93e145c965ff76b9",
+    "Tests/VeluneAppUITests/ConfigurationJourneyTests.swift": "aa2ccd84b63275f014cc8be66be02bb0e6475b325c975b94438b0db6642b9bb4",
+    "Tests/VeluneTunnelTests/CoreControlTests.swift": "e268b0f892bfc5ced21b62ef734120c94b24a944fa9cefef38d9bcf05cc76cb3",
+    "Tests/VeluneTunnelTests/DeviceRoutingTests.swift": "392c03b0029d188bc599747260b98b9beea2570e2cb84e198f8b440390e6c1bf",
+    "Tests/VeluneTunnelTests/TunnelControllerTests.swift": "4fe6475bd8cea34ae23730d24e71609475ec943e9b9cc8e21fdd5040bbf5fcad",
+    "Tests/VeluneTunnelTests/TunnelMessageTests.swift": "93f59998ca3d3207951776696037548b6403a355f8a9bfe9205180f0b0c89157",
+    "VelunePrototype.xcodeproj/project.pbxproj": "dd3f2354a4033b70785323a76ea9220d8787451fc1dd53b7ab5eaad02464c72a",
+    "scripts/generate-prototype-project.py": "8189ea7feebffba4488502e00b8ae1975a187727142ab2180a662bf122710c63",
+    "scripts/verify-local.sh": "9e8a0ed2c0aec85cc85640050871680718720883aedfa0360c13509b4f881d62"
+  },
+  "imageSHA256": {
+    "docs/evidence/p3-device-routing-iphone.png": "ab28e30511dedf1f283ca5e409cd4d6924375264cffafb1483049a89b197ade7"
+  },
+  "nativeReview": {
+    "iPhone": "restored B screenshot reviewed with synthetic/no-system-tunnel banner",
+    "macOS": "build only; visual capture still unavailable"
+  },
+  "limits": {
+    "recordBytes": 1048576,
+    "choices": 1024,
+    "nameUTF8Bytes": 512
+  },
+  "limitations": [
+    "no physical iPhone or system VPN operation",
+    "no Network Extension IPC or before-first-unlock test",
+    "no CloudKit roundtrip",
+    "Mac visual unverified",
+    "no offline preselection, favorite/pinning/sorting, explicit routing reset or orphan-record cleanup"
+  ]
+}

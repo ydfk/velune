@@ -67,6 +67,7 @@ struct CoreControlTests {
     private var entryWaiter: CheckedContinuation<Void, Never>?
     var selected = "A"
     var mode: ProxyMode = .rule
+    var persistence: RoutingPersistence?
 
     func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
         if request.command == blockedCommand {
@@ -81,7 +82,7 @@ struct CoreControlTests {
                 ProxyGroupSummary(name: request.query ?? "Choice", type: "Selector", selected: selected, selectable: true, memberCount: 2)
             ], total: 1))
         case .mode: return CoreControlReply(mode: mode)
-        case .setMode: mode = request.mode!; return CoreControlReply(mode: mode)
+        case .setMode: mode = request.mode!; return CoreControlReply(mode: mode, persistence: persistence)
         case .select: throw CoreControlFailure.notSelectable
         default: throw CoreControlFailure.notFound
         }
@@ -110,6 +111,23 @@ struct NodeControllerTests {
         await model.setMode(.global)
         #expect(model.mode == .global)
         #expect(driver.mode == .global)
+    }
+
+    @Test func effectiveChangeWithFailedSaveShowsNoticeAndKeepsActualMode() async {
+        let driver = ControlledCore(), model = NodeController(driver: driver)
+        model.bind(ProviderReport(phase: .running, sessionID: UUID(),
+                                 identity: TunnelIdentity(profileID: UUID(), revisionID: UUID()),
+                                 restoration: RoutingRestoration(unavailableChoices: 1)))
+        #expect(model.restorationNotice != nil)
+        driver.persistence = .unavailable
+        await model.setMode(.global)
+        #expect(model.mode == .global)
+        #expect(model.persistenceNotice != nil)
+        driver.persistence = .saved
+        await model.setMode(.rule)
+        #expect(model.persistenceNotice == nil)
+        model.bind(nil)
+        #expect(model.restorationNotice == nil)
     }
 
     @Test func staleGroupPageCannotPopulateNewSession() async {

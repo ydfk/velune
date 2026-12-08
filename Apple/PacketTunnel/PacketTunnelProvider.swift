@@ -21,6 +21,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     nonisolated(nonsending) override func startTunnel(options: [String: NSObject]? = nil) async throws {
         let token = try lifecycle.begin()
         var pendingRuntime: PacketRuntime?
+        var pendingRouting: DeviceRoutingRuntime?
         do {
             guard let configuration = protocolConfiguration as? NETunnelProviderProtocol,
                   let group = configuration.providerConfiguration?["appGroup"] as? String,
@@ -46,7 +47,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             )
             guard runtime.dnsReady else { runtime.stop(); throw PacketRuntimeError.invalidConfiguration }
             pendingRuntime = runtime
-            guard lifecycle.register(runtime, identity: identity, token: token) else { throw CancellationError() }
+            let routing = DeviceRoutingRuntime(core: runtime, store: DeviceRoutingStore(container: container), profileID: snapshot.profileID)
+            pendingRouting = routing
+            guard lifecycle.register(runtime, routing: routing, identity: identity, token: token) else { throw CancellationError() }
             let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "192.0.2.1")
             let ipv4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.255.252"])
             ipv4.includedRoutes = [NEIPv4Route.default()]
@@ -66,7 +69,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             guard lifecycle.activate(created, token: token) else { throw CancellationError() }
             created.start()
         } catch {
-            pendingRuntime?.stop()
+            if let pendingRouting { pendingRouting.stop() } else { pendingRuntime?.stop() }
             try? await setTunnelNetworkSettings(nil)
             lifecycle.finishFailedStart(token: token)
             throw error

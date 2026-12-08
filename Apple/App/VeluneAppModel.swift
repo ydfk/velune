@@ -15,8 +15,8 @@ import Observation
         tunnel = TunnelController(driver: driver)
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_NODES"] == "1",
-           UUID(uuidString: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"] ?? "") != nil {
-            let testDriver = NodeUITestDriver()
+           let rootID = UUID(uuidString: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"] ?? "") {
+            let testDriver = NodeUITestDriver(rootID: rootID)
             nodeTestDriver = testDriver
             nodes = NodeController(driver: testDriver)
         } else { nodes = NodeController(driver: driver) }

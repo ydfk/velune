@@ -17,7 +17,7 @@ enum PacketRuntimeError: Error, LocalizedError {
 }
 
 // 句柄只由 Go 注册表管理；接口可跨线程调用，停止时在 Go 中唤醒等待者。
-final class PacketRuntime: @unchecked Sendable {
+final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
     private let handle: UInt64
 
     init(configuration: Data, directory: URL, outboundInterface: String) throws {

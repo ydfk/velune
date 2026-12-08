@@ -20,5 +20,5 @@ for SCHEME in Velune-Mac-Probe Velune-Mac-Tunnel Velune-Mac; do
 done
 python3 scripts/verify-app-bundle.py ios .build/verification-ios/Build/Products/Debug-iphonesimulator/Velune.app
 python3 scripts/verify-app-bundle.py macos .build/verification-mac/Build/Products/Debug/Velune.app
-xcrun swiftc -target arm64-apple-macos26.0 -import-objc-header Prototypes/Apple/Bridge.h Sources/VeluneSync/EncryptedProfile.swift Sources/VeluneSync/RevisionDecision.swift Apple/Shared/PacketRuntime.swift Prototypes/Apple/RuntimeProbe.swift Sources/VeluneTunnel/CoreControls.swift Sources/VeluneTunnel/TunnelMessages.swift Prototypes/CLI/main.swift artifacts/core/macos/libVeluneProbe.a -Xlinker -lresolv -framework Security -framework CoreFoundation -o artifacts/mac-probe
+xcrun swiftc -target arm64-apple-macos26.0 -import-objc-header Prototypes/Apple/Bridge.h Sources/VeluneSync/EncryptedProfile.swift Sources/VeluneSync/RevisionDecision.swift Apple/Shared/PacketRuntime.swift Prototypes/Apple/RuntimeProbe.swift Sources/VeluneTunnel/CoreControls.swift Sources/VeluneTunnel/TunnelMessages.swift Sources/VeluneTunnel/DeviceRoutingStore.swift Sources/VeluneTunnel/DeviceRoutingRuntime.swift Prototypes/CLI/main.swift artifacts/core/macos/libVeluneProbe.a -Xlinker -lresolv -framework Security -framework CoreFoundation -o artifacts/mac-probe
 artifacts/mac-probe

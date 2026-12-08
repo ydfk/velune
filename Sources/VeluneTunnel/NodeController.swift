@@ -13,6 +13,8 @@ import Observation
     public private(set) var loading = false
     public private(set) var mutating = false
     public private(set) var failure: String?
+    public private(set) var persistenceNotice: String?
+    public var restorationNotice: String? { session?.restoration?.notice }
 
     @ObservationIgnored private let driver: any CoreControlling
     @ObservationIgnored private var generation: UInt64 = 0
@@ -25,7 +27,7 @@ import Observation
         guard valid != session else { return }
         generation &+= 1
         session = valid; groups = []; mode = nil; nextGroupsOffset = nil
-        loading = false; mutating = false; failure = nil
+        loading = false; mutating = false; failure = nil; persistenceNotice = nil
     }
 
     public func reload(query: String = "") async {
@@ -84,6 +86,7 @@ import Observation
         let reply = try await execute(CoreControlRequest(.select, group: group, node: node))
         guard session == current else { throw CancellationError() }
         guard let summary = reply.selection else { throw TunnelMessageError.invalidMessage }
+        updatePersistenceNotice(reply)
         if let index = groups.firstIndex(where: { $0.name == group }) { groups[index] = summary }
         return summary
     }
@@ -97,6 +100,7 @@ import Observation
             let reply = try await execute(CoreControlRequest(.setMode, mode: requested))
             guard session == current else { return }
             mode = reply.mode
+            updatePersistenceNotice(reply)
         }
         catch is CancellationError { return }
         catch { if session == current { failure = Self.message(error) } }
@@ -106,6 +110,10 @@ import Observation
         let reply = try await execute(CoreControlRequest(.delay, group: group, node: node, timeoutMilliseconds: 3000))
         guard let result = reply.measurement else { throw TunnelMessageError.invalidMessage }
         return result
+    }
+
+    private func updatePersistenceNotice(_ reply: CoreControlReply) {
+        persistenceNotice = reply.persistence == .unavailable ? "当前切换已生效，但无法保存本机记录；下次连接可能恢复原选择。" : nil
     }
 
     private func execute(_ request: CoreControlRequest) async throws -> CoreControlReply {
