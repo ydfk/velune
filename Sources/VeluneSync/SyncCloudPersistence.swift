@@ -89,9 +89,29 @@ extension SyncOutboxStore {
         for row in pending {
             guard try JSONDecoder().decode(EncryptedSyncRecord.self, from: row.payload) == received.encrypted else { throw SyncStoreError.invalidRecord }
         }
+        let blocked = try blockedRows().filter { $0.versionKey == version.storageKey }
         if existing == nil { context.insert(StoredSyncUploadReceipt(received)) }
         for row in pending { context.delete(row) }
+        for row in blocked { context.delete(row) }
         try save()
+    }
+
+    // 旧版本可能把丢回执的重放记成阻塞。候选来自已持久化的云端事件，
+    // 只有完整密文与当前冻结待办一致才补回执；不同密文继续保留。
+    @discardableResult
+    public func recoverIdenticalBlockedUploads() throws -> Int {
+        let blocked = Set(try blockedVersions().map(\.storageKey))
+        guard !blocked.isEmpty else { return 0 }
+        let pending = try pendingRecords(), candidates = try candidates()
+        var recovered = 0
+        for record in pending where blocked.contains(record.version.storageKey) {
+            let versions = candidates.filter { $0.received.encrypted.version == record.version }
+            // 只凭历史事件恢复时，存在任一不同密文就不能断定当前云端仍是本机版本。
+            guard let candidate = versions.first, versions.allSatisfy({ $0.received.encrypted == record }) else { continue }
+            try recordUpload(candidate.received)
+            recovered += 1
+        }
+        return recovered
     }
 
     // 与 enqueue 同一 actor 内检查，防止上传回执到达与重新排队交错而重放已成功版本。

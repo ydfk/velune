@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-09",
+  "stage": "P4 exact upload replay and historical identical-block recovery",
+  "baseCommit": "f00c6d96cf685721117f89ea0bc352039acb953a",
+  "gitRemoteConfigured": false,
+  "swiftTests": {
+    "total": 203,
+    "moduleCounts": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 48,
+      "VeluneConfiguration": 114
+    },
+    "newTestFunctions": 11,
+    "newParameterizedCases": 2,
+    "log": "/private/tmp/velune-v020-final-verification.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "includes": [
+      "Go race/vet cached; unchanged bridge and upstream patches",
+      "three arm64 archives",
+      "six Apple products with final production sources",
+      "embedded extension structure",
+      "actual Mac C ABI runtime"
+    ],
+    "timingBoundary": "Final full script includes all final production and probe harness source; the same iOS probe was additionally built with simulator ad-hoc signing and executed."
+  },
+  "nativeProbe": {
+    "passed": 13,
+    "results": [
+      "Core: 公开接口启停通过",
+      "Runtime: 配置加载、超时、停止与重启通过",
+      "Library: 实际内核校验、导入、编辑与删除通过",
+      "Resources: 合成资源准备、快照读回与实际内核加载通过",
+      "Preparation: 准备缓存复用、目录、过期回退与版本失效通过",
+      "Controls: 实际内核分页、节点选择、模式与离线预选应用通过",
+      "RemoteApply: 远端恢复、因果时钟、冲突副本与重放通过",
+      "LibrarySync: 资料归属、冻结密文、父版本及丢回执恢复通过",
+      "Bootstrap: 可同步钥匙串属性、密钥保护与晚到引导通过",
+      "CloudTransport: SDK 资产、候选重开、回执、冲突保留及重放恢复通过",
+      "SyncJournal: 变更日志、加密队列重开、旧回执保护与墓碑通过",
+      "Keychain: 合成来源的保存、读取与删除通过",
+      "Cipher: 认证加密往返通过"
+    ],
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "buildLog": "/private/tmp/velune-v020-final-probe-build.log",
+    "actualCoreValidationUsed": true,
+    "recordsAreSynthetic": true,
+    "realCloudContainerCreated": false,
+    "realCloudNetworkVerified": false,
+    "binarySHA256": {
+      ".build/upload-replay-probe/Build/Products/Debug-iphonesimulator/Velune-iOS-Probe.app/Velune-iOS-Probe": "b76749b5d05c48265dcdb448bff9c9be97497aff7e2cf712ee9369ff945b76ba",
+      ".build/upload-replay-probe/Build/Products/Debug-iphonesimulator/Velune-iOS-Probe.app/Velune-iOS-Probe.debug.dylib": "b8945f34eb2fa5345f9284b7757ec8b41357a8cfd169eb10fc44b8ab8af67722",
+      ".build/upload-replay-probe/Build/Products/Debug-iphonesimulator/Velune-iOS-Probe.app/__preview.dylib": "7d430f540eda5e69bc8dc7cd5afcdd62b85b47963bddf387dee6d3b4762d34ac"
+    }
+  },
+  "behavior": {
+    "allEncryptedEnvelopeFieldsCompared": true,
+    "sameFrozenCipherRecordsReceipt": true,
+    "differentCipherRemainsBlocked": true,
+    "receiptAndMatchingBlockRemovalAtomic": true,
+    "delayedReplyPreservesNewerPendingVersion": true,
+    "historicalExactCandidateRepairBeforeNextExport": true,
+    "existingReceiptsConsumedBeforeRepairBudget": true,
+    "receiptBudgetFailureRetainsOutboxAndBlock": true,
+    "laterEditAndTombstoneContinueFromConfirmedParent": true,
+    "actualConnectionNeverChanged": true,
+    "historicalMixedCipherEvidenceRemainsBlocked": true
+  },
+  "notVerified": [
+    "real CKSyncEngine serverRecordChanged callback delivery and assets",
+    "real CloudKit two-device roundtrip and account changes",
+    "registered container and paid-team signing",
+    "real iPhone or Mac system VPN",
+    "manual recovery for different-cipher same-version collision",
+    "old-space queue management, encrypted backups and history cleanup"
+  ],
+  "historicalEvidence": {
+    "nativeUI": "v0.19 nine flows; no UI changes or rerun in v0.20",
+    "schemaUpgrade": "v0.19 old-host/new-host single local fixture; no schema changes in v0.20"
+  },
+  "sourceSHA256": {
+    "Prototypes/Apple/CloudTransportProbe.swift": "a0f20867d976d2ddf9267aa0941dca7a00de93d2fdedd83215041312af732db1",
+    "Prototypes/Apple/LibrarySyncPipelineProbe.swift": "69865e820343c2144b9bb25229f0b6aee40b934b64526f11289c703e1ff35c9e",
+    "Sources/VeluneConfiguration/LibrarySyncCoordinator.swift": "fa3e0e079149cf45d314fa3563fc052ab370569dafbfc557d6fe8779c30b5665",
+    "Sources/VeluneSync/CloudSyncEngineDriver.swift": "14817bf92e6194f28e3d1fa9745f7e6e10b46d33d34a37314f6c0871405bac09",
+    "Sources/VeluneSync/CloudSyncEventGate.swift": "1d988eb3ccc3dd61dacc9609450823ece00f1fbae21bb039289022d3b6f10992",
+    "Sources/VeluneSync/SyncCloudPersistence.swift": "c703df0ef4eb0bbe96dbf8267cde79a77a9081b1368bc0b88547056b2bdf3568",
+    "Tests/VeluneConfigurationTests/LibraryUploadReplayTests.swift": "d928e321ef0a8b626e9f9c245220881846e224745c3e43049ccdaa53ff1f1dc5",
+    "Tests/VeluneSyncTests/CloudReplayTests.swift": "3a8a05ea6c6a9ddff5a6743f6ad1fadaf93abedce0beb7f40d2241afa924f6ca"
+  }
+}

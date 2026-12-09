@@ -89,3 +89,5 @@ CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)
 正式同步界面、显式加入与会话协调见 [同步设置与生命周期](SYNC_SETTINGS_AND_LIFECYCLE.md)。默认构建不访问真实 CloudKit；启用正式入口需要显式编译条件、匹配签名能力、Info 模板和公共钥匙串组。配置范例为 Config/CloudSync.example.xcconfig，产物检查入口为 scripts/verify-cloud-build.py。
 
 同步后的收藏刷新、运行快照版本提示、恢复副本预览与保留见 [资料库联动与冲突恢复](LIBRARY_FEEDBACK_AND_RECOVERY.md)。该阶段不自动改变连接；原生合成快照验证与真实系统 VPN 验收分开记录。
+
+上传重试及历史相同密文阻塞恢复见 [上传重放恢复](UPLOAD_REPLAY_RECOVERY.md)。

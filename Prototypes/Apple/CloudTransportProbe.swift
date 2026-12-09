@@ -30,13 +30,30 @@ enum CloudTransportProbe {
                   try await store.uploadReceipts().first?.version == version else { return "CloudKit 旧回执保护失败" }
             let remote = try SyncRecordCipher.seal(document: nil, version: deletedVersion, spaceID: scope.spaceID, keyID: keyID, key: key)
             let remoteAsset = try CloudRecordCodec.prepare(remote, directory: assets)
-            try await gate.conflict(remoteAsset.record, localVersion: deletedVersion)
+            guard try await gate.resolveSaveConflict(remoteAsset.record, sent: deleted) == .blocked else { return "不同密文被错误确认" }
             let final = try SyncOutboxStore(root: storeRoot, scope: scope)
             guard try await final.candidates().count == 2,
                   try await final.blockedVersions() == [deletedVersion],
                   try await final.pendingRecords() == [deleted],
                   try await final.uploadReceipts().count == 1 else { return "CloudKit 冲突恢复失败" }
-            return "SDK 资产、候选重开、回执和冲突保留通过"
+            // 不同密文的历史证据不能被曾经收到过的本机版本盖掉。
+            let deletedAsset = try CloudRecordCodec.prepare(deleted, directory: assets)
+            try await gate.receive(deletedAsset.record)
+            guard try await store.recoverIdenticalBlockedUploads() == 0 else { return "真实碰撞被历史候选错误解除" }
+            let replayVersion = SyncRecordVersion(profileID: UUID(), revisionID: UUID())
+            let replayed = try SyncRecordCipher.seal(document: nil, version: replayVersion, spaceID: scope.spaceID, keyID: keyID, key: key)
+            let replay = try CloudRecordCodec.prepare(replayed, directory: assets)
+            try await store.enqueue(replayed)
+            try await gate.conflict(replay.record, localVersion: replayVersion)
+            let repaired = try SyncOutboxStore(root: storeRoot, scope: scope)
+            guard try await repaired.recoverIdenticalBlockedUploads() == 1,
+                  try await repaired.pendingRecords() == [deleted],
+                  try await repaired.blockedVersions() == [deletedVersion],
+                  try await repaired.candidates().count == 4,
+                  try await repaired.uploadReceipts().count == 2,
+                  try await CloudSyncEventGate(store: repaired).resolveSaveConflict(replay.record, sent: replayed) == .uploaded,
+                  try await repaired.uploadReceipts().count == 2 else { return "相同密文重放或旧阻塞恢复失败" }
+            return "SDK 资产、候选重开、回执、冲突保留及重放恢复通过"
         } catch { return "CloudKit 本地传输探针失败（\(String(reflecting: type(of: error)))）" }
     }
 }

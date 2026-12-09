@@ -27,7 +27,7 @@ enum LibrarySyncPipelineProbe {
             guard try await outbox.pendingRecords() == [first] else { return "上传期间的新编辑覆盖了冻结版本" }
             let gate = CloudSyncEventGate(store: outbox)
             let firstAsset = try CloudRecordCodec.prepare(first, directory: root.appendingPathComponent("assets"))
-            try await gate.uploaded(firstAsset.record)
+            guard try await gate.resolveSaveConflict(firstAsset.record, sent: first) == .uploaded else { return "冻结上传回执重放未恢复" }
             _ = try await pipeline.runOnce()
             guard let second = try await outbox.pendingRecords().first,
                   second.parentRevisionID == first.version.revisionID,
@@ -45,7 +45,7 @@ enum LibrarySyncPipelineProbe {
                   try await reopened.syncMembership(for: local.id) == nil,
                   try await reopened.syncMembership(for: profile.id)?.acknowledgedRevisionID == second.version.revisionID,
                   try await reopened.preparedSyncExports(opened).isEmpty else { return "资料同步恢复或设备选择隔离失败" }
-            return "资料归属、冻结密文、父版本与回执恢复通过"
+            return "资料归属、冻结密文、父版本及丢回执恢复通过"
         } catch { return "资料库同步链路失败（\(String(reflecting: type(of: error)))）" }
     }
     private static func requireReceipt(_ value: SyncUploadReceipt?) throws -> SyncUploadReceipt {

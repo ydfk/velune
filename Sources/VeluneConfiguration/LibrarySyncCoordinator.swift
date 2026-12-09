@@ -35,18 +35,10 @@ public actor LibrarySyncCoordinator {
         // 本机已确认、跨库清理尚未结束的版本优先完成清理，不再上传。
         let reservations = try await library.preparedSyncExports(opened)
         for reservation in reservations where reservation.confirmed { try await finishConfirmed(reservation, token: token) }
-        var unmatched = 0
-        let receipts = try await store.uploadReceipts()
-        for receipt in receipts {
-            try check(token)
-            if try await library.confirmSyncUpload(receipt, opened: opened) {
-                try check(token)
-                try await store.consumeUploadReceipt(receipt)
-                _ = try await store.acknowledge([receipt.version])
-                try check(token)
-                _ = try await library.releaseConfirmedSyncExport(receipt.version, fingerprint: receipt.fingerprint, opened: opened)
-            } else { unmatched += 1 }
-        }
+        _ = try await processReceipts(token: token)
+        try check(token)
+        _ = try await store.recoverIdenticalBlockedUploads()
+        let unmatched = try await processReceipts(token: token)
         let profiles = try await library.syncWorkProfileIDs(opened)
         var deferredByBudget = false
         for profileID in profiles {
@@ -66,6 +58,22 @@ public actor LibrarySyncCoordinator {
         let remaining = try await library.syncWorkProfileIDs(opened).count
         try check(token)
         return LibrarySyncProgress(outboundRecords: queued, pendingLocalProfiles: remaining, unmatchedReceipts: unmatched, deferredByBudget: deferredByBudget)
+    }
+
+    private func processReceipts(token: UInt64) async throws -> Int {
+        var unmatched = 0
+        let receipts = try await store.uploadReceipts()
+        for receipt in receipts {
+            try check(token)
+            if try await library.confirmSyncUpload(receipt, opened: opened) {
+                try check(token)
+                try await store.consumeUploadReceipt(receipt)
+                _ = try await store.acknowledge([receipt.version])
+                try check(token)
+                _ = try await library.releaseConfirmedSyncExport(receipt.version, fingerprint: receipt.fingerprint, opened: opened)
+            } else { unmatched += 1 }
+        }
+        return unmatched
     }
 
     private func finishConfirmed(_ reservation: PreparedLibrarySyncExport, token: UInt64) async throws {

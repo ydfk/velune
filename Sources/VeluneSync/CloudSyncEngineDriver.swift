@@ -150,9 +150,10 @@ public actor CloudSyncEngineDriver: CKSyncEngineDelegate {
                     if failure.error.code == .serverRecordChanged, let server = failure.error.serverRecord,
                        let lease = leases[failure.record.recordID] {
                         let local = try CloudRecordCodec.receive(lease.record, spaceID: store.scope.spaceID)
-                        try await gate.conflict(server, localVersion: local.encrypted.version)
+                        let resolution = try await gate.resolveSaveConflict(server, sent: local.encrypted)
                         syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord(failure.record.recordID)])
-                        issue = .conflict
+                        if resolution == .blocked { issue = .conflict }
+                        if let lease = leases.removeValue(forKey: failure.record.recordID) { removeLease(lease) }
                     } else { try handleServerError(failure.error) }
                 }
                 if !changes.deletedRecordIDs.isEmpty || !changes.failedRecordDeletes.isEmpty { throw CloudSyncIssue.unexpectedDeletion }
