@@ -284,3 +284,85 @@ extension ConfigurationJourneyTests {
         XCTAssertTrue(link.waitForExistence(timeout: 10)); link.tap()
     }
 }
+
+extension ConfigurationJourneyTests {
+    @MainActor func testRemoteCollectionsRefreshAndRunningSnapshotNotice() throws {
+        let app = feedbackApp()
+        app.launch()
+        try openFeedbackNodes(app)
+        let favorites = app.buttons["feedback-favorites"]
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: favorites)
+        waitForExpectations(timeout: 10); favorites.tap()
+        try reveal(app.staticTexts["B"].firstMatch, in: app, needsHitTarget: false)
+        XCTAssertTrue(app.staticTexts["B"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Choice"].firstMatch.exists)
+        let update = app.buttons["feedback-yaml"]
+        try reveal(update, in: app, upward: false); update.tap()
+        app.tabBars.buttons["概览"].tap()
+        let updated = app.descendants(matching: .any)["running-profile-updated"].firstMatch
+        try reveal(updated, in: app, needsHitTarget: false)
+        XCTAssertTrue(updated.exists)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Running snapshot retained after library update"
+        attachment.lifetime = .keepAlways; add(attachment)
+        app.tabBars.buttons["节点"].tap()
+        let deletion = app.buttons["feedback-delete"]
+        try reveal(deletion, in: app, upward: false); deletion.tap()
+        app.tabBars.buttons["概览"].tap()
+        let removed = app.descendants(matching: .any)["running-profile-removed"].firstMatch
+        try reveal(removed, in: app, needsHitTarget: false)
+        XCTAssertTrue(removed.exists)
+        XCTAssertTrue(app.staticTexts["本机资料联动测试，不访问 iCloud 或建立隧道。"].exists)
+    }
+    @MainActor func testConflictRecoveryRetentionAndPersistence() throws { try recoveryJourney(darkLarge: false) }
+    @MainActor func testConflictRecoveryDarkLargeType() throws { try recoveryJourney(darkLarge: true) }
+    @MainActor private func recoveryJourney(darkLarge: Bool) throws {
+        let app = feedbackApp()
+        if darkLarge {
+            app.launchEnvironment["VELUNE_UI_TEST_DARK"] = "1"
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch(); try openFeedbackNodes(app)
+        let conflict = app.buttons["feedback-conflict"]
+        try reveal(conflict, in: app)
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: conflict)
+        waitForExpectations(timeout: 10); conflict.tap()
+        app.tabBars.buttons["配置"].tap()
+        let recoveries = app.buttons["open-conflict-recoveries"]
+        XCTAssertTrue(recoveries.waitForExistence(timeout: 15)); recoveries.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "conflict-row-")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10)); row.tap()
+        let retain = app.buttons["retain-conflict-recovery"]
+        try reveal(retain, in: app)
+        XCTAssertTrue(retain.isEnabled); retain.tap()
+        let retained = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "recovery-state", "已保留")).firstMatch
+        try reveal(retained, in: app, upward: false, needsHitTarget: false)
+        XCTAssertTrue(retained.exists)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = darkLarge ? "Conflict recovery retained dark large type" : "Conflict recovery retained light"
+        attachment.lifetime = .keepAlways; add(attachment)
+        let select = app.buttons["select-conflict-recovery"]
+        try reveal(select, in: app); select.tap()
+        XCTAssertTrue(app.buttons["已设为下次连接配置"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "VELUNE_UI_TEST_OFFLINE")
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["配置"].waitForExistence(timeout: 15)); app.tabBars.buttons["配置"].tap()
+        XCTAssertTrue(app.buttons["open-conflict-recoveries"].waitForExistence(timeout: 10))
+        app.buttons["open-conflict-recoveries"].tap()
+        XCTAssertTrue(app.staticTexts["已保留为独立配置"].firstMatch.waitForExistence(timeout: 10))
+    }
+    @MainActor private func feedbackApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launchEnvironment["VELUNE_UI_TEST_OFFLINE"] = "1"
+        app.launchEnvironment["VELUNE_UI_TEST_LIBRARY_FEEDBACK"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        return app
+    }
+    @MainActor private func openFeedbackNodes(_ app: XCUIApplication) throws {
+        let tab = app.tabBars.buttons["节点"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15)); tab.tap()
+        XCTAssertTrue(app.buttons["feedback-favorites"].waitForExistence(timeout: 10))
+    }
+}

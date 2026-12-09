@@ -16,6 +16,9 @@ struct NodeListView: View {
 
     var body: some View {
         List {
+            #if DEBUG && targetEnvironment(simulator)
+            if SyntheticLibraryFeedback.enabled { SyntheticLibraryFeedbackControls() }
+            #endif
             if synthetic { Section { Text("合成配置测试，不建立系统隧道。").foregroundStyle(.secondary) } }
             connectionSection
             offlineSection

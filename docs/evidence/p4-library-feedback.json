@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-09",
+  "stage": "P4 live library feedback and conflict recovery",
+  "baseCommit": "39c6ba2d70e72dc089eb9c8d8533860a86c1d502",
+  "gitRemoteConfigured": false,
+  "swiftTests": {
+    "total": 192,
+    "modules": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 39,
+      "VeluneConfiguration": 112
+    }
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "log": "/private/tmp/velune-v019-confirmation.log",
+    "includes": [
+      "Go race/vet unchanged core",
+      "three arm64 core archives",
+      "six Apple products",
+      "extension bundle structure",
+      "actual Mac Swift-C-Go runtime"
+    ]
+  },
+  "nativeUI": {
+    "passed": 9,
+    "failed": 0,
+    "resultBundle": ".build/library-feedback-final-ui.xcresult",
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 Simulator",
+    "screenshots": {
+      "docs/evidence/p4-conflict-recovery-light.png": "72488b2236693a9b4c8b457d63bd9c261c97bf9b075dfbc28fe7233da8680c9a",
+      "docs/evidence/p4-conflict-recovery-dark-large.png": "258aaf2b5defc01a7ba8c2dfcf9d4b9602c33b18f67cd9dc65d8c33ccb7c7d55",
+      "docs/evidence/p4-running-library-updated.png": "6b85bf43d3efe69108b1448805dfb05c1c323d5183a220ec718a7e0d3ff8cdd4"
+    },
+    "finalVisualReviewCompleted": true,
+    "realCloudContainerCreated": false,
+    "newFeedbackHarnessStartsPacketRuntime": false,
+    "immutableSnapshotStoreUsed": true,
+    "existingActualCoreNodeFlowsRegressed": true,
+    "sourceTimingBoundary": "The libraryPresentationReady failure guard was added after this nine-flow UI binary; latest full verification and unit tests include the guard. Healthy-library UI paths are unchanged."
+  },
+  "schemaUpgrade": {
+    "passed": true,
+    "fixtureOnly": true,
+    "legacyHostSHA256": "858bb16e71fd66b1489599f05eade3ac36fbe2f767af13fb147af9a0b72ba190",
+    "updatedHostSHA256": "e16a1975c192e4f2eeee9453d8c6dbcc2024dd96cba8840a2a9ab804e0316a80",
+    "profileMetadataPreserved": true,
+    "selectedProfilePreserved": true,
+    "dirtyMarkerPreserved": true,
+    "rawYAMLHashesPreserved": true,
+    "newCredentialReferenceIsNil": true,
+    "newSyncTablesEmpty": [
+      "ZSTOREDLIBRARYSYNCMEMBERSHIP",
+      "ZSTOREDLIBRARYSYNCEXPORT",
+      "ZSTOREDLIBRARYSYNCREPLICA",
+      "ZPENDINGCREDENTIALCLEANUP",
+      "ZSTOREDLIBRARYSYNCCONFLICT"
+    ],
+    "noAutomaticEnrollment": true,
+    "profileCount": 1
+  },
+  "behavior": [
+    "same-YAML collection refresh",
+    "read/save refresh coalescing and profile generation guards",
+    "actual runtime identity and source version checks",
+    "unavailable library does not imply deletion",
+    "conflict preview follows origin revision and collections",
+    "stale recovery form rejects changed copy",
+    "retention is atomic and idempotent",
+    "promoted copy or tombstone arriving before original branch is preserved",
+    "no automatic selection or connection changes"
+  ],
+  "notVerified": [
+    "real CloudKit callbacks and two-device sync",
+    "registered container and paid-team signing",
+    "real iPhone TUN or Mac system extension activation",
+    "Mac visual review",
+    "all historical schema versions or populated old conflict-row migration matrix",
+    "same-version blocked upload recovery and old-space queue UI",
+    "encrypted backups and history cleanup"
+  ],
+  "sourceSHA256": {
+    "Apple/App/ConflictRecoveryView.swift": "353191661157797d7276db08f1586b5c14391e08198e9cead91e26c71228015b",
+    "Apple/App/NodeListView.swift": "e29df2906f2f61a6cce51d43651cfcef47d93cfe55cfc0475432c506ce43684d",
+    "Apple/App/ProfileListView.swift": "734588e6d72cec2543310a456f2dc51741d768767b901538a1bd3da683848b12",
+    "Apple/App/RunningLibraryNotice.swift": "cc1eb1650ccee69f19429111ef334b08f7c66490ad03751d97d123d2d128a99c",
+    "Apple/App/SyntheticLibraryFeedback.swift": "3f9a8eb5e41fd1c8c36cb9701ca9d4a1bc89ddb6abf3b36d1a819233a2f47eda",
+    "Apple/App/SyntheticSyncSetup.swift": "ba90a3c4bf0ac223bc3f955f061a17d3a3d5a1c68f6447fa1e468e43d18e3480",
+    "Apple/App/VeluneAppModel.swift": "4fc3dad4f0f3b09083193562af2b059e8f9fce158e2d6e974b48eed1b0b11a7e",
+    "Apple/App/VeluneRootView.swift": "bdba2cba6dc7478cf0d604bcc29719a829aa9a384b6664c90d358d44162206de",
+    "Sources/VeluneConfiguration/ConflictRecovery.swift": "5f44f9acfcb562c0f7ee04af4ae77dc2b492c1c4da40dc5eccde193e6ccd53b9",
+    "Sources/VeluneConfiguration/LibraryRemoteCommit.swift": "33ad9010f74c8e662264247f3c5cd10d96a9b67d214675457b77f6aa49b86273",
+    "Sources/VeluneConfiguration/LibrarySyncScopeModels.swift": "816edc5a06d00141a553114fa668f3cf7c8011460b2b5af7c83ec3a15ee2c5eb",
+    "Sources/VeluneConfiguration/NodeCollectionController.swift": "c3631d79f0690a0ef5e77e04f05bf8c711289a8ebf80a0c3f8254958b2cb8086",
+    "Sources/VeluneConfiguration/RunningProfileLibraryState.swift": "553dc9c59a1a7da8381725e7834f5ffd48ffe966822b74ec9cdd0c224a35306b",
+    "Tests/VeluneAppUITests/ConfigurationJourneyTests.swift": "b8fa8b8fe97ad0addc5bc51642bf6d0e35129f7b8ae8ffa25d38e03cd87f0d17",
+    "Tests/VeluneConfigurationTests/ConflictRecoveryTests.swift": "1bc22dc803863f20c79cacc024954ece1aee98d5d06d47b194998f7444aef74f",
+    "Tests/VeluneConfigurationTests/LibraryPresentationTests.swift": "0fd145d138eec2ce769c1ef75bca96c7e0689ceddad26cf802faf2cf30160f9e",
+    "Tests/VeluneConfigurationTests/NodeCollectionControllerTests.swift": "067765981eba62bbc8c9c42797f7d081658d81f5982c665413cdda235a31a081"
+  }
+}

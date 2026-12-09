@@ -9,10 +9,18 @@ import Observation
     let preselection = PreselectionController()
     let sync = SyncSettingsController()
     var preparationNotice: String?
+    var runningLibraryState = RunningProfileLibraryState.unchanged
+    var conflictRecoveries: [ConflictRecoverySummary] = []
+    @ObservationIgnored private var libraryPresentationReady = false
+    @ObservationIgnored private var cachedRunningIdentity: TunnelIdentity?
+    @ObservationIgnored private var cachedRunningSourceRevision: UUID?
 
     private(set) var isSyntheticNodeSession = false
     #if DEBUG && targetEnvironment(simulator)
     @ObservationIgnored private var nodeTestDriver: NodeUITestDriver?
+    @ObservationIgnored var feedbackSession: SyntheticLibraryFeedback?
+    @ObservationIgnored var feedbackRoot: URL?
+    @ObservationIgnored var feedbackRunningReference: SnapshotConfiguration?
     #endif
 
     init() {
@@ -36,7 +44,7 @@ import Observation
     var errorMessage: String?
     var importPresented = false
 
-    @ObservationIgnored private var library: ProfileLibrary?
+    @ObservationIgnored var library: ProfileLibrary?
     @ObservationIgnored private var preparationService: PreparedConfigurationService?
     @ObservationIgnored private var sharedContainer: URL?
     @ObservationIgnored private var routingContainer: URL?
@@ -59,6 +67,9 @@ import Observation
             if let value = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"], let id = UUID(uuidString: value) {
                 support = support.appendingPathComponent("UITests").appendingPathComponent(id.uuidString)
             }
+            #endif
+            #if DEBUG && targetEnvironment(simulator)
+            feedbackRoot = support
             #endif
             let validator = try CoreProfileValidator(directory: support.appendingPathComponent("validation"))
             library = try ProfileLibrary(
@@ -203,9 +214,48 @@ import Observation
         catch { errorMessage = "连接未完成，上一份运行配置的恢复也未完成，请重新选择配置后重试。" }
     }
 
+    func recoveryPreview(_ id: UUID) async throws -> ConflictRecoveryPreview {
+        guard let library else { throw ProfileLibraryError.fileUnavailable }
+        return try await library.conflictRecoveryPreview(id)
+    }
+    func retainRecovery(_ token: ConflictRecoveryToken, name: String) async -> Bool {
+        await perform { _ = try await $0.retainConflictRecovery(token, name: name) }
+    }
+    func refreshRunningLibraryState() async {
+        guard libraryPresentationReady else { runningLibraryState = .unchanged; return }
+        guard let identity = tunnel.activeIdentity else {
+            cachedRunningIdentity = nil; cachedRunningSourceRevision = nil
+            runningLibraryState = .unchanged
+            #if DEBUG && targetEnvironment(simulator)
+            if let reference = feedbackRunningReference {
+                runningLibraryState = .evaluate(profileID: reference.profileID, sourceRevisionID: reference.sourceRevisionID, profiles: profiles)
+            }
+            #endif
+            return
+        }
+        if cachedRunningIdentity != identity, let sharedContainer {
+            let reference = try? await Task.detached { try SnapshotReader.activeConfiguration(in: sharedContainer) }.value
+            guard tunnel.activeIdentity == identity else { return }
+            if let reference, reference.profileID == identity.profileID, reference.revisionID == identity.revisionID {
+                cachedRunningIdentity = identity; cachedRunningSourceRevision = reference.sourceRevisionID
+            } else { cachedRunningIdentity = nil; cachedRunningSourceRevision = nil }
+        }
+        runningLibraryState = .evaluate(profileID: identity.profileID, sourceRevisionID: cachedRunningSourceRevision, profiles: profiles)
+    }
     private func reload() async throws {
-        profiles = try await library?.records() ?? []
-        selectedID = try await library?.selectedProfileID()
+        do {
+            guard let library else { libraryPresentationReady = false; runningLibraryState = .unchanged; return }
+            let latestProfiles = try await library.records()
+            let selected = try await library.selectedProfileID()
+            let recoveries = try await library.conflictRecoveries()
+            profiles = latestProfiles; selectedID = selected; conflictRecoveries = recoveries
+            libraryPresentationReady = true
+        } catch {
+            libraryPresentationReady = false; runningLibraryState = .unchanged
+            throw error
+        }
+        await nodeCollection.refresh()
+        await refreshRunningLibraryState()
     }
 }
 

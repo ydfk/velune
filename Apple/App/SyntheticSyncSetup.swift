@@ -12,7 +12,7 @@ enum SyntheticSyncSetup {
             }
     }
 }
-private actor SyntheticSyncDirectory: SyncSpaceDirectory, SyncKeyVault {
+actor SyntheticSyncDirectory: SyncSpaceDirectory, SyncKeyVault {
     private struct Saved: Codable { var descriptor: SyncSpaceDescriptor?; var keys: [UUID: Data] = [:] }
     private let file: URL
     private let account: SyncAccountIdentity

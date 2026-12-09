@@ -32,6 +32,8 @@ struct VeluneRootView: View {
             }
             #endif
         }
+        .environment(model)
+        .onChange(of: model.tunnel.activeIdentity, initial: true) { _, _ in Task { await model.refreshRunningLibraryState() } }
         .onChange(of: model.canPreselect, initial: true) { _, enabled in model.preselection.setEnabled(enabled) }
         .onChange(of: model.tunnel.confirmedSession, initial: true) { _, report in model.nodes.bind(report) }
         .sheet(isPresented: $model.importPresented) { ImportProfileView(model: model) }
@@ -91,6 +93,12 @@ struct VeluneOverviewView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 28)
             }
+            #if DEBUG && targetEnvironment(simulator)
+            if SyntheticLibraryFeedback.enabled {
+                Section { Text("本机资料联动测试，不访问 iCloud 或建立隧道。").font(.footnote).foregroundStyle(.secondary) }
+            }
+            #endif
+            RunningLibraryNotice(state: model.runningLibraryState)
             if let notice = model.preparationNotice { Section { Text(notice).font(.footnote).foregroundStyle(.secondary) } }
             Section("当前配置") {
                 if model.profiles.isEmpty {

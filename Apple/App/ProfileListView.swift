@@ -8,6 +8,13 @@ struct ProfileListView: View {
             if model.profiles.isEmpty {
                 ContentUnavailableView("还没有配置", systemImage: "square.stack", description: Text("添加订阅或导入本地 YAML。"))
             }
+            if !model.conflictRecoveries.isEmpty {
+                Section {
+                    NavigationLink { ConflictRecoveryListView(model: model) } label: {
+                        Label("冲突恢复", systemImage: "doc.on.doc")
+                    }.accessibilityIdentifier("open-conflict-recoveries")
+                }
+            }
             ForEach(model.profiles) { profile in
                 NavigationLink {
                     ProfileDetailView(model: model, profile: profile)
@@ -59,7 +66,7 @@ struct ProfileListView: View {
     }
 }
 
-private struct ProfileDetailView: View {
+struct ProfileDetailView: View {
     @Bindable var model: VeluneAppModel
     let profile: ProfileRecord
     @State private var name = ""

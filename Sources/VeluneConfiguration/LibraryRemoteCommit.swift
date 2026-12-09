@@ -19,11 +19,20 @@ extension ProfileLibrary {
         let observedBytes = try observed.encoded(), winnerClock = try winner.clock.encoded()
         let existingConflicts = try conflictRows()
         var derived: [(LibraryRemoteHead, LibrarySyncDocument)] = []
+        var arrivedFirst: [(LibraryRemoteHead, UUID)] = []
         for head in resolution.copies {
             let document = try head.conflictDocument(binding: binding)
             if existingConflicts.contains(where: { $0.copyID == document.profileID }) { continue }
-            guard try context.fetch(FetchDescriptor<StoredProfile>()).allSatisfy({ $0.id != document.profileID }),
-                  try syncMembershipEntity(document.profileID) == nil else { throw LibrarySyncError.identityCollision }
+            let present = try context.fetch(FetchDescriptor<StoredProfile>()).contains { $0.id == document.profileID }
+            if let existing = try syncMembershipEntity(document.profileID) {
+                guard existing.binding == binding, existing.acknowledgedRevisionID != nil, let encoded = existing.acknowledgedClock else { throw LibrarySyncError.identityCollision }
+                let relation = try SyncCausalClock.decode(encoded).relation(to: head.clock)
+                guard relation == .succeeds || relation == .equal,
+                      existing.acknowledgedTombstone ? !present : present else { throw LibrarySyncError.identityCollision }
+                // 已保留的副本或其墓碑可能先于原资料到达；保留其后继内容，不重复派生或复活。
+                arrivedFirst.append((head, document.profileID)); continue
+            }
+            guard !present else { throw LibrarySyncError.identityCollision }
             derived.append((head, document))
         }
         var createdFiles: [(UUID, UUID)] = []
@@ -45,6 +54,10 @@ extension ProfileLibrary {
                 copyMember.observedClock = try head.clock.encoded()
                 context.insert(copyMember)
                 context.insert(try StoredLibrarySyncConflict(copyID: document.profileID, binding: binding, origin: head))
+            }
+            for (head, copyID) in arrivedFirst {
+                let row = try StoredLibrarySyncConflict(copyID: copyID, binding: binding, origin: head)
+                row.handledAt = Date(); context.insert(row)
             }
             try save()
         } catch {

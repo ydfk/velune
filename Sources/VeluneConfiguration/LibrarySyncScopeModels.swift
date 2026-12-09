@@ -75,6 +75,7 @@ public struct PreparedLibrarySyncExport: Sendable {
     var seedRevisionID: UUID
     var seedFingerprint: String
     var seedClock: Data
+    var handledAt: Date?
     init(copyID: UUID, binding: LibrarySyncBinding, origin: LibraryRemoteHead) throws {
         self.copyID = copyID; accountStorageID = binding.accountStorageID; spaceID = binding.spaceID
         originProfileID = origin.version.profileID; seedRevisionID = copyID
