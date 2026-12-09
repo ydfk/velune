@@ -11,7 +11,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "VeluneSync"),
-        .target(name: "VeluneConfiguration"),
+        .target(name: "VeluneConfiguration", dependencies: ["VeluneSync"]),
         .target(name: "VeluneTunnel"),
         .testTarget(name: "VeluneTunnelTests", dependencies: ["VeluneTunnel"]),
         .testTarget(name: "VeluneConfigurationTests", dependencies: ["VeluneConfiguration", "VeluneSync"]),

@@ -92,6 +92,13 @@ extension SyncOutboxStore {
         try save()
     }
 
+    // 与 enqueue 同一 actor 内检查，防止上传回执到达与重新排队交错而重放已成功版本。
+    func hasUploadReceipt(for record: EncryptedSyncRecord) throws -> Bool {
+        guard let receipt = try receiptRows().first(where: { $0.versionKey == record.version.storageKey }) else { return false }
+        guard receipt.fingerprint == SyncRecordCipher.fingerprint(of: record) else { throw SyncStoreError.invalidRecord }
+        return true
+    }
+
     public func consumeUploadReceipt(_ receipt: SyncUploadReceipt) throws {
         guard let row = try receiptRows().first(where: { $0.versionKey == receipt.version.storageKey }), row.fingerprint == receipt.fingerprint else { throw SyncStoreError.invalidRecord }
         context.delete(row); try save()

@@ -59,7 +59,7 @@ struct NodeCollectionTests {
         _ = try await store.updateNodeCollection(for: profile.id, edit: .favorite(b, enabled: false))
         #expect(try await store.nodeCollection(for: profile.id).favorites == [a])
         #expect(try await store.remove(profile.id))
-        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self, StoredLibraryChange.self])
+        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self, StoredLibraryChange.self, StoredLibrarySyncMembership.self, StoredLibrarySyncExport.self])
         let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: root.appendingPathComponent("library.sqlite"), cloudKitDatabase: .none)])
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<StoredNodeCollection>()) == 0)
         await #expect(throws: ProfileLibraryError.notFound) { try await store.nodeCollection(for: profile.id) }

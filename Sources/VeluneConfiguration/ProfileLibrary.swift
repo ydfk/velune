@@ -3,7 +3,7 @@ import SwiftData
 
 public actor ProfileLibrary: NodeCollectionStoring {
     private let container: ModelContainer
-    private let context: ModelContext
+    let context: ModelContext
     private let files: ProfileFiles
     private let secrets: any ProfileSecretStoring
     private let fetcher: any SubscriptionFetching
@@ -12,7 +12,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public init(root: URL, secrets: any ProfileSecretStoring, fetcher: any SubscriptionFetching,
                 validator: any ProfileValidating) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self, StoredLibraryChange.self])
+        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self, StoredLibraryChange.self, StoredLibrarySyncMembership.self, StoredLibrarySyncExport.self])
         let configuration = ModelConfiguration(schema: schema, url: root.appendingPathComponent("library.sqlite"), cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = ModelContext(container)
@@ -76,8 +76,9 @@ public actor ProfileLibrary: NodeCollectionStoring {
     @discardableResult
     public func importLocal(name: String, content: Data) async throws -> ProfileRecord {
         let name = try validatedName(name)
+        let syncBinding = try activeSyncBinding()
         try await validate(content)
-        return try insert(name: name, content: content, source: nil, etag: nil, usage: nil)
+        return try insert(name: name, content: content, source: nil, etag: nil, usage: nil, syncBinding: syncBinding)
     }
 
     @discardableResult
@@ -100,10 +101,11 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public func addSubscription(name: String, url: URL) async throws -> ProfileRecord {
         let name = try validatedName(name)
         try validateSource(url)
+        let syncBinding = try activeSyncBinding()
         let downloaded = try await fetcher.fetch(url, etag: nil)
         guard let content = downloaded.content else { throw ProfileLibraryError.invalidContent }
         try await validate(content)
-        return try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage)
+        return try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage, syncBinding: syncBinding)
     }
 
     @discardableResult
@@ -173,7 +175,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public func duplicateAsLocal(_ id: UUID, name: String) throws -> ProfileRecord {
         let name = try validatedName(name)
         let content = try content(for: id)
-        return try insert(name: name, content: content, source: nil, etag: nil, usage: nil)
+        return try insert(name: name, content: content, source: nil, etag: nil, usage: nil, syncBinding: activeSyncBinding())
     }
 
     @discardableResult
@@ -227,7 +229,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         return try context.fetchCount(FetchDescriptor<PendingProfileRemoval>()) == 0
     }
 
-    private func insert(name: String, content: Data, source: URL?, etag: String?, usage: SubscriptionUsage?) throws -> ProfileRecord {
+    private func insert(name: String, content: Data, source: URL?, etag: String?, usage: SubscriptionUsage?, syncBinding: LibrarySyncBinding?) throws -> ProfileRecord {
         let record = ProfileRecord(
             id: UUID(), name: name, source: source == nil ? .local : .subscription,
             revisionID: UUID(), updatedAt: Date(), order: (try entities().map(\.order).max() ?? -1) + 1, usage: usage
@@ -238,6 +240,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
             let entity = try StoredProfile(record: record, digest: digest, etag: etag)
             context.insert(entity)
             try markSyncChange(record.id)
+            try attachNewProfileToSyncScope(record.id, binding: syncBinding)
             try save()
         } catch {
             context.rollback()
@@ -254,14 +257,14 @@ public actor ProfileLibrary: NodeCollectionStoring {
     }
 
     // 标记与资料修改使用同一 SwiftData 提交；不在此处读取钥匙串或等待云端。
-    private func markSyncChange(_ id: UUID, deleted: Bool = false) throws {
+    func markSyncChange(_ id: UUID, deleted: Bool = false) throws {
         do {
             if let stored = try syncChange(id) { stored.changeID = UUID(); stored.isTombstone = deleted }
             else { context.insert(StoredLibraryChange(profileID: id, deleted: deleted)) }
         } catch { context.rollback(); throw error }
     }
 
-    private func syncChange(_ id: UUID) throws -> StoredLibraryChange? {
+    func syncChange(_ id: UUID) throws -> StoredLibraryChange? {
         try context.fetch(FetchDescriptor<StoredLibraryChange>()).first { $0.profileID == id }
     }
 
@@ -300,6 +303,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
     // 必须收到云端确认后调用；旧上传回执不能清除其后发生的本地编辑。
     @discardableResult
     public func acknowledgeSyncChange(_ token: LibraryChangeToken) throws -> Bool {
+        guard try syncMembershipEntity(token.profileID) == nil else { throw LibrarySyncError.scopedAcknowledgementRequired }
         guard let stored = try syncChange(token.profileID), stored.token == token else { return false }
         context.delete(stored)
         try save()
@@ -328,19 +332,19 @@ public actor ProfileLibrary: NodeCollectionStoring {
 
     private func entities() throws -> [StoredProfile] { try context.fetch(FetchDescriptor<StoredProfile>()) }
 
-    private func entity(_ id: UUID) throws -> StoredProfile {
+    func entity(_ id: UUID) throws -> StoredProfile {
         guard let found = try entities().first(where: { $0.id == id }) else { throw ProfileLibraryError.notFound }
         return found
     }
 
-    private func deviceState() throws -> LibraryDeviceState {
+    func deviceState() throws -> LibraryDeviceState {
         if let state = try context.fetch(FetchDescriptor<LibraryDeviceState>()).first { return state }
         let state = LibraryDeviceState()
         context.insert(state)
         return state
     }
 
-    private func save() throws {
+    func save() throws {
         do { try context.save() } catch { context.rollback(); throw ProfileLibraryError.corruptStore }
     }
 }

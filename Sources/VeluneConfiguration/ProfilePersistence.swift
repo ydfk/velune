@@ -37,6 +37,9 @@ final class StoredProfile {
 final class LibraryDeviceState {
     @Attribute(.unique) var key: String
     var selectedProfileID: UUID?
+    var syncAccountStorageID: String?
+    var syncAccountDigest: String?
+    var syncSpaceID: UUID?
     init() { key = "device"; selectedProfileID = nil }
 }
 

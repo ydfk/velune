@@ -164,6 +164,19 @@ struct CloudTransferTests {
         #expect(await gate.isHalted)
     }
 
+    @Test func receivedUploadReceiptPreventsConcurrentReenqueueAndCipherReplacement() async throws {
+        let root = root(); defer { try? FileManager.default.removeItem(at: root) }
+        let scope = scope(), store = try SyncOutboxStore(root: root, scope: scope), original = try sealed(scope)
+        try await store.enqueue(original)
+        let asset = try prepared(original, root: root)
+        try await CloudSyncEventGate(store: store).uploaded(asset.record)
+        try await store.enqueue(original)
+        #expect(try await store.pendingRecords().isEmpty)
+        let replacement = try sealed(scope, version: original.version)
+        await #expect(throws: SyncStoreError.invalidRecord) { try await store.enqueue(replacement) }
+        #expect(try await store.uploadReceipts().count == 1)
+    }
+
     @Test func restoredPendingDatabaseStateCannotDeleteZonesOrWriteAnotherSpace() {
         let own = CloudRecordCodec.zoneID(spaceID: UUID()), other = CloudRecordCodec.zoneID(spaceID: UUID())
         let allowed = CKSyncEngine.PendingDatabaseChange.saveZone(CKRecordZone(zoneID: own))

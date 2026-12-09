@@ -29,7 +29,7 @@ public actor SyncOutboxStore {
     public static let maximumRecords = 128
     public static let maximumPayloadBytes = 128 * 1024 * 1024
     public static let maximumEngineStateBytes = 4 * 1024 * 1024
-    public let scope: SyncSpace
+    public nonisolated let scope: SyncSpace
     private let container: ModelContainer
     let context: ModelContext
 
@@ -70,6 +70,7 @@ public actor SyncOutboxStore {
     public func enqueue(_ record: EncryptedSyncRecord) throws {
         guard record.isValid else { throw SyncStoreError.invalidRecord }
         guard record.spaceID == scope.spaceID else { throw SyncStoreError.wrongSpace }
+        if try hasUploadReceipt(for: record) { return }
         let payload = try JSONEncoder().encode(record)
         let existing = try rows()
         let replacing = existing.first { $0.profileID == record.version.profileID }
