@@ -13,12 +13,14 @@ public struct RuntimeSnapshot: Sendable, Equatable {
     public let profileID: UUID
     public let revisionID: UUID
     public let yaml: Data
+    public let sourceRevisionID: UUID?
     public let resources: [SnapshotResource]
 
-    public init(profileID: UUID, revisionID: UUID = UUID(), yaml: Data, resources: [SnapshotResource] = []) {
+    public init(profileID: UUID, revisionID: UUID = UUID(), yaml: Data, resources: [SnapshotResource] = [], sourceRevisionID: UUID? = nil) {
         self.profileID = profileID
         self.revisionID = revisionID
         self.yaml = yaml
+        self.sourceRevisionID = sourceRevisionID
         self.resources = resources.sorted { $0.filename < $1.filename }
     }
 }
@@ -27,6 +29,7 @@ public struct SnapshotConfiguration: Sendable, Equatable {
     public let profileID: UUID
     public let revisionID: UUID
     public let yaml: Data
+    public let sourceRevisionID: UUID?
 }
 
 private struct SnapshotManifest: Codable {
@@ -36,6 +39,7 @@ private struct SnapshotManifest: Codable {
     let byteCount: Int
     let digest: String
     let resources: [SnapshotResourceManifest]?
+    let sourceRevisionID: UUID?
 }
 
 private struct SnapshotPointer: Codable {
@@ -59,7 +63,7 @@ public enum SnapshotReader {
         let pointer = container.appendingPathComponent("active-snapshot.json")
         guard FileManager.default.fileExists(atPath: pointer.path) else { throw SnapshotError.missingActiveSnapshot }
         let snapshot = try readPointer(pointer, in: container, includeResources: false)
-        return SnapshotConfiguration(profileID: snapshot.profileID, revisionID: snapshot.revisionID, yaml: snapshot.yaml)
+        return SnapshotConfiguration(profileID: snapshot.profileID, revisionID: snapshot.revisionID, yaml: snapshot.yaml, sourceRevisionID: snapshot.sourceRevisionID)
     }
 
     public static func revision(_ id: UUID, in container: URL) throws -> RuntimeSnapshot {
@@ -76,8 +80,9 @@ public enum SnapshotReader {
         } catch {
             throw SnapshotError.invalidManifest
         }
-        guard [1, 2].contains(manifest.schemaVersion), manifest.revisionID == id,
+        guard [1, 2, 3].contains(manifest.schemaVersion), manifest.revisionID == id,
               (manifest.schemaVersion == 1 ? manifest.resources == nil : manifest.resources != nil),
+              (manifest.schemaVersion == 3 ? manifest.sourceRevisionID != nil : manifest.sourceRevisionID == nil),
               manifest.byteCount > 0, manifest.byteCount <= maximumSize else {
             throw SnapshotError.invalidManifest
         }
@@ -103,7 +108,7 @@ public enum SnapshotReader {
                 }
             }
         }
-        return RuntimeSnapshot(profileID: manifest.profileID, revisionID: id, yaml: content, resources: resources)
+        return RuntimeSnapshot(profileID: manifest.profileID, revisionID: id, yaml: content, resources: resources, sourceRevisionID: manifest.sourceRevisionID)
     }
 
     fileprivate static func readPointer(_ url: URL, in container: URL, includeResources: Bool = true) throws -> RuntimeSnapshot {
@@ -186,8 +191,9 @@ public actor SnapshotStore {
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fileManager.removeItem(at: staging) }
         let manifest = SnapshotManifest(
-            schemaVersion: 2, profileID: snapshot.profileID, revisionID: snapshot.revisionID,
-            byteCount: snapshot.yaml.count, digest: SnapshotReader.digest(snapshot.yaml), resources: resources
+            schemaVersion: snapshot.sourceRevisionID == nil ? 2 : 3, profileID: snapshot.profileID, revisionID: snapshot.revisionID,
+            byteCount: snapshot.yaml.count, digest: SnapshotReader.digest(snapshot.yaml), resources: resources,
+            sourceRevisionID: snapshot.sourceRevisionID
         )
         if !snapshot.resources.isEmpty {
             let resourceDirectory = staging.appendingPathComponent("resources", isDirectory: true)

@@ -1,0 +1,227 @@
+{
+  "date": "2026-12-09",
+  "stage": "Offline preselection and startup consumption",
+  "swiftTests": {
+    "total": 101,
+    "moduleCounts": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 7,
+      "VeluneConfiguration": 53
+    },
+    "log": "/private/tmp/velune-preselection-full-verification.log"
+  },
+  "localVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "includes": [
+      "Go race and vet",
+      "three arm64 archives",
+      "six Apple product targets",
+      "embedded extension bundle structure",
+      "Mac C ABI probe"
+    ],
+    "corePatches": 4
+  },
+  "goTests": {
+    "testsIncludingSubtests": 46,
+    "coreCodeChangedInThisStage": false,
+    "details": "p3-prepared-catalog.json"
+  },
+  "uiTests": {
+    "light": {
+      "devicesAndConfigurations": [
+        {
+          "device": {
+            "architecture": "arm64",
+            "deviceId": "98532245-FB05-4C1F-A857-F8C865697A64",
+            "deviceName": "Velune iPhone 15 Pro Max",
+            "modelName": "iPhone 15 Pro Max",
+            "osBuildNumber": "23F77",
+            "osVersion": "26.5",
+            "platform": "iOS Simulator"
+          },
+          "expectedFailures": 0,
+          "failedTests": 0,
+          "passedTests": 3,
+          "skippedTests": 0,
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ],
+      "environmentDescription": "Velune-iOS · Built with macOS 27.2.1",
+      "expectedFailures": 0,
+      "failedTests": 0,
+      "finishTime": 1796740553.215,
+      "passedTests": 3,
+      "result": "Passed",
+      "runtimeWarnings": [],
+      "skippedTests": 0,
+      "startTime": 1796740440.127,
+      "statistics": [],
+      "testFailures": [],
+      "title": "Test - Velune-iOS",
+      "topInsights": [],
+      "totalTestCount": 3
+    },
+    "resultBundle": ".build/preselection-final-ui.xcresult",
+    "darkMaximumAccessibilitySize": {
+      "devicesAndConfigurations": [
+        {
+          "device": {
+            "architecture": "arm64",
+            "deviceId": "98532245-FB05-4C1F-A857-F8C865697A64",
+            "deviceName": "Velune iPhone 15 Pro Max",
+            "modelName": "iPhone 15 Pro Max",
+            "osBuildNumber": "23F77",
+            "osVersion": "26.5",
+            "platform": "iOS Simulator"
+          },
+          "expectedFailures": 0,
+          "failedTests": 0,
+          "passedTests": 1,
+          "skippedTests": 0,
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ],
+      "environmentDescription": "Velune-iOS · Built with macOS 27.2.1",
+      "expectedFailures": 0,
+      "failedTests": 0,
+      "finishTime": 1796777571.812,
+      "passedTests": 1,
+      "result": "Passed",
+      "runtimeWarnings": [],
+      "skippedTests": 0,
+      "startTime": 1796777515.678,
+      "statistics": [],
+      "testFailures": [],
+      "title": "Test - Velune-iOS",
+      "topInsights": [],
+      "totalTestCount": 1
+    },
+    "darkResultBundle": ".build/preselection-dark-final-ui.xcresult",
+    "initialDarkInvocation": {
+      "result": "Did not run tests",
+      "reason": "Wrong only-testing target name; corrected to Velune-iOS-UITests and completed successfully."
+    },
+    "simulatorSettingsRestored": {
+      "appearance": "light",
+      "contentSize": "large"
+    }
+  },
+  "probe": {
+    "passed": 8,
+    "controls": "Actual Swift to C to Go startup applied queued B; intent consumed, active preference saved; subsequent missing B preserves configuration default.",
+    "path": "Documents/probe-result.txt in dedicated simulator probe container"
+  },
+  "storage": {
+    "snapshotSchema": 3,
+    "routingSchema": 2,
+    "readSnapshotSchemas": [
+      1,
+      2,
+      3
+    ],
+    "readRoutingSchemas": [
+      1,
+      2
+    ],
+    "maximumRecordBytes": 2097152,
+    "maximumConfirmedChoices": 1024,
+    "maximumPendingChoices": 1024,
+    "lockWaitSeconds": 2,
+    "lock": "ordinary owned file with flock, no private tunnel descriptor"
+  },
+  "testedFailures": [
+    "source revision mismatch",
+    "compiled YAML digest mismatch",
+    "member or group type changed",
+    "stale clear cannot remove newer intent",
+    "host and extension field updates preserve each other",
+    "live choice supersedes same-group pending intent",
+    "independent process lock timeout",
+    "actual core applied but directory rejects persistence"
+  ],
+  "notVerified": [
+    "real Network Extension IPC and TUN",
+    "physical device lock-screen protection",
+    "real App Group interprocess lifecycle",
+    "production CloudKit",
+    "Mac visual layout",
+    "old App and new extension mixed-version or downgrade writes"
+  ],
+  "screenshots": [
+    "p3-offline-preselection-light.png",
+    "p3-preselection-applied-light.png",
+    "p3-offline-preselection-dark-large.png",
+    "p3-preselection-applied-dark-large.png"
+  ],
+  "sourceSHA256": {
+    "Apple/App/GroupMembersView.swift": "44b4ba889e329434dfe4d176a90950fbb30f4d0fe23ec04a14a5fe286436ea54",
+    "Apple/App/ImportProfileView.swift": "f9f79760565f1516fc978508a9afde5ff120b226429f6425a013c5e2b2bdb0d0",
+    "Apple/App/NodeListView.swift": "47c5c2248d5224d89fc99b19ac90e9ee3610fff8afb49fc0d4ba7bce6e201113",
+    "Apple/App/NodeUITestSupport.swift": "0ac6fbb416821d4dff6543f383724c6e96c801d427e2f8fdf13196ba7aa57298",
+    "Apple/App/OfflineNodeCatalogView.swift": "3c35976b9f1d9e72738af223797ded757cccfc9fd00003dd6006c728f79cfd70",
+    "Apple/App/ProfileListView.swift": "5735448b0f1d2c8c641c1b06014440adb3e1b133126e000283c19e640d7eb96c",
+    "Apple/App/VeluneApp.swift": "472ac5a1f8671a0d757232bfc8ad8ddfef21b3079bb824482d713c6d5136fc80",
+    "Apple/App/VeluneAppModel.swift": "de291efeeed8d7816215b431456119ea658294283911c3b13656e91f01fd98e0",
+    "Apple/App/VeluneRootView.swift": "b94c4043177e58e5748165de57bc37122ba268106b74bcde048c33c0cc74c309",
+    "Apple/PacketTunnel/PacketPump.swift": "35bb29ab81721f0e01f7358b3ca6247dab5197e535130b8f5fa6df90838c73e8",
+    "Apple/PacketTunnel/PacketTunnelProvider.swift": "e77af47feb4838f08db8de6860f823cf068db9ece13a31c3a923cfa634051c1b",
+    "Apple/PacketTunnel/ProviderControlService.swift": "538fd9b12bb81edcff6c61bd1e8ece323c1935a6f1f85677cb518e73f29a1922",
+    "Apple/PacketTunnel/TunnelLifecycle.swift": "e691bfc03453967397860ac3df842ff67c2b579038233ef93aa6991594119580",
+    "Apple/Shared/CoreConfigurationPreparer.swift": "792aa8052d88d13825d66950c53c5b19e679daaccfb1530df637dc6630c724ca",
+    "Apple/Shared/CoreProfileValidator.swift": "038b7f67b012bb5e3d2ed60674fec027317e249be2ad4e0f5fbebed0b273fa05",
+    "Apple/Shared/OfflinePreselectionService.swift": "7892813141636dd378dda7276f73b128b9b67b95df1b170002f2b877f135c040",
+    "Apple/Shared/PacketRuntime.swift": "34936e657faca60f5db8c97fa59efdd613e0926aea22258b5758697616085c37",
+    "Apple/Shared/PreparedConfigurationService.swift": "2858ff171889f5616efa2e81d3b877f731a1ef7424e921c703c9bf3d85d52736",
+    "Prototypes/Apple/ControlProbe.swift": "7dfea65fce20bc5e5274def192dd7067bf83f83b0d287f32cf96f77786810190",
+    "Sources/VeluneConfiguration/KeychainProfileSecrets.swift": "4b59e203488af4cc818dd2f0a69f4085cb141a3d6b908200ba0d6c8b25af3f52",
+    "Sources/VeluneConfiguration/NodeCollectionController.swift": "4ece60035baa18bc6df3abc2a11f77a8925d0a442c721e806e8df8d75ac70dce",
+    "Sources/VeluneConfiguration/NodeCollectionModels.swift": "a8f494a413a7e30728c3b2220f12f096e6bf144b14bd3d066c917e8e2e7292ca",
+    "Sources/VeluneConfiguration/NodeCollectionPersistence.swift": "5d3bea231bd324b543b41f77cfae012067b82544ffc15349170321dad8992398",
+    "Sources/VeluneConfiguration/OfflineCatalogController.swift": "14f9668328df1b5a5552dae27d88ac730154dbe38e8ee0513abfbf29a82ae0c3",
+    "Sources/VeluneConfiguration/OfflineNodeCatalog.swift": "81f1019ea5cc2416500809501940ad4d6cd314b6d66d5fd3aa9b4edce8249524",
+    "Sources/VeluneConfiguration/PreparedProfileCache.swift": "ea45ae955f8fb4b9e46463cfe8c2bb7595d5e1c6144d665cf33ed9281312203f",
+    "Sources/VeluneConfiguration/ProfileLibrary.swift": "7e05617e27b8f7d608821d700187f68e9f18e302f6b8c93301eb5039a7b08530",
+    "Sources/VeluneConfiguration/ProfileModels.swift": "eb17c0ad0c30b153c58a09b1cd310da30dfe2076566822b24c0465deab5246b9",
+    "Sources/VeluneConfiguration/ProfilePersistence.swift": "14a30d3a5ef714d24fa40659e551d0c68ed7eeb55d23353bce1e9115abc8aea0",
+    "Sources/VeluneConfiguration/ResourceFetching.swift": "bb8029bffe8557cba5e26832e00d2240b2827ad86069951dadd1aba69f8cd3cb",
+    "Sources/VeluneConfiguration/RuntimeSnapshot.swift": "4c649cfb780c8ceda9eda6c54879eb818ffd26204b0a807d4ee56120f9d64423",
+    "Sources/VeluneConfiguration/SnapshotResources.swift": "742cdce1925b947f49876fba379514e741be732a5f935eb99cff302130b0752b",
+    "Sources/VeluneConfiguration/SubscriptionDownloader.swift": "0cea1ea41b2877fedfba6b2d2a32975033611b4139b8f6bc09f5fbf2f1e7acfb",
+    "Sources/VeluneTunnel/CoreControls.swift": "b01f050a02d71991a888ca067beb9e18871b18c9adf0ec619fa0d9fb487b0f70",
+    "Sources/VeluneTunnel/DeviceRoutingRuntime.swift": "670abd741e244c4b9a199520eea91875a0242f1a0759f9823a42eab3a5bb24ec",
+    "Sources/VeluneTunnel/DeviceRoutingStore.swift": "853b8acd5a74d264d04097e498f21bfd8be7aaac972c5e485ac9f14f0b0ef710",
+    "Sources/VeluneTunnel/NodeController.swift": "bf9ae2ccf2263e6f4f7b453924827329103ca59712f7a6ef8802c70463151970",
+    "Sources/VeluneTunnel/PreselectionController.swift": "33478308e2a889b08da931b09f655ecba742ae209945423d96efe6062ce6e3ce",
+    "Sources/VeluneTunnel/RoutingFileLock.swift": "424cbeef26d2b099022a35c6925e4ff01401d24c9ec6d0fc9c449db5a5782258",
+    "Sources/VeluneTunnel/RoutingPreselection.swift": "aa42a9bbbd24bd2a98902d5fabec9289553a0dbdde09886420b24386f0730edc",
+    "Sources/VeluneTunnel/RoutingStartupRestorer.swift": "a0bf9a487be5d32fcd01c86235d115c393310fdb9fc33c8bafbdd2fcc2f91b43",
+    "Sources/VeluneTunnel/TunnelController.swift": "8b6208f90527a51f8fd848c583f36560bce5555ae64521fe80917c4ddb8fc1cb",
+    "Sources/VeluneTunnel/TunnelIdentifiers.swift": "54ad986fcc3e59282bf99830877181d356e5e8304b658f9cf69c43d1dba8c7de",
+    "Sources/VeluneTunnel/TunnelMessages.swift": "be824c3b8fa54adfbbd4f8955e0cd1eb383c6b1ad68a2b1d93e145c965ff76b9",
+    "Tests/VeluneAppUITests/ConfigurationJourneyTests.swift": "d519cc9e9a12a6e581c48d646322609d8082b9c22089fff4e40b835efedef3e9",
+    "Tests/VeluneConfigurationTests/NodeCollectionControllerTests.swift": "be1554eb52dd03ac55441973435f8fe64e8b449c8bb2faf5ad26248db8fae333",
+    "Tests/VeluneConfigurationTests/NodeCollectionTests.swift": "35cd184cd51800f8089d38f9bec0a9239ef07120c4c012bcf771ff451073396c",
+    "Tests/VeluneConfigurationTests/OfflineCatalogControllerTests.swift": "e60e5c40afc55ecdfe56809d8523b17717114843729eead7c5d4d9838b640651",
+    "Tests/VeluneConfigurationTests/PreparedProfileCacheTests.swift": "4c5be2f8b3aab9a8861bd29a6393aae2abd5cf6cde3771ebc31e2d7fc74e279a",
+    "Tests/VeluneConfigurationTests/ProfileLibraryTests.swift": "bb96c6c777657b695dfbd13eb538f80dee7eb3a6a54d95ed4ab453b52db0dd6e",
+    "Tests/VeluneConfigurationTests/SnapshotResourceTests.swift": "c74a1e4bd9ba96d589ab787f496793312d5e72f895dd6e3fb10b536a6b72dd3a",
+    "Tests/VeluneConfigurationTests/SnapshotStoreTests.swift": "62ccc0a9d41cdc5c03821fdc0c2b1f48353420aa415f8694bb16e09d8425d279",
+    "Tests/VeluneConfigurationTests/SubscriptionDownloaderTests.swift": "027e8c30bb9fdd213b311405beb1cf29d6e9af100adc153d7f6a2eb7177f071f",
+    "Tests/VeluneTunnelTests/CoreControlTests.swift": "e268b0f892bfc5ced21b62ef734120c94b24a944fa9cefef38d9bcf05cc76cb3",
+    "Tests/VeluneTunnelTests/DeviceRoutingTests.swift": "392c03b0029d188bc599747260b98b9beea2570e2cb84e198f8b440390e6c1bf",
+    "Tests/VeluneTunnelTests/PreselectionControllerTests.swift": "10bf14b3260eb1fc7d3e886afbc6c67e13dd39fff1f9bd4448a739cbf6f13d5b",
+    "Tests/VeluneTunnelTests/PreselectionTests.swift": "4f5ece07cb7adfefa541d1f5379c86d77a899160e7608da6f6fb8877ac9e0f4f",
+    "Tests/VeluneTunnelTests/TunnelControllerTests.swift": "4fe6475bd8cea34ae23730d24e71609475ec943e9b9cc8e21fdd5040bbf5fcad",
+    "Tests/VeluneTunnelTests/TunnelMessageTests.swift": "93f59998ca3d3207951776696037548b6403a355f8a9bfe9205180f0b0c89157",
+    "VelunePrototype.xcodeproj/project.pbxproj": "46222e2727c09a38e7b2f42dd26395b5d5f4a41d0c35d81372cda0b9b3770816",
+    "scripts/generate-prototype-project.py": "858b1b301b9bba0b81b8d960902dc01cdfbb7b1af4abd20f32caa1d141fef328",
+    "scripts/verify-local.sh": "143acd9644cac9125fc883bdee6149aed313a23394c027235ca3bcf6931d94e1"
+  }
+}

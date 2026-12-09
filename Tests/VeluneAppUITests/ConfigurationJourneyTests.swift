@@ -165,8 +165,17 @@ extension ConfigurationJourneyTests {
         favorite.tap()
         XCTAssertTrue(app.buttons["取消收藏 B"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["选择 B"].exists)
+        let preselect = app.buttons["预选 B"]
+        try reveal(preselect, in: app)
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: preselect)
+        waitForExpectations(timeout: 10)
+        preselect.tap()
+        let queued = app.descendants(matching: .any)["queued-node"].firstMatch
+        try reveal(queued, in: app, upward: false, needsHitTarget: false)
+        expectation(for: NSPredicate(format: "value == %@", "B"), evaluatedWith: queued)
+        waitForExpectations(timeout: 10)
         let prepared = XCTAttachment(screenshot: app.screenshot())
-        prepared.name = "Offline catalog from actual core with favorite B"
+        prepared.name = "Offline favorite and next-connection choice B"
         prepared.lifetime = .keepAlways
         add(prepared)
         app.terminate()
@@ -182,5 +191,27 @@ extension ConfigurationJourneyTests {
         try reveal(app.buttons["取消收藏 B"], in: app)
         XCTAssertTrue(app.buttons["取消收藏 B"].exists)
         XCTAssertFalse(app.buttons["选择 B"].exists)
+        let restoredQueue = app.descendants(matching: .any)["queued-node"].firstMatch
+        try reveal(restoredQueue, in: app, upward: false, needsHitTarget: false)
+        expectation(for: NSPredicate(format: "value == %@", "B"), evaluatedWith: restoredQueue)
+        waitForExpectations(timeout: 10)
+        app.terminate()
+        app.launchEnvironment["VELUNE_UI_TEST_NODES"] = "1"
+        app.launchEnvironment["VELUNE_UI_TEST_APPLY_PRESELECTION"] = "1"
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["节点"].tap()
+        try reveal(app.staticTexts["本次启动已应用 1 个离线预选。"], in: app, needsHitTarget: false)
+        try reveal(app.buttons["group-row-Choice"], in: app)
+        app.buttons["group-row-Choice"].tap()
+        let active = app.descendants(matching: .any)["current-node"].firstMatch
+        try reveal(active, in: app, upward: false, needsHitTarget: false)
+        expectation(for: NSPredicate(format: "value == %@", "B"), evaluatedWith: active)
+        waitForExpectations(timeout: 10)
+        XCTAssertTrue(app.staticTexts["合成配置测试，不建立系统隧道。"].exists)
+        let applied = XCTAttachment(screenshot: app.screenshot())
+        applied.name = "Queued B acknowledged by synthetic core startup"
+        applied.lifetime = .keepAlways
+        add(applied)
     }
 }

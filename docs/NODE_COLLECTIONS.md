@@ -9,7 +9,7 @@
 3. 长按策略组并选择“固定策略组”；Mac 使用上下文菜单。固定后进入单独分区，可取消固定。
 4. iPhone 使用“编辑”拖动收藏或固定组排序；Mac 上下文菜单提供上移/下移。搜索期间禁止拖动重排，避免把子集顺序误用于完整列表。
 5. 组详情的“显示方式”提供配置顺序、名称、延迟排序与“仅看收藏”。延迟来自实际测量，未测试或失败项位于已测项之后，相同延迟保留配置顺序。
-6. 未连接时可查看、移除和整理当前所选配置已有的收藏、固定记录。已有准备结果可从离线目录查看并新增收藏，离线预选仍待实施。
+6. 未连接时可查看、移除和整理当前所选配置已有的收藏、固定记录。已有准备结果可从离线目录查看并新增收藏，[离线预选](OFFLINE_PRESELECTION.md)已接入。
 
 收藏、固定与排序都不调用节点切换、模式切换或连接入口。打开详情不会自动选中收藏。
 
@@ -53,4 +53,4 @@
 
 完整本地回归同时执行 Go race/vet、三平台核心库、六个 Apple 产品构建、扩展包结构检查和 Mac C 桥接。真实系统 VPN、Mac 视觉及 CloudKit 往返不由这些结果证明。
 
-证据：[浅色收藏与固定](evidence/p3-node-collections-light.png)、[浅色收藏过滤](evidence/p3-node-favorite-filter-light.png)、[深色最大辅助字号](evidence/p3-node-collections-dark-large.png)、[测试与源码摘要](evidence/p3-node-collections.json)。大字号下需要滚动查看完整内容。下一步继续离线预选、完整资源格式，以及加密同步队列和冲突处理。离线目录与准备缓存见 [准备目录](PREPARED_CATALOG.md)。完整进度以主计划为准。
+证据：[浅色收藏与固定](evidence/p3-node-collections-light.png)、[浅色收藏过滤](evidence/p3-node-favorite-filter-light.png)、[深色最大辅助字号](evidence/p3-node-collections-dark-large.png)、[测试与源码摘要](evidence/p3-node-collections.json)。大字号下需要滚动查看完整内容。下一步继续记录生命周期、完整资源格式，以及加密同步队列和冲突处理。离线目录与准备缓存见 [准备目录](PREPARED_CATALOG.md)。完整进度以主计划为准。

@@ -36,12 +36,17 @@ enum ControlProbe {
                     let changed = try runtime.control(CoreControlRequest(.setMode, mode: mode))
                     guard changed.mode == mode, changed.persistence == .saved else { return "模式切换验证失败" }
                 }
+                _ = try runtime.control(CoreControlRequest(.select, group: "Choice", node: "A"))
+                let preparation = RoutingPreparationIdentity(sourceRevisionID: UUID(), yaml: yaml)
+                _ = try store.queue(profileID: profileID, preparation: preparation, group: "Choice",
+                    choice: RoutingNodeChoice(node: "B", nodeType: "Direct", groupType: "Selector"))
                 runtime.stop()
                 let restartedCore = try PacketRuntime(configuration: yaml, directory: directory.appendingPathComponent("restarted"), outboundInterface: "")
-                let restarted = DeviceRoutingRuntime(core: restartedCore, store: store, profileID: profileID)
+                let restarted = DeviceRoutingRuntime(core: restartedCore, store: store, profileID: profileID, preparation: preparation)
                 defer { restarted.stop() }
                 let restored = try restarted.control(CoreControlRequest(.members, group: "Choice", query: "B"))
-                guard restarted.restoration?.restoredChoices == 1, restored.members?.group.selected == "B",
+                guard restarted.restoration?.preselection?.appliedChoices == 1,
+                      try store.pendingIntent(profileID: profileID) == nil, restored.members?.group.selected == "B",
                       try restarted.control(CoreControlRequest(.mode)).mode == .direct else { return "本机选择恢复验证失败" }
                 restarted.stop()
                 let reducedYAML = Data(String(decoding: yaml, as: UTF8.self)
@@ -53,7 +58,7 @@ enum ControlProbe {
                 guard changed.restoration?.unavailableChoices == 1,
                       try changed.control(CoreControlRequest(.members, group: "Choice")).members?.group.selected == "A"
                 else { return "失效节点恢复验证失败" }
-                return "实际内核分页、节点选择、模式切换与本机恢复通过"
+                return "实际内核分页、节点选择、模式与离线预选应用通过"
             } catch {
                 return "内核控制验证失败"
             }

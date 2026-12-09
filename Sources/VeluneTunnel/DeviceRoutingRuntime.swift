@@ -14,9 +14,10 @@ public final class DeviceRoutingRuntime: @unchecked Sendable {
     private var stopped = false
     public let restoration: RoutingRestoration?
 
-    public init(core: any RuntimeCoreControlling, store: DeviceRoutingStore, profileID: UUID) {
+    public init(core: any RuntimeCoreControlling, store: DeviceRoutingStore, profileID: UUID,
+                preparation: RoutingPreparationIdentity? = nil) {
         self.core = core; self.store = store; self.profileID = profileID
-        restoration = Self.restore(core: core, store: store, profileID: profileID)
+        restoration = RoutingStartupRestorer.restore(core: core, store: store, profileID: profileID, preparation: preparation)
     }
 
     public func control(_ request: CoreControlRequest) throws -> CoreControlReply {
@@ -31,10 +32,17 @@ public final class DeviceRoutingRuntime: @unchecked Sendable {
             try reply.validate(for: request)
             let persistence: RoutingPersistence
             do {
-                var preferences = try store.read(profileID: profileID) ?? DeviceRoutingPreferences()
-                if let selection = reply.selection { preferences.choices[selection.name] = selection.selected }
-                if let mode = reply.mode { preferences.mode = mode }
-                try store.save(preferences, profileID: profileID)
+                try store.transaction(profileID: profileID) { state in
+                    if let selection = reply.selection {
+                        state.preferences.choices[selection.name] = selection.selected
+                        state.pending?.selections.removeValue(forKey: selection.name)
+                    }
+                    if let mode = reply.mode { state.preferences.mode = mode; state.pending?.mode = nil }
+                    if var pending = state.pending {
+                        pending.id = UUID()
+                        state.pending = pending.isEmpty ? nil : pending
+                    }
+                }
                 persistence = .saved
             } catch { persistence = .unavailable }
             return CoreControlReply(mode: reply.mode, selection: reply.selection, persistence: persistence)
@@ -49,28 +57,4 @@ public final class DeviceRoutingRuntime: @unchecked Sendable {
         }
     }
 
-    private static func restore(core: any RuntimeCoreControlling, store: DeviceRoutingStore,
-                                profileID: UUID) -> RoutingRestoration? {
-        let preferences: DeviceRoutingPreferences
-        do {
-            guard let existing = try store.read(profileID: profileID) else { return nil }
-            preferences = existing
-        } catch { return RoutingRestoration(storageUnavailable: true) }
-        var modeUnavailable = false, restored = 0, unavailable = 0
-        if let mode = preferences.mode {
-            do {
-                let request = CoreControlRequest(.setMode, mode: mode)
-                try core.control(request).validate(for: request)
-            } catch { modeUnavailable = true }
-        }
-        for (group, node) in preferences.choices.sorted(by: { $0.key < $1.key }) {
-            do {
-                let request = CoreControlRequest(.select, group: group, node: node)
-                try core.control(request).validate(for: request)
-                restored += 1
-            } catch { unavailable += 1 }
-        }
-        // 不丢弃暂时失效的旧选择；订阅恢复后可再次尝试，由用户的新选择替换。
-        return RoutingRestoration(restoredChoices: restored, unavailableChoices: unavailable, modeUnavailable: modeUnavailable)
-    }
 }

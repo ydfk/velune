@@ -6,6 +6,7 @@ import Observation
     let nodes: NodeController
     let nodeCollection = NodeCollectionController()
     let offlineCatalog = OfflineCatalogController()
+    let preselection = PreselectionController()
     var preparationNotice: String?
 
     private(set) var isSyntheticNodeSession = false
@@ -37,8 +38,10 @@ import Observation
     @ObservationIgnored private var library: ProfileLibrary?
     @ObservationIgnored private var preparationService: PreparedConfigurationService?
     @ObservationIgnored private var sharedContainer: URL?
+    @ObservationIgnored private var routingContainer: URL?
     @ObservationIgnored private var loaded = false
 
+    var canPreselect: Bool { !tunnel.canDisconnect && nodes.session == nil }
     var nodeProfileID: UUID? { nodes.session?.identity?.profileID ?? tunnel.activeIdentity?.profileID ?? selectedID }
     var nodeProfileRevisionID: UUID? { profiles.first { $0.id == nodeProfileID }?.revisionID }
 
@@ -71,6 +74,14 @@ import Observation
             #if !targetEnvironment(simulator)
             sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup)
             #endif
+            #if targetEnvironment(simulator)
+            routingContainer = support.appendingPathComponent("simulator-routing")
+            #else
+            routingContainer = sharedContainer
+            #endif
+            if let service = preparationService, let routingContainer {
+                preselection.attach(OfflinePreselectionService(preparations: service, container: routingContainer))
+            }
             if try await library?.retryRemovalCleanup() == false { errorMessage = "部分已删除配置的本地数据仍待清理，请稍后重试。" }
             try await reload()
         } catch { errorMessage = AppErrorText.message(error) }
@@ -93,7 +104,14 @@ import Observation
                     isSyntheticNodeSession = true
                 }
                 if let nodeTestDriver {
-                    try await nodeTestDriver.start(profileID: profileID)
+                    if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_APPLY_PRESELECTION"] == "1",
+                       let prepared = try await preparationService?.cachedProfile(profileID) {
+                        try await nodeTestDriver.start(profileID: profileID, configuration: prepared.snapshot.yaml,
+                            storeContainer: routingContainer,
+                            preparation: RoutingPreparationIdentity(sourceRevisionID: prepared.sourceRevisionID, yaml: prepared.snapshot.yaml))
+                    } else {
+                        try await nodeTestDriver.start(profileID: profileID, storeContainer: routingContainer)
+                    }
                     isSyntheticNodeSession = true
                     nodes.bind(nodeTestDriver.report)
                 }
@@ -145,7 +163,8 @@ import Observation
                     throw ProfileLibraryError.revisionConflict
                 }
                 try Task.checkCancellation()
-                let snapshot = RuntimeSnapshot(profileID: id, yaml: prepared.yaml, resources: prepared.resources)
+                let snapshot = RuntimeSnapshot(profileID: id, yaml: prepared.yaml, resources: prepared.resources,
+                                               sourceRevisionID: outcome.profile.sourceRevisionID)
                 let store = SnapshotStore(container: sharedContainer)
                 try await store.saveCandidate(snapshot)
                 try Task.checkCancellation()

@@ -47,7 +47,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             )
             guard runtime.dnsReady else { runtime.stop(); throw PacketRuntimeError.invalidConfiguration }
             pendingRuntime = runtime
-            let routing = DeviceRoutingRuntime(core: runtime, store: DeviceRoutingStore(container: container), profileID: snapshot.profileID)
+            let preparation = snapshot.sourceRevisionID.map { RoutingPreparationIdentity(sourceRevisionID: $0, yaml: snapshot.yaml) }
+            let routing = DeviceRoutingRuntime(core: runtime, store: DeviceRoutingStore(container: container),
+                                              profileID: snapshot.profileID, preparation: preparation)
             pendingRouting = routing
             guard lifecycle.register(runtime, routing: routing, identity: identity, token: token) else { throw CancellationError() }
             let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "192.0.2.1")

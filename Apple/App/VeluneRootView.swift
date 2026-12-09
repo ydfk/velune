@@ -32,6 +32,7 @@ struct VeluneRootView: View {
             }
             #endif
         }
+        .onChange(of: model.canPreselect, initial: true) { _, enabled in model.preselection.setEnabled(enabled) }
         .onChange(of: model.tunnel.confirmedSession, initial: true) { _, report in model.nodes.bind(report) }
         .sheet(isPresented: $model.importPresented) { ImportProfileView(model: model) }
         .alert("未完成操作", isPresented: Binding(get: { model.errorMessage != nil && !model.importPresented }, set: { if !$0 { model.errorMessage = nil } })) {
@@ -50,7 +51,7 @@ struct VeluneRootView: View {
     @ViewBuilder private func content(_ section: MainSection) -> some View {
         switch section {
         case .overview: VeluneOverviewView(model: model)
-        case .nodes: NodeListView(controller: model.nodes, collection: model.nodeCollection, offline: model.offlineCatalog,
+        case .nodes: NodeListView(controller: model.nodes, collection: model.nodeCollection, offline: model.offlineCatalog, preselection: model.preselection,
                                   profileID: model.nodeProfileID, profileRevisionID: model.nodeProfileRevisionID,
                                   tunnelIsActive: model.tunnel.canDisconnect, synthetic: model.isSyntheticNodeSession)
         case .profiles: ProfileListView(model: model)

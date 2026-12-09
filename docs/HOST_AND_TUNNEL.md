@@ -57,7 +57,7 @@ VeluneTunnel 是可独立测试的 Swift Package 模块，使用 MainActor + Obs
 模拟器明确禁用系统隧道控制，避免用界面状态冒充系统 VPN 验证。UI 测试使用 DEBUG 且仅模拟器可用的 VELUNE_UI_TEST_ROOT UUID，在独立目录内创建合成资料，不接触用户配置。
 
 当前通过：
-- 90 项 Swift 测试，其中连接/消息/节点控制/本机恢复 31 项，另含收藏资料与控制器测试。
+- 101 项 Swift 测试，其中连接/消息/节点控制/本机恢复及预选 41 项，另含收藏资料与控制器测试。
 - 3 项 Xcode 原生 UI 测试：页面导入 YAML、重启保留、页面删除，以及合成配置中的实际核心模式切换、节点选择及 App 重开后的本机选择恢复、收藏、固定与过滤；另验证离线目录准备、收藏与缓存重开。
 - iPhone 浅色、深色、最大辅助字号截图检查。
 - iPhone/Mac 正式宿主构建与扩展包结构检查。
@@ -83,7 +83,7 @@ VeluneTunnel 是可独立测试的 Swift Package 模块，使用 MainActor + Obs
 
 ## 下一步
 
-1. 完成带版本的离线预选；[准备缓存与离线目录](PREPARED_CATALOG.md)已接入；[收藏/固定/排序](NODE_COLLECTIONS.md)及[本机恢复](DEVICE_ROUTING.md)已实现本地流程。
+1. 验收实际扩展的预选生命周期与升级；[离线预选](OFFLINE_PRESELECTION.md)本地实现已完成；[准备缓存与离线目录](PREPARED_CATALOG.md)已接入；[收藏/固定/排序](NODE_COLLECTIONS.md)及[本机恢复](DEVICE_ROUTING.md)已实现本地流程。
 2. 扩展准备缓存的资源格式与更新策略，补齐 MRS/Geo 等常见配置依赖。
 3. 接入 CKSyncEngine、加密载荷与持久离线队列，完成一期同步。
 4. 完成真实签名、Mac 扩展激活与系统 TUN 验收，再验证重连、锁屏、睡眠和网络切换。

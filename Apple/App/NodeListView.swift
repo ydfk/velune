@@ -4,6 +4,7 @@ struct NodeListView: View {
     @Bindable var controller: NodeController
     @Bindable var collection: NodeCollectionController
     @Bindable var offline: OfflineCatalogController
+    @Bindable var preselection: PreselectionController
     let profileID: UUID?
     let profileRevisionID: UUID?
     var tunnelIsActive = false
@@ -63,6 +64,9 @@ struct NodeListView: View {
         } else {
             if let notice = controller.restorationNotice { Section { Text(notice).foregroundStyle(.secondary) } }
             if let notice = controller.persistenceNotice { Section { Text(notice).foregroundStyle(.secondary) } }
+            if let count = controller.session?.restoration?.preselection?.appliedChoices, count > 0 {
+                Section { Text("本次启动已应用 \(count) 个离线预选。").font(.footnote).foregroundStyle(.secondary) }
+            }
             Section("分流模式") {
                 Picker("模式", selection: Binding(get: { controller.mode }, set: { mode in
                     if let mode { Task { await controller.setMode(mode) } }
@@ -81,7 +85,7 @@ struct NodeListView: View {
         if controller.session == nil, profileID != nil {
             Section("离线目录") {
                 NavigationLink {
-                    OfflineNodeCatalogView(offline: offline, collection: collection)
+                    OfflineNodeCatalogView(offline: offline, collection: collection, preselection: preselection)
                 } label: {
                     Label(offline.prepared == nil ? "准备节点目录" : "查看准备好的节点", systemImage: "list.bullet")
                 }.accessibilityIdentifier("open-offline-catalog")

@@ -115,3 +115,24 @@ extension SnapshotStoreTests {
         }
     }
 }
+
+extension SnapshotStoreTests {
+    @Test func sourceRevisionIsRequiredByNewFormatAndParticipatesInSnapshotIdentity() async throws {
+        try await withDirectory { directory in
+            let store = SnapshotStore(container: directory), sourceRevision = UUID()
+            let snapshot = RuntimeSnapshot(profileID: UUID(), yaml: Data("synthetic".utf8), sourceRevisionID: sourceRevision)
+            try await store.saveCandidate(snapshot)
+            try await store.activate(snapshot.revisionID)
+            #expect(try SnapshotReader.activeConfiguration(in: directory).sourceRevisionID == sourceRevision)
+            let other = RuntimeSnapshot(profileID: snapshot.profileID, revisionID: snapshot.revisionID,
+                                        yaml: snapshot.yaml, sourceRevisionID: UUID())
+            await #expect(throws: SnapshotError.revisionCollision) { try await store.saveCandidate(other) }
+            let manifest = directory.appendingPathComponent("runtime-snapshots").appendingPathComponent(snapshot.revisionID.uuidString).appendingPathComponent("manifest.json")
+            var fields = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
+            #expect(fields["schemaVersion"] as? Int == 3)
+            fields.removeValue(forKey: "sourceRevisionID")
+            try JSONSerialization.data(withJSONObject: fields).write(to: manifest)
+            #expect(throws: SnapshotError.invalidManifest) { try SnapshotReader.activeConfiguration(in: directory) }
+        }
+    }
+}

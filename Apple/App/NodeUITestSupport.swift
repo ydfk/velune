@@ -30,11 +30,12 @@ import Foundation
             .appendingPathComponent("Velune/UITests").appendingPathComponent(rootID.uuidString).appendingPathComponent("node-test")
     }
 
-    func start(profileID: UUID) async throws {
-        let directory = directory, preferences = preferences, yaml = Self.configuration
+    func start(profileID: UUID, configuration: Data? = nil, storeContainer: URL? = nil,
+               preparation: RoutingPreparationIdentity? = nil) async throws {
+        let directory = directory, preferences = storeContainer ?? preferences, yaml = configuration ?? Self.configuration
         runtime = try await Task.detached {
             let core = try PacketRuntime(configuration: yaml, directory: directory, outboundInterface: "")
-            return DeviceRoutingRuntime(core: core, store: DeviceRoutingStore(container: preferences), profileID: profileID)
+            return DeviceRoutingRuntime(core: core, store: DeviceRoutingStore(container: preferences), profileID: profileID, preparation: preparation)
         }.value
         report = ProviderReport(phase: .running, sessionID: UUID(),
                                 identity: TunnelIdentity(profileID: profileID, revisionID: UUID()),
