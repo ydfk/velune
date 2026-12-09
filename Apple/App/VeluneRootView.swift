@@ -42,7 +42,8 @@ struct VeluneRootView: View {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 await model.tunnel.refresh()
-                do { try await Task.sleep(for: .seconds(model.tunnel.canDisconnect ? 2 : 15)) }
+                await model.sync.refresh()
+                do { try await Task.sleep(for: .seconds(model.tunnel.canDisconnect ? 2 : 5)) }
                 catch { return }
             }
         }
@@ -55,7 +56,7 @@ struct VeluneRootView: View {
                                   profileID: model.nodeProfileID, profileRevisionID: model.nodeProfileRevisionID,
                                   tunnelIsActive: model.tunnel.canDisconnect, synthetic: model.isSyntheticNodeSession)
         case .profiles: ProfileListView(model: model)
-        case .settings: VeluneSettingsView()
+        case .settings: VeluneSettingsView(sync: model.sync)
         }
     }
 }
@@ -139,11 +140,13 @@ struct VeluneOverviewView: View {
 }
 
 struct VeluneSettingsView: View {
+    @Bindable var sync: SyncSettingsController
     var body: some View {
         Form {
             Section("同步") {
-                LabeledContent("iCloud", value: "尚未可用")
-                Text("此开发版本尚未提供跨设备同步。").font(.footnote).foregroundStyle(.secondary)
+                NavigationLink { SyncSettingsView(controller: sync) } label: {
+                    LabeledContent("iCloud", value: SyncSettingsCopy.title(sync.state.phase))
+                }.accessibilityIdentifier("sync-settings-link")
             }
             Section("关于") {
                 LabeledContent("Velune", value: "0.1.0")

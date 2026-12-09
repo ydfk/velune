@@ -7,6 +7,7 @@ import Observation
     let nodeCollection = NodeCollectionController()
     let offlineCatalog = OfflineCatalogController()
     let preselection = PreselectionController()
+    let sync = SyncSettingsController()
     var preparationNotice: String?
 
     private(set) var isSyntheticNodeSession = false
@@ -83,6 +84,14 @@ import Observation
                 preselection.attach(OfflinePreselectionService(preparations: service, container: routingContainer))
             }
             if try await library?.retryRemovalCleanup() == false { errorMessage = "部分已删除配置的本地数据仍待清理，请稍后重试。" }
+            if let library {
+                let setup = try HostSyncFactory.make(library: library, root: support)
+                sync.attach(setup.manager, synthetic: setup.synthetic) { [weak self] in
+                    guard let self else { return }
+                    do { try await self.reload() } catch { self.errorMessage = AppErrorText.message(error) }
+                }
+                await sync.resume()
+            }
             try await reload()
         } catch { errorMessage = AppErrorText.message(error) }
         await tunnel.refresh()
@@ -129,6 +138,7 @@ import Observation
         do {
             try await action(library)
             try await reload()
+            await sync.refresh()
             return true
         } catch is CancellationError {
             return false
@@ -136,6 +146,11 @@ import Observation
             errorMessage = AppErrorText.message(error)
             return false
         }
+    }
+
+    func syncAccountChanged() async {
+        guard !sync.isSynthetic, sync.state.phase == .enabled || sync.state.phase == .waitingForKey else { return }
+        await sync.inspect()
     }
 
     func select(_ id: UUID) async { _ = await perform { try await $0.select(id) } }

@@ -94,7 +94,7 @@ public actor CloudSyncEngineDriver: CKSyncEngineDelegate {
 
     public func synchronizeNow() async throws {
         guard let engine, !halted, !stopping, manualToken == nil else { throw CloudSyncIssue.transport }
-        let operation = UUID(); manualToken = operation; phase = .syncing
+        let operation = UUID(); manualToken = operation; phase = .syncing; issue = nil
         defer { if manualToken == operation { manualToken = nil; if self.engine === engine, !halted { phase = .ready } } }
         do {
             try await engine.fetchChanges(CKSyncEngine.FetchChangesOptions(scope: .zoneIDs([zoneID])))

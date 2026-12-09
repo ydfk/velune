@@ -215,3 +215,72 @@ extension ConfigurationJourneyTests {
         add(applied)
     }
 }
+
+extension ConfigurationJourneyTests {
+    @MainActor func testSyncSelectionManualCheckAndRelaunch() throws { try syncJourney(darkLarge: false) }
+    @MainActor func testSyncSelectionDarkLargeType() throws { try syncJourney(darkLarge: true) }
+    @MainActor private func syncJourney(darkLarge: Bool) throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launchEnvironment["VELUNE_UI_TEST_SYNC"] = "1"
+        app.launchEnvironment["VELUNE_UI_TEST_OFFLINE"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-AppleInterfaceStyle", darkLarge ? "Dark" : "Light"]
+        if darkLarge {
+            app.launchEnvironment["VELUNE_UI_TEST_DARK"] = "1"
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+        try openSyncSettings(app)
+        XCTAssertTrue(app.buttons["sync-setup"].waitForExistence(timeout: 10))
+        app.buttons["sync-setup"].tap()
+        let enrollment = app.buttons["sync-enroll"]
+        XCTAssertTrue(enrollment.waitForExistence(timeout: 10)); enrollment.tap()
+        let toggle = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sync-profile-")).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.buttons["sync-enroll-confirm"].tap()
+        let sync = app.buttons["sync-now"]
+        XCTAssertTrue(sync.waitForExistence(timeout: 15))
+        let manage = app.buttons["sync-enroll"]
+        try reveal(manage, in: app); manage.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Node UI fixture", "已加入")).firstMatch.waitForExistence(timeout: 10))
+        app.buttons["取消"].tap()
+        try reveal(sync, in: app, upward: false); sync.tap()
+        let checked = app.staticTexts["sync-checked"]
+        try reveal(checked, in: app, needsHitTarget: false)
+        XCTAssertTrue(checked.exists)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = darkLarge ? "Sync checked dark large type" : "Sync checked light"
+        attachment.lifetime = .keepAlways; add(attachment)
+        app.terminate(); app.launch()
+        try openSyncSettings(app)
+        XCTAssertTrue(app.buttons["sync-now"].waitForExistence(timeout: 15))
+        try reveal(app.buttons["sync-stop"], in: app)
+        app.buttons["sync-stop"].tap()
+        let confirm = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "停止同步", "sync-stop")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
+        XCTAssertTrue(app.buttons["sync-setup"].waitForExistence(timeout: 10))
+        app.terminate(); app.launch()
+        try openSyncSettings(app)
+        XCTAssertTrue(app.buttons["sync-setup"].waitForExistence(timeout: 10))
+        app.buttons["sync-setup"].tap()
+        XCTAssertTrue(app.buttons["sync-enroll"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["sync-now"].exists)
+    }
+    @MainActor func testUnconfiguredBuildDoesNotOfferCloudWrites() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launch()
+        try openSyncSettings(app)
+        XCTAssertTrue(app.staticTexts["此版本尚未开通 iCloud 能力，配置仍保存在本机。"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["sync-setup"].exists)
+        XCTAssertFalse(app.buttons["sync-enroll"].exists)
+    }
+    @MainActor private func openSyncSettings(_ app: XCUIApplication) throws {
+        let tab = app.tabBars.buttons["设置"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15)); tab.tap()
+        let link = app.buttons["sync-settings-link"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10)); link.tap()
+    }
+}

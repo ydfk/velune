@@ -15,5 +15,14 @@ INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 TARGETED_DEVICE_FAMILY = 1,2
 ENABLE_USER_SCRIPT_SANDBOXING = YES
 OTHER_LDFLAGS = $(inherited) $(SRCROOT)/artifacts/core/$(CORE_PLATFORM)/libVeluneProbe.a -lresolv -framework Security -framework CoreFoundation
+VELUNE_CLOUD_CONTAINER = iCloud.dev.velune.prototype
+VELUNE_CLOUD_ENVIRONMENT = Development
+VELUNE_PUSH_ENVIRONMENT = development
+VELUNE_SYNC_KEYCHAIN_GROUP = $(AppIdentifierPrefix)dev.velune
+VELUNE_MAC_HOST_INFO =
+VELUNE_IOS_HOST_INFO =
+VELUNE_IOS_HOST_ENTITLEMENTS = Config/Velune-iOS.entitlements
+VELUNE_MAC_HOST_ENTITLEMENTS = Config/Velune-macOS.entitlements
+VELUNE_CLOUD_SYNC_CONDITION =
 #include? "Local.xcconfig"
 ARCHS = arm64

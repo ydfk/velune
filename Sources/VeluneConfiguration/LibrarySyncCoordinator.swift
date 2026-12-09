@@ -7,6 +7,7 @@ public struct LibrarySyncProgress: Sendable {
     public let outboundRecords: Int
     public let pendingLocalProfiles: Int
     public let unmatchedReceipts: Int
+    public let deferredByBudget: Bool
 }
 
 // 只协调本机日志与加密队列；网络由独立 CKSyncEngine 驱动，远端候选不在此处覆盖资料。
@@ -47,17 +48,24 @@ public actor LibrarySyncCoordinator {
             } else { unmatched += 1 }
         }
         let profiles = try await library.syncWorkProfileIDs(opened)
+        var deferredByBudget = false
         for profileID in profiles {
             try check(token)
-            guard let prepared = try await library.prepareSyncExport(for: profileID, opened: opened), !prepared.confirmed else { continue }
-            try check(token)
-            try await store.enqueue(prepared.encrypted)
+            do {
+                guard let prepared = try await library.prepareSyncExport(for: profileID, opened: opened), !prepared.confirmed else { continue }
+                try check(token)
+                try await store.enqueue(prepared.encrypted)
+            } catch LibrarySyncError.queueFull {
+                deferredByBudget = true; break
+            } catch SyncStoreError.budgetExceeded {
+                deferredByBudget = true; break
+            }
         }
         try check(token)
         let queued = try await store.pendingRecords().count
         let remaining = try await library.syncWorkProfileIDs(opened).count
         try check(token)
-        return LibrarySyncProgress(outboundRecords: queued, pendingLocalProfiles: remaining, unmatchedReceipts: unmatched)
+        return LibrarySyncProgress(outboundRecords: queued, pendingLocalProfiles: remaining, unmatchedReceipts: unmatched, deferredByBudget: deferredByBudget)
     }
 
     private func finishConfirmed(_ reservation: PreparedLibrarySyncExport, token: UInt64) async throws {

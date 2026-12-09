@@ -1,0 +1,297 @@
+{
+  "date": "2026-12-09",
+  "stage": "P4 sync settings, explicit consent, and host lifecycle",
+  "baseCommit": "60f8a319e56cc0a377e9328c7e26dfaba0ee525e",
+  "gitRemoteConfigured": false,
+  "swiftTests": {
+    "total": 180,
+    "moduleCounts": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 39,
+      "VeluneConfiguration": 100
+    },
+    "newManagementTests": 14,
+    "log": "/private/tmp/velune-v018-confirmation.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "includes": [
+      "Go race/vet cached pass; unchanged bridge and core patches",
+      "three platform arm64 archives",
+      "six default Apple products",
+      "embedded extensions and bundle structure",
+      "Mac actual Swift-C-Go runtime"
+    ]
+  },
+  "nativeUI": {
+    "distinctPassedScenarios": 6,
+    "finalScenarioResults": {
+      "ConfigurationJourneyTests/testImportPersistsAcrossRelaunchAndCanBeDeleted()": "Passed",
+      "ConfigurationJourneyTests/testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionManualCheckAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement()": "Passed",
+      "ConfigurationJourneyTests/testUnconfiguredBuildDoesNotOfferCloudWrites()": "Passed"
+    },
+    "existingAndUnavailableRun": {
+      "path": ".build/sync-settings-restored-ui.xcresult",
+      "passed": 4,
+      "failedIntermediateQueries": 2
+    },
+    "syncConfirmationRun": {
+      "path": ".build/sync-settings-confirmed-ui.xcresult",
+      "passed": 2,
+      "failed": 0
+    },
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "syntheticSyncExplicitlyLabeled": true,
+    "realCloudContainerCreated": false,
+    "realAccountQueried": false,
+    "actualCoreAndLibraryUsed": true,
+    "queriesCorrectedToNativeCombinedLabels": true,
+    "scopeMembershipWasAlsoCheckedInSyntheticDatabase": true,
+    "screenshots": {
+      "docs/evidence/p4-sync-settings-dark-large.png": "8b1d7e219b1c82b8b450b3c8cf3d6af3fd3b7aba9c720893129fc6c04f66f0cc",
+      "docs/evidence/p4-sync-settings-light.png": "db31618ee8471ddfef7494c4eb94fac4dad2b27ba3a87726efd7ac1a7f1a71b2"
+    }
+  },
+  "configuredCloudBuilds": {
+    "ios": {
+      "passed": true,
+      "buildLog": "/private/tmp/velune-cloud-config-ios-final.log",
+      "condition": "VELUNE_CLOUD_SYNC",
+      "productMetadataVerified": true,
+      "container": "iCloud.dev.velune.prototype",
+      "keychainGroupExpanded": true,
+      "remoteNotificationMode": true,
+      "executableSHA256": "a12e8a0c58e3172ef2e2ac257a7d25b939757534beff5dd29cde783e96413ed2",
+      "signingVerified": false,
+      "cloudNetworkVerified": false
+    },
+    "macos": {
+      "passed": true,
+      "buildLog": "/private/tmp/velune-cloud-config-mac-final.log",
+      "condition": "VELUNE_CLOUD_SYNC",
+      "productMetadataVerified": true,
+      "container": "iCloud.dev.velune.prototype",
+      "keychainGroupExpanded": true,
+      "remoteNotificationMode": false,
+      "executableSHA256": "20dafa1406d50035b2f11fbf4e281d88290f0cae25b99ce4b92b1a9ae67edbb8",
+      "signingVerified": false,
+      "cloudNetworkVerified": false
+    }
+  },
+  "defaultBuildSafety": {
+    "simulatorCloudEntitlements": false,
+    "simulatorPushEntitlement": false,
+    "simulatorCloudBackgroundMode": false,
+    "noCloudWriteUI": true,
+    "simulatorRealCloudFactoryCompiledOut": true
+  },
+  "behavior": {
+    "explicitProfileSelectionBeforeEnrollment": true,
+    "foreignMembershipRemainsForeign": true,
+    "noConsentResumeDoesNotInspectCloud": true,
+    "cancelledRestoreDoesNotResolveDeferredFactory": true,
+    "waitingKeyNeverCreatesReplacement": true,
+    "wrongKeyReportedSeparately": true,
+    "stopDrainsPendingStartBeforeClearingScope": true,
+    "lateUICompletionCannotOverrideStop": true,
+    "preAttachRefreshCannotSkipRestore": true,
+    "existingMissingSpaceIsNotRecreated": true,
+    "quotaBreaksManualRetryLoopAndRetainsWork": true,
+    "queueBackpressureAllowsExistingBatchToSend": true,
+    "profiles129DrainedInTwoSyntheticBatches": true,
+    "manualCheckUsesActualSDKReceipts": true,
+    "stopRetainsLibraryAndKeys": true,
+    "newCandidateDataZoneCreatedBeforeBootstrapPublicationInImplementation": true,
+    "realCloudFactoryNeedsExplicitBuildConfiguration": true,
+    "customInfoFieldsVerifiedInActualProducts": true
+  },
+  "notVerified": [
+    "registered container, paid team signing and real shared Keychain group",
+    "real CloudKit callbacks, cross-device reads or key delivery",
+    "APNs registration, background delivery or lock screen",
+    "Mac settings window visual verification",
+    "same-version blocked export recovery and old account queue UI",
+    "live favorite refresh in already-open node page when raw YAML revision does not change",
+    "running-profile deletion notice and conflict comparison UI",
+    "persistent last-check time, backups, legacy migration and history cleanup",
+    "real iPhone TUN or Mac system extension activation"
+  ],
+  "historicalEvidence": {
+    "nativeProbeCount": 13,
+    "nativeProbeStage": "v0.17; not rerun or claimed as new in this stage",
+    "schemaUpgrade": "v0.17 actual old-host/new-host fixture; no SwiftData schema additions in v0.18"
+  },
+  "sourceSHA256": {
+    "Apple/App/SyncSettingsView.swift": "36e7ae2212e5ec6b0aadb0ff7b6e6611a1d13224d3bea720d5241ef5f15d4058",
+    "Apple/App/SyntheticSyncSetup.swift": "435ce9f0c99a7ee7de7c753a440caac74032a25cf7aac782ea35bbb66fb8e809",
+    "Apple/App/VeluneApp.swift": "a54a0c28dbddda5d1bd815199832624a2700c833b2188194a10c54653ec2456e",
+    "Apple/App/VeluneAppModel.swift": "1d29aa4daf6c6001a86359e06c64ff04c9bf0c4d99bd7408a548f8c1c46eb0f6",
+    "Apple/App/VeluneRootView.swift": "397fd97d7efdb91ade7b2e8f9ae56159a9d9c7407c76fcd8928130ec3aa24e57",
+    "Apple/Host/HostSyncFactory.swift": "67596d837a2b03baa2e2d1cdaa4b22fc92a867345ae51e8ab6c426da9f48e0c1",
+    "Config/CloudSync.example.xcconfig": "3218613e91353ec722430d7569bdaf185fccddeb6da66c9aa5c23bf35f9abf48",
+    "Config/Prototype.xcconfig": "34cf179118368d22e86dc48de93f9476fe8f57a758454aa0e0baef27148f0a13",
+    "Config/Velune-Cloud-iOS.entitlements": "b2e00d5258c2ed33302c9e112cf265de4336df666d09f67a1a8c7724a3b32628",
+    "Config/Velune-Cloud-iOS.plist": "b981e7eba76adffd5b6a6c061ccb574d428b6d6f03366349fbcf3686a6440417",
+    "Config/Velune-Cloud-macOS.entitlements": "0dfcf16f8af951382b222e2cd0a6648001eb0aeffe457ce97e28cd1d49687aec",
+    "Config/Velune-Cloud-macOS.plist": "73a6d6d470342b54165c6d814c69624e10ed8149ba6fe3cf2ac98f72eec02526",
+    "Sources/VeluneConfiguration/DeferredLibrarySyncManager.swift": "528d6925b1aa9a5db1f9e9713e18983d20236ea6c293222b3b55fb29cede59bf",
+    "Sources/VeluneConfiguration/LibrarySyncCoordinator.swift": "2a72416d383337bed74ce8c8c93ecd8c154efc22b4979a850d547d3a80154137",
+    "Sources/VeluneConfiguration/LibrarySyncManagementModels.swift": "7eecb940b321be68d69983cbedccf85f5e8299cdbb1851c2f2d30941eb939a6e",
+    "Sources/VeluneConfiguration/LibrarySyncManager.swift": "c796246094db750ed79fddb4e180d228c14a1aa04e130a99abea0d04ab789447",
+    "Sources/VeluneConfiguration/LibrarySyncSession.swift": "65971d8d9b3751310e5d97c35a1d514967dba03a185aab3820261f17b95275a8",
+    "Sources/VeluneConfiguration/SyncSettingsController.swift": "a0ebdec8918576a70a72b73f0a999b16dc2ccb88cdb5e7e0097d21030b98272e",
+    "Sources/VeluneSync/CloudBootstrapDirectory.swift": "532f3e726592b4301f6052d4590e56414ad0c63306177ef50335510e3129db34",
+    "Sources/VeluneSync/CloudSyncEngineDriver.swift": "5febe71cb1d7230ebc38fe725c05c23fc7eee1642b036067e6e2c93fc1eaaeda",
+    "Tests/VeluneAppUITests/ConfigurationJourneyTests.swift": "3e6f9ed5bfdb5ea233e3409f4c69cb450f0dc04f8a61ad07647be0776d49ef6d",
+    "Tests/VeluneConfigurationTests/LibrarySyncManagerFixtures.swift": "4fd31678a88d29fbc3116a66f268ed97733ef15c60a2e54e1acae3fb38d8631d",
+    "Tests/VeluneConfigurationTests/LibrarySyncManagerTests.swift": "f14855a6b6b89273feb1e0109d07cd80934aa1383a35e3b6dbfc4eef4c72db7a",
+    "VelunePrototype.xcodeproj/project.pbxproj": "d431cce09244ebe1442b6053eb045552a3e741970c033806539230de408c3cdd",
+    "scripts/generate-prototype-project.py": "6607f3fdc1212e90b822d1cf7fe4c260fe21a1e9261062c28d0453d995069877",
+    "scripts/verify-cloud-build.py": "307d3abf3f556ca3d708c726aee38b552506f3287dce1f829f12b42777461b8b"
+  },
+  "coreBuildManifests": {
+    "macos": {
+      "schemaVersion": 1,
+      "target": "macos",
+      "architecture": "arm64",
+      "minimumOS": "26.0",
+      "tags": [
+        "no_easytier",
+        "with_low_memory"
+      ],
+      "upstream": {
+        "module": "github.com/metacubex/mihomo",
+        "version": "v1.19.34",
+        "commit": "0455d0d28c4526937380505153e65a843d8612e8"
+      },
+      "patches": {
+        "patches/mihomo/0001-atomic-log-level.patch": "a7075b1a69d74aaf2d7f7da417fee5674caa11215789127149da690989398c1c",
+        "patches/mihomo/0002-atomic-tunnel-mode.patch": "61bf276f1a183c7ab064d6eddc0cf6f566b2bb5b7dfac53f61ae96a6b178a34c",
+        "patches/mihomo/0003-atomic-selector-choice.patch": "28bef0571be1e0f7f2d58615f33009a6a11ed485c8ed432ad1144463afd0e54f",
+        "patches/mihomo/0004-lock-queue-empty-check.patch": "f6260a49e07b9534b791bf9c345ab27b7837003e0f8bfa9106b81a4b40f18dd9"
+      },
+      "bridgeSources": {
+        "CoreBridge/catalog.go": "8ca299851ff814a3bb882dea99fa05c2a586d3e33bc29f9bb1bb911a2ccb42b3",
+        "CoreBridge/cmd/appleprobe/catalog.go": "f4e6824117fcb4cd9ed4f35654a80376a2786f7a26305ba213e6ae5b1205b025",
+        "CoreBridge/cmd/appleprobe/controls.go": "42d7a074309d36f47f5988a69ed2ffc8f7027fdde6f46de55e20ce709a4c3d62",
+        "CoreBridge/cmd/appleprobe/main.go": "c257abe15f46b8eb5520df569c3bacd28bd48186bd0a6d569c8222af2694dfb7",
+        "CoreBridge/cmd/appleprobe/resources.go": "85d5fbf7888c729ea9dc074d8b2fe9bee20a0ffa6eef884a442006037ae3fbb7",
+        "CoreBridge/cmd/appleprobe/runtime.go": "eb7d94d796b5b9c5216090f13d7d57729567c7d9201c9f6e7e76797f54d6d93e",
+        "CoreBridge/configuration.go": "77837f84779e34ac7acd3e63562c00b883bb7c71b1eca8e2fd03bdd96ed272fa",
+        "CoreBridge/control.go": "4941ebf74ecbaf497f1b2430f46a150f8b875f89237dc15d65c2a0b348c0c737",
+        "CoreBridge/control_models.go": "8a235b0c60b5db3b9c76ddfb28405f49863515ae7b3cfd338d2ff832b5359a0e",
+        "CoreBridge/packetflow.go": "8545111dfe6f26bed418c450ab21e5857ca6aea11297afe348e17609a07458a9",
+        "CoreBridge/resources.go": "c7d89f6cb2b8204378509b9d4e2283d3ac3d3a3538f83310d80f3c9256e7d255",
+        "CoreBridge/runtime.go": "bc897c9712dd0a499a5f6236cc23b4d658ec44e5344d33ca010284c4973b7b70",
+        "CoreBridge/stack.go": "fd6a82888883fc3f6fd4bf3b90ac9133a4c42cd1e20e88610c657ccf6124acd1",
+        "CoreBridge/go.mod": "77aea3199feefdef7db4712afd9274bce5fbcccbc6b8ffdb6149417db41be009",
+        "CoreBridge/go.sum": "03d88aa5416fc678957186cd16f05ee327f8095119bb99f13aa71d877414c9eb"
+      },
+      "sourceManifestSHA256": "26de38f9f388c56ef78efdf74f8faf5cc7d5e3af57f77103ac17cf053bd2b78c",
+      "go": "go version go1.26.5 darwin/arm64",
+      "xcode": "Xcode 27.2\nBuild version 27B52",
+      "sdk": "27.2",
+      "artifact": {
+        "filename": "libVeluneProbe.a",
+        "sha256": "e8e53d175f787d9632513d3a2d738fb65645732dbafceddcfdcebe2e79420e09"
+      }
+    },
+    "ios-simulator": {
+      "schemaVersion": 1,
+      "target": "ios-simulator",
+      "architecture": "arm64",
+      "minimumOS": "26.0",
+      "tags": [
+        "no_easytier",
+        "with_low_memory"
+      ],
+      "upstream": {
+        "module": "github.com/metacubex/mihomo",
+        "version": "v1.19.34",
+        "commit": "0455d0d28c4526937380505153e65a843d8612e8"
+      },
+      "patches": {
+        "patches/mihomo/0001-atomic-log-level.patch": "a7075b1a69d74aaf2d7f7da417fee5674caa11215789127149da690989398c1c",
+        "patches/mihomo/0002-atomic-tunnel-mode.patch": "61bf276f1a183c7ab064d6eddc0cf6f566b2bb5b7dfac53f61ae96a6b178a34c",
+        "patches/mihomo/0003-atomic-selector-choice.patch": "28bef0571be1e0f7f2d58615f33009a6a11ed485c8ed432ad1144463afd0e54f",
+        "patches/mihomo/0004-lock-queue-empty-check.patch": "f6260a49e07b9534b791bf9c345ab27b7837003e0f8bfa9106b81a4b40f18dd9"
+      },
+      "bridgeSources": {
+        "CoreBridge/catalog.go": "8ca299851ff814a3bb882dea99fa05c2a586d3e33bc29f9bb1bb911a2ccb42b3",
+        "CoreBridge/cmd/appleprobe/catalog.go": "f4e6824117fcb4cd9ed4f35654a80376a2786f7a26305ba213e6ae5b1205b025",
+        "CoreBridge/cmd/appleprobe/controls.go": "42d7a074309d36f47f5988a69ed2ffc8f7027fdde6f46de55e20ce709a4c3d62",
+        "CoreBridge/cmd/appleprobe/main.go": "c257abe15f46b8eb5520df569c3bacd28bd48186bd0a6d569c8222af2694dfb7",
+        "CoreBridge/cmd/appleprobe/resources.go": "85d5fbf7888c729ea9dc074d8b2fe9bee20a0ffa6eef884a442006037ae3fbb7",
+        "CoreBridge/cmd/appleprobe/runtime.go": "eb7d94d796b5b9c5216090f13d7d57729567c7d9201c9f6e7e76797f54d6d93e",
+        "CoreBridge/configuration.go": "77837f84779e34ac7acd3e63562c00b883bb7c71b1eca8e2fd03bdd96ed272fa",
+        "CoreBridge/control.go": "4941ebf74ecbaf497f1b2430f46a150f8b875f89237dc15d65c2a0b348c0c737",
+        "CoreBridge/control_models.go": "8a235b0c60b5db3b9c76ddfb28405f49863515ae7b3cfd338d2ff832b5359a0e",
+        "CoreBridge/packetflow.go": "8545111dfe6f26bed418c450ab21e5857ca6aea11297afe348e17609a07458a9",
+        "CoreBridge/resources.go": "c7d89f6cb2b8204378509b9d4e2283d3ac3d3a3538f83310d80f3c9256e7d255",
+        "CoreBridge/runtime.go": "bc897c9712dd0a499a5f6236cc23b4d658ec44e5344d33ca010284c4973b7b70",
+        "CoreBridge/stack.go": "fd6a82888883fc3f6fd4bf3b90ac9133a4c42cd1e20e88610c657ccf6124acd1",
+        "CoreBridge/go.mod": "77aea3199feefdef7db4712afd9274bce5fbcccbc6b8ffdb6149417db41be009",
+        "CoreBridge/go.sum": "03d88aa5416fc678957186cd16f05ee327f8095119bb99f13aa71d877414c9eb"
+      },
+      "sourceManifestSHA256": "26de38f9f388c56ef78efdf74f8faf5cc7d5e3af57f77103ac17cf053bd2b78c",
+      "go": "go version go1.26.5 darwin/arm64",
+      "xcode": "Xcode 27.2\nBuild version 27B52",
+      "sdk": "27.2",
+      "artifact": {
+        "filename": "libVeluneProbe.a",
+        "sha256": "1a3511e1aba97fefae81c6e81db1096a2b86d35c1f016c4baa17d6acc8fa99c9"
+      }
+    },
+    "ios": {
+      "schemaVersion": 1,
+      "target": "ios",
+      "architecture": "arm64",
+      "minimumOS": "26.0",
+      "tags": [
+        "no_easytier",
+        "with_low_memory"
+      ],
+      "upstream": {
+        "module": "github.com/metacubex/mihomo",
+        "version": "v1.19.34",
+        "commit": "0455d0d28c4526937380505153e65a843d8612e8"
+      },
+      "patches": {
+        "patches/mihomo/0001-atomic-log-level.patch": "a7075b1a69d74aaf2d7f7da417fee5674caa11215789127149da690989398c1c",
+        "patches/mihomo/0002-atomic-tunnel-mode.patch": "61bf276f1a183c7ab064d6eddc0cf6f566b2bb5b7dfac53f61ae96a6b178a34c",
+        "patches/mihomo/0003-atomic-selector-choice.patch": "28bef0571be1e0f7f2d58615f33009a6a11ed485c8ed432ad1144463afd0e54f",
+        "patches/mihomo/0004-lock-queue-empty-check.patch": "f6260a49e07b9534b791bf9c345ab27b7837003e0f8bfa9106b81a4b40f18dd9"
+      },
+      "bridgeSources": {
+        "CoreBridge/catalog.go": "8ca299851ff814a3bb882dea99fa05c2a586d3e33bc29f9bb1bb911a2ccb42b3",
+        "CoreBridge/cmd/appleprobe/catalog.go": "f4e6824117fcb4cd9ed4f35654a80376a2786f7a26305ba213e6ae5b1205b025",
+        "CoreBridge/cmd/appleprobe/controls.go": "42d7a074309d36f47f5988a69ed2ffc8f7027fdde6f46de55e20ce709a4c3d62",
+        "CoreBridge/cmd/appleprobe/main.go": "c257abe15f46b8eb5520df569c3bacd28bd48186bd0a6d569c8222af2694dfb7",
+        "CoreBridge/cmd/appleprobe/resources.go": "85d5fbf7888c729ea9dc074d8b2fe9bee20a0ffa6eef884a442006037ae3fbb7",
+        "CoreBridge/cmd/appleprobe/runtime.go": "eb7d94d796b5b9c5216090f13d7d57729567c7d9201c9f6e7e76797f54d6d93e",
+        "CoreBridge/configuration.go": "77837f84779e34ac7acd3e63562c00b883bb7c71b1eca8e2fd03bdd96ed272fa",
+        "CoreBridge/control.go": "4941ebf74ecbaf497f1b2430f46a150f8b875f89237dc15d65c2a0b348c0c737",
+        "CoreBridge/control_models.go": "8a235b0c60b5db3b9c76ddfb28405f49863515ae7b3cfd338d2ff832b5359a0e",
+        "CoreBridge/packetflow.go": "8545111dfe6f26bed418c450ab21e5857ca6aea11297afe348e17609a07458a9",
+        "CoreBridge/resources.go": "c7d89f6cb2b8204378509b9d4e2283d3ac3d3a3538f83310d80f3c9256e7d255",
+        "CoreBridge/runtime.go": "bc897c9712dd0a499a5f6236cc23b4d658ec44e5344d33ca010284c4973b7b70",
+        "CoreBridge/stack.go": "fd6a82888883fc3f6fd4bf3b90ac9133a4c42cd1e20e88610c657ccf6124acd1",
+        "CoreBridge/go.mod": "77aea3199feefdef7db4712afd9274bce5fbcccbc6b8ffdb6149417db41be009",
+        "CoreBridge/go.sum": "03d88aa5416fc678957186cd16f05ee327f8095119bb99f13aa71d877414c9eb"
+      },
+      "sourceManifestSHA256": "26de38f9f388c56ef78efdf74f8faf5cc7d5e3af57f77103ac17cf053bd2b78c",
+      "go": "go version go1.26.5 darwin/arm64",
+      "xcode": "Xcode 27.2\nBuild version 27B52",
+      "sdk": "27.2",
+      "artifact": {
+        "filename": "libVeluneProbe.a",
+        "sha256": "de0be7a57b6ada8c94ad2940378db336d3e3c84452963bb67de302b72965a3d5"
+      }
+    }
+  }
+}

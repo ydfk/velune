@@ -74,13 +74,19 @@ def generate():
                     settings += ' MACH_O_TYPE = mh_execute;'
             if host:
                 config_platform = "iOS" if platform == "ios" else "macOS"
-                settings += f' PRODUCT_NAME = Velune; PRODUCT_BUNDLE_IDENTIFIER = dev.velune; CODE_SIGN_ENTITLEMENTS = "Config/Velune-{config_platform}.entitlements"; INFOPLIST_KEY_CFBundleDisplayName = Velune; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1;'
+                settings += f' PRODUCT_NAME = Velune; PRODUCT_BUNDLE_IDENTIFIER = dev.velune; INFOPLIST_KEY_CFBundleDisplayName = Velune; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1;'
+                entitlement_setting = "VELUNE_IOS_HOST_ENTITLEMENTS" if platform == "ios" else "VELUNE_MAC_HOST_ENTITLEMENTS"
+                settings += f' CODE_SIGN_ENTITLEMENTS = "$({entitlement_setting})";'
+                if platform == "macos":
+                    settings += ' INFOPLIST_FILE = "$(VELUNE_MAC_HOST_INFO)";'
                 if platform == "ios":
-                    settings += ' "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/Velune-Simulator.entitlements"; TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;'
+                    settings += ' INFOPLIST_FILE = "$(VELUNE_IOS_HOST_INFO)"; "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/Velune-Simulator.entitlements"; TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;'
             if kind == "systemextension":
                 settings += ' PRODUCT_NAME = dev.velune.tunnel;'
             if mode == "Debug":
-                settings += ' SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";'
+                settings += ' SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG $(VELUNE_CLOUD_SYNC_CONDITION)";'
+            else:
+                settings += ' SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(VELUNE_CLOUD_SYNC_CONDITION)";'
             configs.append(add(name+mode, f'isa = XCBuildConfiguration; baseConfigurationReference = {config_ref}; buildSettings = {{ {settings} }}; name = {mode};'))
         config_list = add(name+"configs", "isa = XCConfigurationList; buildConfigurations = ("+",".join(configs)+"); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
         phases, dependencies = [phase], []

@@ -66,6 +66,9 @@ public actor CloudBootstrapDirectory: SyncSpaceDirectory {
         do {
             _ = try await container.privateCloudDatabase.save(CKRecordZone(zoneID: CloudSpaceDescriptorCodec.zoneID))
             try await verifyAccount(account)
+            // 只创建随机新候选资料区，再发布引导记录；已有空间缺区不能由启动流程自动重建。
+            _ = try await container.privateCloudDatabase.save(CKRecordZone(zoneID: CloudRecordCodec.zoneID(spaceID: candidate.spaceID)))
+            try await verifyAccount(account)
             let record = try CloudSpaceDescriptorCodec.record(candidate, account: account)
             let result = try await container.privateCloudDatabase.modifyRecords(saving: [record], deleting: [],
                 savePolicy: .ifServerRecordUnchanged, atomically: true)

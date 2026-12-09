@@ -1,6 +1,6 @@
 # CloudKit 传输层与事件代理
 
-状态：已实现 CKSyncEngine 事件代理、有界 CKAsset 编解码、远端候选、持久上传回执及冲突阻塞。宿主尚未创建或启动生产引擎；空间/密钥引导已另行实现，见 [引导说明](SYNC_BOOTSTRAP.md)；资料归属和本机队列协调已另行实现，见 [资料库协调器](LIBRARY_SYNC_COORDINATOR.md)；[远端应用](REMOTE_SYNC_APPLICATION.md)已接通本地数据层；账号同意、宿主调度和同步界面仍待接入。未完成真实云端或跨设备验收。
+状态：已实现 CKSyncEngine 事件代理、有界 CKAsset 编解码、远端候选、持久上传回执及冲突阻塞。宿主已在 v0.18 提供受构建能力门禁的引擎入口，默认不创建或启动真实引擎，见 [同步设置](SYNC_SETTINGS_AND_LIFECYCLE.md)；空间/密钥引导已另行实现，见 [引导说明](SYNC_BOOTSTRAP.md)；资料归属和本机队列协调已另行实现，见 [资料库协调器](LIBRARY_SYNC_COORDINATOR.md)；[远端应用](REMOTE_SYNC_APPLICATION.md)已接通本地数据层；账号同意、宿主调度和同步界面仍待接入。未完成真实云端或跨设备验收。
 
 ## 云端版本模型
 

@@ -1,6 +1,6 @@
 # 一期同步：变更日志、加密载荷与发件箱
 
-状态：本地数据层已实现并接入资料库修改。CloudKit 事件代理和资产传输已另行实现，见 [传输层](CLOUDKIT_TRANSPORT.md)；空间/密钥引导已另行实现，见 [引导说明](SYNC_BOOTSTRAP.md)；[远端应用](REMOTE_SYNC_APPLICATION.md)已完成本地链路；宿主调度和正式同步界面尚未接入，P4 各项仍保持未完成。
+状态：本地数据层已实现并接入资料库修改。CloudKit 事件代理和资产传输已另行实现，见 [传输层](CLOUDKIT_TRANSPORT.md)；空间/密钥引导已另行实现，见 [引导说明](SYNC_BOOTSTRAP.md)；[远端应用](REMOTE_SYNC_APPLICATION.md)已完成本地链路；[宿主调度与同步设置](SYNC_SETTINGS_AND_LIFECYCLE.md)已接入受能力门禁的正式入口，真实容器/签名与双设备验收仍待完成，P4 各项仍保持未完成。
 
 ## 从本地编辑到云端确认
 

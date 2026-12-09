@@ -1,0 +1,11 @@
+// 仅在注册容器并取得匹配签名能力后，复制到被忽略的 Config/Local.xcconfig。
+// 模拟器仍只允许明确标记的本机流程测试；不会因此启动真实 CloudKit。
+VELUNE_CLOUD_SYNC_CONDITION = VELUNE_CLOUD_SYNC
+VELUNE_CLOUD_CONTAINER = iCloud.dev.velune.prototype
+VELUNE_CLOUD_ENVIRONMENT = Development
+VELUNE_PUSH_ENVIRONMENT = development
+VELUNE_SYNC_KEYCHAIN_GROUP = $(AppIdentifierPrefix)dev.velune
+VELUNE_IOS_HOST_ENTITLEMENTS = Config/Velune-Cloud-iOS.entitlements
+VELUNE_MAC_HOST_ENTITLEMENTS = Config/Velune-Cloud-macOS.entitlements
+VELUNE_IOS_HOST_INFO = Config/Velune-Cloud-iOS.plist
+VELUNE_MAC_HOST_INFO = Config/Velune-Cloud-macOS.plist
