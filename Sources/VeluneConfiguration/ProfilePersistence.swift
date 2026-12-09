@@ -13,6 +13,7 @@ final class StoredProfile {
     var digest: String
     var etag: String?
     var encodedUsage: Data?
+    var sourceCredentialID: UUID?
 
     init(record: ProfileRecord, digest: String, etag: String?) throws {
         id = record.id
@@ -47,7 +48,10 @@ final class LibraryDeviceState {
 final class PendingProfileRemoval {
     @Attribute(.unique) var profileID: UUID
     var removeSecret: Bool
-    init(profileID: UUID, removeSecret: Bool) { self.profileID = profileID; self.removeSecret = removeSecret }
+    var secretReferenceID: UUID?
+    init(profileID: UUID, removeSecret: Bool, secretReferenceID: UUID? = nil) {
+        self.profileID = profileID; self.removeSecret = removeSecret; self.secretReferenceID = secretReferenceID
+    }
 }
 
 struct ProfileFiles {
@@ -104,4 +108,9 @@ struct ProfileFiles {
     private func digest(_ content: Data) -> String {
         SHA256.hash(data: content).map { String(format: "%02x", $0) }.joined()
     }
+}
+
+@Model final class PendingCredentialCleanup {
+    @Attribute(.unique) var referenceID: UUID
+    init(referenceID: UUID) { self.referenceID = referenceID }
 }

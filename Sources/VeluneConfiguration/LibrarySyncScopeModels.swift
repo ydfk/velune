@@ -5,7 +5,7 @@ import VeluneSync
 #endif
 
 public enum LibrarySyncError: Error, Equatable {
-    case scopeDisabled, belongsToAnotherScope, invalidMembership, invalidExport, conflictingReceipt, queueFull, scopedAcknowledgementRequired, busy
+    case scopeDisabled, belongsToAnotherScope, invalidMembership, invalidExport, conflictingReceipt, queueFull, scopedAcknowledgementRequired, busy, legacyCausalContext, invalidRemote, identityCollision
 }
 public struct LibrarySyncBinding: Equatable, Sendable {
     public let accountStorageID: String
@@ -39,6 +39,8 @@ public struct PreparedLibrarySyncExport: Sendable {
     var acknowledgedRevisionID: UUID?
     var acknowledgedFingerprint: String?
     var acknowledgedTombstone: Bool
+    var acknowledgedClock: Data?
+    var observedClock: Data?
     init(profileID: UUID, binding: LibrarySyncBinding) {
         self.profileID = profileID; accountStorageID = binding.accountStorageID; accountDigest = binding.accountDigest
         spaceID = binding.spaceID; acknowledgedRevisionID = nil; acknowledgedFingerprint = nil; acknowledgedTombstone = false
@@ -55,5 +57,27 @@ public struct PreparedLibrarySyncExport: Sendable {
     init(record: EncryptedSyncRecord, binding: LibrarySyncBinding, payload: Data) {
         profileID = record.version.profileID; revisionID = record.version.revisionID
         accountStorageID = binding.accountStorageID; spaceID = binding.spaceID; self.payload = payload; uploadState = "queued"
+    }
+}
+
+@Model final class StoredLibrarySyncReplica {
+    @Attribute(.unique) var namespaceKey: String
+    var replicaID: UUID
+    init(binding: LibrarySyncBinding) { namespaceKey = binding.accountStorageID + "." + binding.spaceID.uuidString.lowercased(); replicaID = UUID() }
+}
+
+// 冲突副本由所有设备用同一标识派生；用户编辑前不产生重复上传。
+@Model final class StoredLibrarySyncConflict {
+    @Attribute(.unique) var copyID: UUID
+    var accountStorageID: String
+    var spaceID: UUID
+    var originProfileID: UUID
+    var seedRevisionID: UUID
+    var seedFingerprint: String
+    var seedClock: Data
+    init(copyID: UUID, binding: LibrarySyncBinding, origin: LibraryRemoteHead) throws {
+        self.copyID = copyID; accountStorageID = binding.accountStorageID; spaceID = binding.spaceID
+        originProfileID = origin.version.profileID; seedRevisionID = copyID
+        seedFingerprint = origin.fingerprint; seedClock = try origin.clock.encoded()
     }
 }

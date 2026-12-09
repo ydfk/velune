@@ -18,7 +18,7 @@ public struct PreparedCloudRecord: Sendable {
 public enum CloudRecordCodec {
     public static let recordType = "VeluneProfileRevision"
     public static let maximumSystemFieldsBytes = 64 * 1024
-    private static let fields: Set<String> = ["schema", "space", "profile", "revision", "key", "parent", "tombstone", "payload"]
+    private static let fields: Set<String> = ["schema", "space", "profile", "revision", "key", "parent", "tombstone", "payload", "clock"]
 
     public static func zoneID(spaceID: UUID) -> CKRecordZone.ID {
         CKRecordZone.ID(zoneName: "velune.v1." + spaceID.uuidString.lowercased(), ownerName: CKCurrentUserDefaultName)
@@ -44,7 +44,7 @@ public enum CloudRecordCodec {
         do { try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
         catch { try? FileManager.default.removeItem(at: file); throw error }
         let record = CKRecord(recordType: recordType, recordID: recordID(version: encrypted.version, spaceID: encrypted.spaceID))
-        record["schema"] = 1 as CKRecordValue
+        record["schema"] = encrypted.schemaVersion as CKRecordValue
         record["space"] = encrypted.spaceID.uuidString.lowercased() as CKRecordValue
         record["profile"] = encrypted.version.profileID.uuidString.lowercased() as CKRecordValue
         record["revision"] = encrypted.version.revisionID.uuidString.lowercased() as CKRecordValue
@@ -52,21 +52,30 @@ public enum CloudRecordCodec {
         record["parent"] = encrypted.parentRevisionID?.uuidString.lowercased() as CKRecordValue?
         record["tombstone"] = (encrypted.deleted ? 1 : 0) as CKRecordValue
         record["payload"] = CKAsset(fileURL: file)
+        if let clock = encrypted.clock { record["clock"] = try clock.encoded() as CKRecordValue }
         return PreparedCloudRecord(record: record, assetURL: file)
     }
 
     public static func receive(_ record: CKRecord, spaceID: UUID) throws -> ReceivedSyncRecord {
         guard record.recordType == recordType, record.recordID.zoneID == zoneID(spaceID: spaceID),
               Set(record.allKeys()).isSubset(of: fields),
-              let schema = record["schema"] as? NSNumber, schema.doubleValue == 1,
+              let schema = record["schema"] as? NSNumber, [1.0, 2.0].contains(schema.doubleValue),
               try uuid(record["space"]) == spaceID,
               let tombstone = record["tombstone"] as? NSNumber, [0.0, 1.0].contains(tombstone.doubleValue) else { throw CloudRecordError.invalidHeader }
         let version = SyncRecordVersion(profileID: try uuid(record["profile"]), revisionID: try uuid(record["revision"]))
         guard record.recordID == recordID(version: version, spaceID: spaceID) else { throw CloudRecordError.invalidHeader }
         let parent = try record["parent"].map { try uuid($0) }
         guard parent != version.revisionID, let asset = record["payload"] as? CKAsset, let url = asset.fileURL else { throw CloudRecordError.invalidAsset }
-        let encrypted = EncryptedSyncRecord(schemaVersion: 1, spaceID: spaceID, keyID: try uuid(record["key"]),
-            version: version, parentRevisionID: parent, deleted: tombstone.intValue == 1, sealedBytes: try readAsset(url))
+        let clock: SyncCausalClock?
+        if schema.intValue == 2 {
+            guard let data = record["clock"] as? Data else { throw CloudRecordError.invalidHeader }
+            clock = try SyncCausalClock.decode(data)
+        } else {
+            guard record["clock"] == nil else { throw CloudRecordError.invalidHeader }
+            clock = nil
+        }
+        let encrypted = EncryptedSyncRecord(schemaVersion: schema.intValue, spaceID: spaceID, keyID: try uuid(record["key"]),
+            version: version, parentRevisionID: parent, deleted: tombstone.intValue == 1, sealedBytes: try readAsset(url), clock: clock)
         guard encrypted.isValid else { throw CloudRecordError.invalidAsset }
         return ReceivedSyncRecord(encrypted: encrypted, systemFields: try encodeSystemFields(record))
     }

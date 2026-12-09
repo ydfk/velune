@@ -20,6 +20,24 @@ public struct LibrarySyncDocument: Codable, Equatable, Sendable {
     public let collection: NodeCollectionSnapshot
 }
 
+extension LibrarySyncDocument {
+    public func validate(expectedProfileID: UUID) throws {
+        guard schemaVersion == 1, profileID == expectedProfileID, collection.profileID == profileID,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 120,
+              !yaml.isEmpty, yaml.count <= SnapshotReader.maximumSize, order >= 0, order <= 1_000_000 else { throw ProfileLibraryError.invalidContent }
+        try collection.validate()
+        guard try JSONEncoder().encode(collection).count <= 1024 * 1024 else { throw NodeCollectionError.invalidContent }
+        if source == .subscription {
+            guard let url = subscriptionURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.host != nil, url.user == nil, url.password == nil, url.absoluteString.utf8.count <= 16384 else { throw ProfileLibraryError.invalidSource }
+        } else if subscriptionURL != nil { throw ProfileLibraryError.invalidSource }
+    }
+    func sameUserContent(as other: Self) -> Bool {
+        name == other.name && source == other.source && yaml == other.yaml && subscriptionURL == other.subscriptionURL && order == other.order &&
+            collection.favorites == other.collection.favorites && collection.pins == other.collection.pins && collection.sortOrders == other.collection.sortOrders
+    }
+}
+
 public struct LibrarySyncExport: Equatable, Sendable {
     public let token: LibraryChangeToken
     public let document: LibrarySyncDocument?

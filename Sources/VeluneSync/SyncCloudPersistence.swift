@@ -4,6 +4,7 @@ import SwiftData
 public struct SyncCandidate: Sendable {
     public let id: String
     public let received: ReceivedSyncRecord
+    public let validationState: String?
 }
 public struct SyncUploadReceipt: Equatable, Sendable {
     public let version: SyncRecordVersion
@@ -14,6 +15,7 @@ public struct SyncUploadReceipt: Equatable, Sendable {
     @Attribute(.unique) var candidateKey: String
     var payload: Data
     var systemFields: Data
+    var validationState: String?
     init(key: String, payload: Data, systemFields: Data) { candidateKey = key; self.payload = payload; self.systemFields = systemFields }
 }
 @Model final class StoredSyncUploadReceipt {
@@ -46,7 +48,7 @@ extension SyncOutboxStore {
             let received = ReceivedSyncRecord(encrypted: record, systemFields: row.systemFields)
             try validate(received)
             guard row.candidateKey == candidateKey(received) else { throw SyncStoreError.corruptStore }
-            return SyncCandidate(id: row.candidateKey, received: received)
+            return SyncCandidate(id: row.candidateKey, received: received, validationState: row.validationState)
         }.sorted { $0.id < $1.id }
     }
 
@@ -110,19 +112,19 @@ extension SyncOutboxStore {
         context.delete(row); try save()
     }
 
-    private func validate(_ received: ReceivedSyncRecord) throws {
+    func validate(_ received: ReceivedSyncRecord) throws {
         guard received.encrypted.isValid, received.encrypted.spaceID == scope.spaceID,
               !received.systemFields.isEmpty, received.systemFields.count <= CloudRecordCodec.maximumSystemFieldsBytes else { throw SyncStoreError.invalidRecord }
         let record = try CloudRecordCodec.restoreSystemFields(received.systemFields)
         guard record.recordType == CloudRecordCodec.recordType,
               record.recordID == CloudRecordCodec.recordID(version: received.encrypted.version, spaceID: scope.spaceID) else { throw SyncStoreError.wrongSpace }
     }
-    private func candidateKey(_ received: ReceivedSyncRecord) -> String { received.encrypted.version.storageKey + "." + received.fingerprint }
-    private func candidateRows() throws -> [StoredSyncCandidate] {
+    func candidateKey(_ received: ReceivedSyncRecord) -> String { received.encrypted.version.storageKey + "." + received.fingerprint }
+    func candidateRows() throws -> [StoredSyncCandidate] {
         let values = try context.fetch(FetchDescriptor<StoredSyncCandidate>())
         guard values.count <= Self.maximumCandidates,
               values.reduce(0, { $0 + $1.payload.count }) <= Self.maximumCandidateBytes,
-              values.allSatisfy({ $0.payload.count <= (SyncRecordCipher.maximumDocumentBytes + 28) * 2 && $0.systemFields.count <= CloudRecordCodec.maximumSystemFieldsBytes }) else { throw SyncStoreError.corruptStore }
+              values.allSatisfy({ ($0.validationState == nil || ["validated", "applied"].contains($0.validationState!)) && $0.payload.count <= (SyncRecordCipher.maximumDocumentBytes + 28) * 2 && $0.systemFields.count <= CloudRecordCodec.maximumSystemFieldsBytes }) else { throw SyncStoreError.corruptStore }
         return values
     }
     private func receiptRows() throws -> [StoredSyncUploadReceipt] {
@@ -138,7 +140,7 @@ extension SyncOutboxStore {
         }
         return values
     }
-    private func blockedRows() throws -> [StoredSyncBlockedVersion] {
+    func blockedRows() throws -> [StoredSyncBlockedVersion] {
         let values = try context.fetch(FetchDescriptor<StoredSyncBlockedVersion>())
         guard values.count <= Self.maximumRecords, values.allSatisfy({ $0.versionKey == SyncRecordVersion(profileID: $0.profileID, revisionID: $0.revisionID).storageKey }) else { throw SyncStoreError.corruptStore }
         return values

@@ -83,3 +83,5 @@ CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)
 同步空间和密钥引导见 [实现说明](SYNC_BOOTSTRAP.md)。本机可同步属性探针只验证合成钥匙串项目，不等同于跨设备到达；正式共享组须与真实签名能力匹配。
 
 资料归属、冻结加密版本与上传回执恢复见 [资料库协调器](LIBRARY_SYNC_COORDINATOR.md)。旧宿主至新宿主的合成库升级已经实测，仍需后续完整升级矩阵与真实账号验收。
+
+远端资料接收、认证因果时钟、冲突副本、墓碑及凭据恢复见 [远端应用](REMOTE_SYNC_APPLICATION.md)。旧宿主与新版的模拟器迁移验证入口为 scripts/verify-library-upgrade.py；需提供两个不同阶段的已签名模拟器宿主，只操作隔离的合成 UITests 目录。

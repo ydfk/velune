@@ -21,9 +21,12 @@ extension ProfileLibrary {
         let exported = try exportSyncChange(token)
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
         let body = try exported.document.map { try encoder.encode($0) }
+        guard member.acknowledgedRevisionID == nil || member.acknowledgedClock != nil else { throw LibrarySyncError.legacyCausalContext }
+        let baseClock = try (member.observedClock ?? member.acknowledgedClock).map(SyncCausalClock.decode) ?? SyncCausalClock()
+        let clock = try baseClock.incrementing(replicaID: syncReplicaID(binding))
         let record = try SyncRecordCipher.seal(document: body,
             version: SyncRecordVersion(profileID: profileID, revisionID: token.changeID), parentRevisionID: member.acknowledgedRevisionID,
-            spaceID: binding.spaceID, keyID: opened.descriptor.keyID, key: opened.key)
+            spaceID: binding.spaceID, keyID: opened.descriptor.keyID, key: opened.key, clock: clock)
         let payload = try encoder.encode(record)
         guard rows.count < SyncOutboxStore.maximumRecords,
               rows.reduce(0, { $0 + $1.payload.count }) + payload.count <= SyncOutboxStore.maximumPayloadBytes else { throw LibrarySyncError.queueFull }
@@ -49,8 +52,11 @@ extension ProfileLibrary {
         let change = try syncChange(receipt.version.profileID)
         if let change, change.changeID == receipt.version.revisionID,
            change.isTombstone != prepared.encrypted.deleted { throw LibrarySyncError.invalidExport }
+        let encodedClock = try prepared.encrypted.clock?.encoded()
         member.acknowledgedRevisionID = receipt.version.revisionID; member.acknowledgedFingerprint = receipt.fingerprint
         member.acknowledgedTombstone = prepared.encrypted.deleted
+        member.acknowledgedClock = encodedClock
+        member.observedClock = member.acknowledgedClock
         if let change, change.changeID == receipt.version.revisionID { context.delete(change) }
         row.uploadState = "confirmed"
         try save()

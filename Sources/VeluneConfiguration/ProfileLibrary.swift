@@ -4,20 +4,22 @@ import SwiftData
 public actor ProfileLibrary: NodeCollectionStoring {
     private let container: ModelContainer
     let context: ModelContext
-    private let files: ProfileFiles
-    private let secrets: any ProfileSecretStoring
+    let files: ProfileFiles
+    let secrets: any ProfileSecretStoring
     private let fetcher: any SubscriptionFetching
-    private let validator: any ProfileValidating
+    let replicaIdentity: LibrarySyncReplicaIdentity
+    let validator: any ProfileValidating
 
     public init(root: URL, secrets: any ProfileSecretStoring, fetcher: any SubscriptionFetching,
                 validator: any ProfileValidating) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self, StoredLibraryChange.self, StoredLibrarySyncMembership.self, StoredLibrarySyncExport.self])
+        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self, StoredLibraryChange.self, StoredLibrarySyncMembership.self, StoredLibrarySyncExport.self, StoredLibrarySyncReplica.self, PendingCredentialCleanup.self, StoredLibrarySyncConflict.self])
         let configuration = ModelConfiguration(schema: schema, url: root.appendingPathComponent("library.sqlite"), cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = ModelContext(container)
         context.autosaveEnabled = false
         files = ProfileFiles(root: root)
+        replicaIdentity = LibrarySyncReplicaIdentity(root: root)
         self.secrets = secrets
         self.fetcher = fetcher
         self.validator = validator
@@ -58,7 +60,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         return next
     }
 
-    private func nodeCollectionEntity(_ profileID: UUID) throws -> StoredNodeCollection? {
+    func nodeCollectionEntity(_ profileID: UUID) throws -> StoredNodeCollection? {
         try context.fetch(FetchDescriptor<StoredNodeCollection>()).first { $0.profileID == profileID }
     }
 
@@ -113,16 +115,17 @@ public actor ProfileLibrary: NodeCollectionStoring {
         let original = try entity(id)
         guard original.source == ProfileSourceKind.subscription.rawValue else { throw ProfileLibraryError.notSubscription }
         let baseRevision = original.revisionID
+        let baseCredential = original.sourceCredentialID, baseKind = original.source
         let cachedIsValid = (try? files.read(profile: id, revision: baseRevision, expectedDigest: original.digest)) != nil
         let oldETag = force || !cachedIsValid ? nil : original.etag
-        let source = try secrets.source(for: id)
+        let source = try secrets.source(for: baseCredential ?? id)
         try validateSource(source)
         let downloaded = try await fetcher.fetch(source, etag: oldETag)
         try Task.checkCancellation()
         if let content = downloaded.content { try await validate(content) }
         let latest = try entity(id)
         // 网络请求期间可能发生编辑或删除，旧响应不能覆盖更新的版本。
-        guard latest.revisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }
+        guard latest.revisionID == baseRevision, latest.sourceCredentialID == baseCredential, latest.source == baseKind else { throw ProfileLibraryError.revisionConflict }
         if let content = downloaded.content {
             let revision = UUID()
             let digest = try files.write(content, profile: id, revision: revision)
@@ -204,11 +207,12 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public func remove(_ id: UUID) throws -> Bool {
         let profile = try entity(id)
         let isSubscription = profile.source == ProfileSourceKind.subscription.rawValue
+        let secretReference = profile.sourceCredentialID ?? id
         let state = try deviceState()
         if state.selectedProfileID == id { state.selectedProfileID = nil }
         if let collection = try nodeCollectionEntity(id) { context.delete(collection) }
         context.delete(profile)
-        context.insert(PendingProfileRemoval(profileID: id, removeSecret: isSubscription))
+        context.insert(PendingProfileRemoval(profileID: id, removeSecret: isSubscription, secretReferenceID: isSubscription ? secretReference : nil))
         try markSyncChange(id, deleted: true)
         try save()
         return try retryRemovalCleanup()
@@ -218,15 +222,21 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public func retryRemovalCleanup() throws -> Bool {
         let pending = try context.fetch(FetchDescriptor<PendingProfileRemoval>())
         for item in pending {
+            if try context.fetch(FetchDescriptor<StoredProfile>()).contains(where: { $0.id == item.profileID }) {
+                if item.removeSecret { try scheduleRetiredCredential(item.secretReferenceID ?? item.profileID) }
+                context.delete(item)
+                continue
+            }
             var completed = true
             if item.removeSecret {
-                do { try secrets.removeSource(for: item.profileID) } catch { completed = false }
+                do { try secrets.removeSource(for: item.secretReferenceID ?? item.profileID) } catch { completed = false }
             }
             do { try files.removeProfile(item.profileID) } catch { completed = false }
             if completed { context.delete(item) }
         }
         try save()
-        return try context.fetchCount(FetchDescriptor<PendingProfileRemoval>()) == 0
+        let credentialsClean = try retryCredentialCleanup()
+        return try context.fetchCount(FetchDescriptor<PendingProfileRemoval>()) == 0 && credentialsClean
     }
 
     private func insert(name: String, content: Data, source: URL?, etag: String?, usage: SubscriptionUsage?, syncBinding: LibrarySyncBinding?) throws -> ProfileRecord {
@@ -286,18 +296,19 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public func exportSyncChange(_ token: LibraryChangeToken) throws -> LibrarySyncExport {
         guard try syncChange(token.profileID)?.token == token else { throw ProfileLibraryError.revisionConflict }
         if token.deleted { return LibrarySyncExport(token: token, document: nil) }
-        let profile = try entity(token.profileID)
-        let record = try profile.record()
-        let yaml = try content(for: profile.id)
-        let subscriptionURL: URL?
+        return LibrarySyncExport(token: token, document: try currentSyncDocument(for: token.profileID))
+    }
+
+    func currentSyncDocument(for id: UUID) throws -> LibrarySyncDocument {
+        let profile = try entity(id), record = try profile.record()
+        let source: URL?
         if record.source == .subscription {
-            subscriptionURL = try secrets.source(for: profile.id)
-            try validateSource(subscriptionURL!)
-        } else { subscriptionURL = nil }
-        let document = LibrarySyncDocument(schemaVersion: 1, profileID: profile.id, name: record.name,
-            source: record.source, sourceRevisionID: record.revisionID, yaml: yaml,
-            subscriptionURL: subscriptionURL, order: record.order, collection: try nodeCollection(for: profile.id))
-        return LibrarySyncExport(token: token, document: document)
+            source = try secrets.source(for: profile.sourceCredentialID ?? id)
+            try validateSource(source!)
+        } else { source = nil }
+        return LibrarySyncDocument(schemaVersion: 1, profileID: id, name: record.name,
+            source: record.source, sourceRevisionID: record.revisionID, yaml: try content(for: id),
+            subscriptionURL: source, order: record.order, collection: try nodeCollection(for: id))
     }
 
     // 必须收到云端确认后调用；旧上传回执不能清除其后发生的本地编辑。
@@ -310,7 +321,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         return true
     }
 
-    private func validate(_ content: Data) async throws {
+    func validate(_ content: Data) async throws {
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw ProfileLibraryError.invalidContent }
         try Task.checkCancellation()
         try await validator.validate(content)

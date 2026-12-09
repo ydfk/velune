@@ -57,6 +57,12 @@ public struct NodeCollectionSnapshot: Codable, Equatable, Sendable {
         favorites = []; pins = []; sortOrders = [:]
     }
 
+    func copied(to profileID: UUID, revisionID: UUID) -> Self {
+        var copy = Self(profileID: profileID)
+        copy.revisionID = revisionID; copy.favorites = favorites; copy.pins = pins; copy.sortOrders = sortOrders
+        return copy
+    }
+
     public func contains(_ favorite: NodeFavorite) -> Bool { favorites.contains { $0.id == favorite.id } }
 
     func applying(_ edit: NodeCollectionEdit) throws -> Self {

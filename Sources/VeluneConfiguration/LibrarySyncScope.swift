@@ -24,7 +24,15 @@ extension ProfileLibrary {
             _ = try entity(id)
             if let member = memberships.first(where: { $0.profileID == id }), member.binding != binding { throw LibrarySyncError.belongsToAnotherScope }
         }
+        let replicaID = try replicaIdentity.load(binding: binding)
         do {
+            let namespace = binding.accountStorageID + "." + binding.spaceID.uuidString.lowercased()
+            if let replica = try context.fetch(FetchDescriptor<StoredLibrarySyncReplica>()).first(where: { $0.namespaceKey == namespace }) {
+                replica.replicaID = replicaID
+            } else {
+                let replica = StoredLibrarySyncReplica(binding: binding); replica.replicaID = replicaID
+                context.insert(replica)
+            }
             for id in profileIDs where !memberships.contains(where: { $0.profileID == id }) {
                 context.insert(StoredLibrarySyncMembership(profileID: id, binding: binding))
                 if try syncChange(id) == nil { try markSyncChange(id) }
@@ -66,6 +74,14 @@ extension ProfileLibrary {
         guard binding.isValid else { throw LibrarySyncError.invalidMembership }
         guard try syncMembershipEntity(id) == nil else { throw LibrarySyncError.invalidMembership }
         context.insert(StoredLibrarySyncMembership(profileID: id, binding: binding))
+    }
+    func syncReplicaID(_ binding: LibrarySyncBinding) throws -> UUID {
+        let key = binding.accountStorageID + "." + binding.spaceID.uuidString.lowercased()
+        guard let replica = try context.fetch(FetchDescriptor<StoredLibrarySyncReplica>()).first(where: { $0.namespaceKey == key }) else { throw LibrarySyncError.invalidMembership }
+        let id = try replicaIdentity.load(binding: binding)
+        // 资料库备份恢复后可以轮换副本，但不能清零旧分量；已有因果时钟继续作为合并基线。
+        replica.replicaID = id
+        return id
     }
     func syncMembershipEntity(_ id: UUID) throws -> StoredLibrarySyncMembership? {
         try syncMembershipRows().first { $0.profileID == id }

@@ -46,7 +46,7 @@ struct SyncOutboxTests {
         let damaged = EncryptedSyncRecord(schemaVersion: 1, spaceID: original.spaceID, keyID: keyID,
             version: original.version, parentRevisionID: nil, deleted: false, sealedBytes: bytes)
         #expect(throws: (any Error).self) { try SyncRecordCipher.open(damaged, spaceID: scope.spaceID, keyID: keyID, key: key) }
-        let unknown = EncryptedSyncRecord(schemaVersion: 2, spaceID: original.spaceID, keyID: keyID,
+        let unknown = EncryptedSyncRecord(schemaVersion: 99, spaceID: original.spaceID, keyID: keyID,
             version: original.version, parentRevisionID: nil, deleted: false, sealedBytes: original.sealedBytes)
         #expect(throws: SyncPayloadError.unsupportedSchema) { try SyncRecordCipher.open(unknown, spaceID: scope.spaceID, keyID: keyID, key: key) }
     }

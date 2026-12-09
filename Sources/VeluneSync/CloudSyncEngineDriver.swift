@@ -14,6 +14,7 @@ public struct CloudSyncDriverStatus: Sendable {
 public actor CloudSyncEngineDriver: CKSyncEngineDelegate {
     private let store: SyncOutboxStore
     private let stagingRoot: URL
+    private let ingestor: (any SyncCandidateIngesting)?
     private var engine: CKSyncEngine?
     private var container: CKContainer?
     private var gate: CloudSyncEventGate?
@@ -29,7 +30,9 @@ public actor CloudSyncEngineDriver: CKSyncEngineDelegate {
     private var directory: URL?
     private var leases: [CKRecord.ID: PreparedCloudRecord] = [:]
 
-    public init(store: SyncOutboxStore, stagingRoot: URL) { self.store = store; self.stagingRoot = stagingRoot }
+    public init(store: SyncOutboxStore, stagingRoot: URL, ingestor: (any SyncCandidateIngesting)? = nil) {
+        self.store = store; self.stagingRoot = stagingRoot; self.ingestor = ingestor
+    }
     public func status() -> CloudSyncDriverStatus { CloudSyncDriverStatus(phase: phase, issue: issue) }
 
     public func start(container: CKContainer, createZone: Bool = false, automaticallySync: Bool = true) async throws {
@@ -63,7 +66,7 @@ public actor CloudSyncEngineDriver: CKSyncEngineDelegate {
             let records = try await store.pendingRecords()
             let blocked = Set(try await store.blockedVersions().map(\.storageKey))
             guard token == generation, !stopping else { throw CancellationError() }
-            let gate = CloudSyncEventGate(store: store)
+            let gate = CloudSyncEventGate(store: store, ingestor: ingestor)
             let folder = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             directory = folder; self.gate = gate
