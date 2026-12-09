@@ -19,6 +19,7 @@ private struct PrototypeView: View {
     @State private var resourceResult = "待验证"
     @State private var preparationResult = "待验证"
     @State private var keychainResult = "待验证"
+    @State private var transportResult = "待验证"
     @State private var journalResult = "待验证"
     @State private var cipherResult = "待验证"
     @State private var cloudResult = "待配置 CloudKit 容器和签名能力"
@@ -41,6 +42,7 @@ private struct PrototypeView: View {
                     LabeledContent("资源与快照", value: resourceResult)
                     LabeledContent("准备与缓存", value: preparationResult)
                     LabeledContent("同步日志", value: journalResult)
+                    LabeledContent("云端传输数据层", value: transportResult)
                     LabeledContent("本机钥匙串", value: keychainResult)
                     LabeledContent("配置加密", value: cipherResult)
                         .accessibilityIdentifier("cipher-result")
@@ -104,6 +106,7 @@ private struct PrototypeView: View {
             preparationResult = await PreparationProbe.run()
             controlResult = await ControlProbe.run()
             journalResult = await SyncJournalProbe.run()
+            transportResult = await CloudTransportProbe.run()
             keychainResult = KeychainProbe.run()
             do {
                 let key = SymmetricKey(size: .bits256), keyID = UUID()
@@ -114,7 +117,7 @@ private struct PrototypeView: View {
             } catch {
                 cipherResult = "加密验证失败"
             }
-            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nPreparation: \(preparationResult)\nControls: \(controlResult)\nSyncJournal: \(journalResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
+            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nPreparation: \(preparationResult)\nControls: \(controlResult)\nCloudTransport: \(transportResult)\nSyncJournal: \(journalResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
             if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 do {
                     try report.write(to: directory.appendingPathComponent("probe-result.txt"), atomically: true, encoding: .utf8)

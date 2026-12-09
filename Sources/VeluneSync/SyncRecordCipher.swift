@@ -41,6 +41,14 @@ public enum SyncRecordCipher {
         Data("velune.sync.v1|\(spaceID)|\(keyID)|\(version.profileID)|\(version.revisionID)|\(parent?.uuidString ?? "root")|\(deleted ? "deleted" : "document")".utf8)
     }
 
+    public static func fingerprint(of record: EncryptedSyncRecord) -> String {
+        var hash = SHA256()
+        hash.update(data: context(spaceID: record.spaceID, keyID: record.keyID, version: record.version,
+            parent: record.parentRevisionID, deleted: record.deleted))
+        hash.update(data: record.sealedBytes)
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     // 整份文档一次加密，名称、排序、来源地址与收藏均不进入明文字段。
     public static func seal(document: Data?, version: SyncRecordVersion, parentRevisionID: UUID? = nil,
                             spaceID: UUID, keyID: UUID, key: SymmetricKey) throws -> EncryptedSyncRecord {

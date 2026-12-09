@@ -31,7 +31,7 @@ public actor SyncOutboxStore {
     public static let maximumEngineStateBytes = 4 * 1024 * 1024
     public let scope: SyncSpace
     private let container: ModelContainer
-    private let context: ModelContext
+    let context: ModelContext
 
     public init(root: URL, scope: SyncSpace) throws {
         guard scope.isValid else { throw SyncStoreError.wrongSpace }
@@ -46,7 +46,7 @@ public actor SyncOutboxStore {
         #if os(iOS) || os(tvOS)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: directory.path)
         #endif
-        let schema = Schema([StoredSyncEnvelope.self, StoredSyncCheckpoint.self])
+        let schema = Schema([StoredSyncEnvelope.self, StoredSyncCheckpoint.self, StoredSyncCandidate.self, StoredSyncUploadReceipt.self, StoredSyncBlockedVersion.self])
         let configuration = ModelConfiguration(schema: schema, url: directory.appendingPathComponent("sync.sqlite"), cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = ModelContext(container); context.autosaveEnabled = false
@@ -116,7 +116,7 @@ public actor SyncOutboxStore {
         return matched.count
     }
 
-    private func rows() throws -> [StoredSyncEnvelope] {
+    func rows() throws -> [StoredSyncEnvelope] {
         let values = try context.fetch(FetchDescriptor<StoredSyncEnvelope>())
         guard values.count <= Self.maximumRecords,
               values.reduce(0, { $0 + $1.payload.count }) <= Self.maximumPayloadBytes else { throw SyncStoreError.corruptStore }
@@ -129,11 +129,11 @@ public actor SyncOutboxStore {
               record.spaceID == scope.spaceID else { throw SyncStoreError.corruptStore }
         return record
     }
-    private func checkpointRow() throws -> StoredSyncCheckpoint {
+    func checkpointRow() throws -> StoredSyncCheckpoint {
         guard let row = try context.fetch(FetchDescriptor<StoredSyncCheckpoint>()).first else { throw SyncStoreError.corruptStore }
         return row
     }
-    private func save() throws {
+    func save() throws {
         do { try context.save() } catch { context.rollback(); throw SyncStoreError.corruptStore }
     }
 }

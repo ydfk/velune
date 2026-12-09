@@ -1,6 +1,6 @@
 # 一期同步：变更日志、加密载荷与发件箱
 
-状态：本地数据层已实现并接入资料库修改。CloudKit 网络调度、密钥引导、远端应用和正式同步界面尚未接入，P4 各项仍保持未完成。
+状态：本地数据层已实现并接入资料库修改。CloudKit 事件代理和资产传输已另行实现，见 [传输层](CLOUDKIT_TRANSPORT.md)；宿主调度、密钥引导、远端应用和正式同步界面尚未接入，P4 各项仍保持未完成。
 
 ## 从本地编辑到云端确认
 
@@ -38,7 +38,7 @@ SyncOutboxStore 是单个协调器拥有的 actor，使用显式 cloudKitDatabas
 
 saveEngineState 接受真正的 CKSyncEngine.State.Serialization，先编码并限制到 4 MiB，再与指定成功回执在同一 SwiftData 提交；restoreEngineState 解码失败会抛错，不能静默从空状态开始。内部测试使用不透明合成字节验证持久化和失败保留，不声称已经完成真实 CKSyncEngine 生命周期。
 
-Apple 要求应用处理 stateUpdate 并保存序列化状态，重建引擎时恢复；当前已实现存储接口，下一步接入事件代理。[Apple 状态管理说明](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5/state-swift.class)
+Apple 要求应用处理 stateUpdate 并保存序列化状态，重建引擎时恢复；当前已实现存储接口和事件代理，宿主启用与真实云端往返仍待验收。[Apple 状态管理说明](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5/state-swift.class)
 
 ## 验证边界与接续步骤
 
@@ -50,11 +50,11 @@ Apple 要求应用处理 stateUpdate 并保存序列化状态，重建引擎时�
 
 1. 注册与验证正式 CloudKit 容器和签名能力；确认可同步 Keychain 跨设备访问组。
 2. 首设备建库与次设备加入，处理密钥晚到、双设备初始化及账号切换，不自动覆盖既有密钥。
-3. CKSyncEngine 事件代理、CKAsset 有界传输、服务端系统字段与因果版本保存、限流/离线重试。
+3. 将已实现的 CKSyncEngine 事件代理、有界 CKAsset、候选/回执与宿主协调器接通，补齐因果版本与真实限流/离线回归。
 4. 远端候选持久化、解密与实际核心校验、冲突副本、墓碑应用及恢复；远端变更不重启隧道。
 5. 明确启用同步、账号状态、立即同步、进度与错误页面；两台设备实际交换资料。
 
-现阶段没有云端上传路径，不将“已存入发件箱”显示为“同步成功”。实际云端确认前，生产调用者不得清除资料库标记。完整范围以主计划 P4 为准。
+正式宿主现阶段没有启用云端上传路径，不将“已存入发件箱”显示为“同步成功”。实际云端确认前，生产调用者不得清除资料库标记。完整范围以主计划 P4 为准。
 
 最终验证：114 项 Swift 测试（41 隧道、14 同步、59 配置）、3 项原生模拟器流程、9 项合成技术探针通过；完整本地脚本覆盖 Go race/vet、三平台核心静态库、六个 Apple 产品目标、扩展包结构和 Mac C ABI 调用。
 

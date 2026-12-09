@@ -77,3 +77,5 @@ Config/Local.xcconfig 已忽略，可覆盖本机设置；不得提交订阅、�
 离线预选使用带源版本的格式 3 运行快照及格式 2 本机路由记录，通过普通文件锁协调宿主/扩展，见 [协议及验证边界](OFFLINE_PRESELECTION.md)。
 
 同步数据层与后续集成步骤见 [同步日志](SYNC_JOURNAL.md)。SyncOutboxStore 显式使用本地 SwiftData；仅导入 CloudKit 类型不等于已启用云端同步。
+
+CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)。SDK 类型的本地传输探针不创建 CKContainer；真实引擎需宿主显式启动并完成容器、签名、账号和密钥引导。
