@@ -75,3 +75,5 @@ Config/Local.xcconfig 已忽略，可覆盖本机设置；不得提交订阅、�
 继续 P1 签名与云端资格验证；补齐 provider 资源、正式界面和宿主连接管理。配置业务层已建立，详见 [配置资料库](CONFIGURATION_LIBRARY.md)。已做快照基础设施不代表 P2 整阶段完成。真机联网、功耗、锁屏与系统扩展安装仍待验收。
 
 离线预选使用带源版本的格式 3 运行快照及格式 2 本机路由记录，通过普通文件锁协调宿主/扩展，见 [协议及验证边界](OFFLINE_PRESELECTION.md)。
+
+同步数据层与后续集成步骤见 [同步日志](SYNC_JOURNAL.md)。SyncOutboxStore 显式使用本地 SwiftData；仅导入 CloudKit 类型不等于已启用云端同步。

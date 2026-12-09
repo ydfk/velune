@@ -12,7 +12,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public init(root: URL, secrets: any ProfileSecretStoring, fetcher: any SubscriptionFetching,
                 validator: any ProfileValidating) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self])
+        let schema = Schema([StoredProfile.self, LibraryDeviceState.self, PendingProfileRemoval.self, StoredNodeCollection.self, StoredLibraryChange.self])
         let configuration = ModelConfiguration(schema: schema, url: root.appendingPathComponent("library.sqlite"), cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = ModelContext(container)
@@ -53,6 +53,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         guard payload.count <= 1024 * 1024 else { throw NodeCollectionError.invalidContent }
         if let stored = try nodeCollectionEntity(profileID) { stored.payload = payload }
         else { context.insert(StoredNodeCollection(profileID: profileID, payload: payload)) }
+        try markSyncChange(profileID)
         try save()
         return next
     }
@@ -129,6 +130,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
             latest.updatedAt = Date()
             if let usage = downloaded.usage { latest.encodedUsage = try JSONEncoder().encode(usage) }
             do {
+                try markSyncChange(id)
                 try save()
             } catch {
                 try? files.remove(profile: id, revision: revision)
@@ -146,7 +148,11 @@ public actor ProfileLibrary: NodeCollectionStoring {
     }
 
     public func rename(_ id: UUID, to name: String) throws {
-        try entity(id).name = validatedName(name)
+        let profile = try entity(id)
+        let next = try validatedName(name)
+        guard next != profile.name else { return }
+        profile.name = next
+        try markSyncChange(id)
         try save()
     }
 
@@ -156,7 +162,10 @@ public actor ProfileLibrary: NodeCollectionStoring {
             throw ProfileLibraryError.revisionConflict
         }
         let positions = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
-        for profile in current { profile.order = positions[profile.id]! }
+        for profile in current where profile.order != positions[profile.id]! {
+            profile.order = positions[profile.id]!
+            try markSyncChange(profile.id)
+        }
         try save()
     }
 
@@ -181,7 +190,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         latest.revisionID = revision
         latest.digest = digest
         latest.updatedAt = Date()
-        do { try save() } catch {
+        do { try markSyncChange(id); try save() } catch {
             try? files.remove(profile: id, revision: revision)
             throw error
         }
@@ -198,6 +207,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         if let collection = try nodeCollectionEntity(id) { context.delete(collection) }
         context.delete(profile)
         context.insert(PendingProfileRemoval(profileID: id, removeSecret: isSubscription))
+        try markSyncChange(id, deleted: true)
         try save()
         return try retryRemovalCleanup()
     }
@@ -227,6 +237,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
             if let source { try secrets.saveSource(source, for: record.id) }
             let entity = try StoredProfile(record: record, digest: digest, etag: etag)
             context.insert(entity)
+            try markSyncChange(record.id)
             try save()
         } catch {
             context.rollback()
@@ -240,6 +251,59 @@ public actor ProfileLibrary: NodeCollectionStoring {
             throw error
         }
         return record
+    }
+
+    // 标记与资料修改使用同一 SwiftData 提交；不在此处读取钥匙串或等待云端。
+    private func markSyncChange(_ id: UUID, deleted: Bool = false) throws {
+        do {
+            if let stored = try syncChange(id) { stored.changeID = UUID(); stored.isTombstone = deleted }
+            else { context.insert(StoredLibraryChange(profileID: id, deleted: deleted)) }
+        } catch { context.rollback(); throw error }
+    }
+
+    private func syncChange(_ id: UUID) throws -> StoredLibraryChange? {
+        try context.fetch(FetchDescriptor<StoredLibraryChange>()).first { $0.profileID == id }
+    }
+
+    public func pendingSyncChanges() throws -> [LibraryChangeToken] {
+        try context.fetch(FetchDescriptor<StoredLibraryChange>()).map(\.token)
+            .sorted { $0.profileID.uuidString < $1.profileID.uuidString }
+    }
+
+    // 为升级前的现有资料补记待办；只在明确加入同步空间时调用，不改变当前选择。
+    public func stageExistingProfilesForSync() throws {
+        do {
+            for profile in try entities() where try syncChange(profile.id) == nil {
+                context.insert(StoredLibraryChange(profileID: profile.id, deleted: false))
+            }
+            try save()
+        } catch { context.rollback(); throw error }
+    }
+
+    public func exportSyncChange(_ token: LibraryChangeToken) throws -> LibrarySyncExport {
+        guard try syncChange(token.profileID)?.token == token else { throw ProfileLibraryError.revisionConflict }
+        if token.deleted { return LibrarySyncExport(token: token, document: nil) }
+        let profile = try entity(token.profileID)
+        let record = try profile.record()
+        let yaml = try content(for: profile.id)
+        let subscriptionURL: URL?
+        if record.source == .subscription {
+            subscriptionURL = try secrets.source(for: profile.id)
+            try validateSource(subscriptionURL!)
+        } else { subscriptionURL = nil }
+        let document = LibrarySyncDocument(schemaVersion: 1, profileID: profile.id, name: record.name,
+            source: record.source, sourceRevisionID: record.revisionID, yaml: yaml,
+            subscriptionURL: subscriptionURL, order: record.order, collection: try nodeCollection(for: profile.id))
+        return LibrarySyncExport(token: token, document: document)
+    }
+
+    // 必须收到云端确认后调用；旧上传回执不能清除其后发生的本地编辑。
+    @discardableResult
+    public func acknowledgeSyncChange(_ token: LibraryChangeToken) throws -> Bool {
+        guard let stored = try syncChange(token.profileID), stored.token == token else { return false }
+        context.delete(stored)
+        try save()
+        return true
     }
 
     private func validate(_ content: Data) async throws {
