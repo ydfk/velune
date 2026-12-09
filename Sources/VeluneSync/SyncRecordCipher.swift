@@ -9,6 +9,7 @@ public struct SyncSpace: Codable, Equatable, Sendable {
         accountDigest = SHA256.hash(data: Data(accountRecordName.utf8)).map { String(format: "%02x", $0) }.joined()
         self.spaceID = spaceID
     }
+    init(accountDigest: String, spaceID: UUID) { self.accountDigest = accountDigest; self.spaceID = spaceID }
     var isValid: Bool { accountDigest.utf8.count == 64 && accountDigest.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }
 }
 

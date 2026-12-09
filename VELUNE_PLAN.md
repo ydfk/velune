@@ -1,6 +1,6 @@
 # 微澜 · Velune：产品方案与开发执行计划
 
-> 文档版本：0.14
+> 文档版本：0.15
 > 更新日期：2026-12-09（Asia/Shanghai）
 > 状态：已启动开发，P0/P1 原型与 P2/P3 配置基础并行实施
 > 用途：产品范围、技术决策、实施步骤与验收的持续参考。
@@ -431,7 +431,7 @@ Apple 说明可同步 Keychain 项不能使用 `ThisDeviceOnly` 可访问性，�
 - [ ] P4-05 实现加密备份/恢复与新设备恢复。
 - [ ] P4-06 检查云端变化不会跨设备修改连接状态或直接重启隧道。
 
-本地基础进度见 [同步日志](docs/SYNC_JOURNAL.md)：原子变更标记、完整文档加密、隔离发件箱和状态存储已实现；[CloudKit 事件代理与资产传输](docs/CLOUDKIT_TRANSPORT.md)已实现；宿主启用、密钥与远端应用尚待接入，P4-01 保持未完成。
+本地基础进度见 [同步日志](docs/SYNC_JOURNAL.md)：原子变更标记、完整文档加密、隔离发件箱和状态存储已实现；[CloudKit 事件代理与资产传输](docs/CLOUDKIT_TRANSPORT.md)已实现；[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)已实现本地流程；宿主启用、正式共享组和远端应用尚待接入，P4-01 保持未完成。
 
 退出条件：同账号两台设备可可靠交换配置；离线、冲突和失败不丢数据，不出现明文降级。
 
@@ -585,12 +585,12 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 宿主连接管理 | 状态机、版本核对、取消与条件回滚已实现并测试；系统消息往返与实际 TUN 待验 |
 | 原生界面 | 已有概览、节点、配置、设置；运行中选择、模式与测速已接入，本机选择恢复、收藏、固定、排序、离线目录与启动前预选已接入；完整本地化与 Mac 视觉待办 |
 | 真机隧道验证 | 未开始 |
-| iCloud/Keychain 验证 | 本地完整文档加密、原子变更日志、账号隔离发件箱与状态保存已实现；CloudKit 事件代理、有界资产和持久候选/回执已实现；宿主启用、密钥引导及真实往返待办 |
+| iCloud/Keychain 验证 | 本地完整文档加密、原子变更日志、账号隔离发件箱与状态保存已实现；CloudKit 事件代理、有界资产和持久候选/回执已实现；空间/密钥引导已实现；宿主启用、正式共享组及真实往返待办 |
 | 配置资料库与订阅 | 本地 SwiftData、Keychain 来源、导入/编辑/更新/删除与竞争保护已实现；provider 的 YAML/text 准备、资源快照、版本化准备缓存与离线目录已接入；大型/二进制资源与后台更新待办 |
-| 功能开发与测试 | Swift 124 项通过；原生 UI 最近 3 项流程在 v0.13 通过，本阶段 SDK 数据层合成探针 10 项通过；已有本机核心证据及两端正式宿主构建；真实系统 VPN 和 Mac 视觉验收待办 |
+| 功能开发与测试 | Swift 132 项通过；原生 UI 最近 3 项流程在 v0.13 通过，本阶段合成探针 11 项通过；已有本机核心证据及两端正式宿主构建；真实系统 VPN 和 Mac 视觉验收待办 |
 | 签名安装与上架 | 已完成本地模拟器签名安装；真实设备签名安装与上架未开始 |
 
-实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)和[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
+实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)和[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
 
 ## 15. 变更记录
 
@@ -621,6 +621,8 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 0.13 | 2026-12-09 | 将资料修改与同步变更标记纳入同一事务，增加条件导出/确认、持久删除意图、完整文档认证加密、账号空间隔离发件箱和 CKSyncEngine 状态存储；114 项 Swift 测试通过；实际云端引擎、密钥引导、远端应用、冲突与同步界面继续实施 |
 
 | 0.14 | 2026-12-09 | 增加 CKSyncEngine 事件代理、版本独立的云端记录、有界 CKAsset、持久候选/回执和同版本冲突阻塞；事件失败停止推进令牌，自动同步前拒绝带物理删除及越区待办的恢复状态；124 项 Swift 测试和 10 项本地合成探针通过；正式宿主启用、密钥引导、远端应用及真实 CloudKit 往返待办 |
+
+| 0.15 | 2026-12-09 | 实现账号绑定的空间描述、固定记录条件创建、可同步 Keychain 密钥存储、密钥证明和等待/就绪引导；验证双设备受控竞争、模糊提交恢复及迟到结果；132 项 Swift 测试、11 项合成探针通过；正式共享组、资料归属/协调器、远端应用与真实双设备验收待办 |
 
 ## 16. 官方与上游参考
 

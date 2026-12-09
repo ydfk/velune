@@ -79,3 +79,5 @@ Config/Local.xcconfig 已忽略，可覆盖本机设置；不得提交订阅、�
 同步数据层与后续集成步骤见 [同步日志](SYNC_JOURNAL.md)。SyncOutboxStore 显式使用本地 SwiftData；仅导入 CloudKit 类型不等于已启用云端同步。
 
 CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)。SDK 类型的本地传输探针不创建 CKContainer；真实引擎需宿主显式启动并完成容器、签名、账号和密钥引导。
+
+同步空间和密钥引导见 [实现说明](SYNC_BOOTSTRAP.md)。本机可同步属性探针只验证合成钥匙串项目，不等同于跨设备到达；正式共享组须与真实签名能力匹配。
