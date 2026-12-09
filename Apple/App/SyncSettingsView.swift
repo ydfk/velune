@@ -23,6 +23,11 @@ struct SyncSettingsView: View {
                     LabeledContent("待应用配置", value: controller.state.remotePending.formatted())
                     if controller.state.unmatchedReceipts > 0 { LabeledContent("待核对回执", value: controller.state.unmatchedReceipts.formatted()) }
                     if controller.state.blocked > 0 { LabeledContent("待处理版本冲突", value: controller.state.blocked.formatted()) }
+                    ForEach(controller.state.collisions) { collision in
+                        NavigationLink { UploadCollisionView(controller: controller, summary: collision) } label: {
+                            Label("处理“\(collision.name)”的上传冲突", systemImage: "doc.on.doc")
+                        }.accessibilityIdentifier("sync-upload-collision-" + collision.id.uuidString)
+                    }
                     if let date = controller.state.lastCheckedAt { LabeledContent("最近检查") { Text(date, format: .dateTime.hour().minute()) } }
                     if !controller.state.hasPendingWork && controller.state.lastCheckedAt != nil && controller.state.issue == nil {
                         Text("本次检查没有待处理资料。后续变化由 iCloud 调度。")
@@ -150,6 +155,7 @@ enum SyncSettingsCopy {
         switch issue {
         case .unavailable: "此版本尚未开通 iCloud 能力。"
         case .busy: "上一次操作尚未结束，请稍候。"
+        case .stalePreview: "资料或待处理版本已变化。请重新读取预览后再确认恢复。"
         case .accountUnavailable: "iCloud 账号暂不可用，请检查系统中的登录状态。"
         case .accountChanged: "iCloud 账号已变化。同步已停止，请重新检查后选择要加入的配置。"
         case .spaceMissing: "原同步空间暂不可用。已保留本机资料，请先检查账号与云端状态。"

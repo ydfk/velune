@@ -1,0 +1,160 @@
+{
+  "date": "2026-12-09",
+  "stage": "P4 explicit recovery of same-version different-cipher uploads",
+  "baseCommit": "2cd16e0e3bda000fe00bbac48b81346d2242e367",
+  "gitRemoteConfigured": false,
+  "swiftTests": {
+    "total": 214,
+    "moduleCounts": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 49,
+      "VeluneConfiguration": 124
+    },
+    "newFunctions": 11,
+    "parameterizedRecoveryInterruptions": [
+      "edit during validation",
+      "scope disabled during validation",
+      "cancel during validation"
+    ],
+    "interruptionWindows": [
+      "library retirement saved before outbox cleanup",
+      "outbox cleaned before library export release"
+    ],
+    "log": "/private/tmp/velune-v021-final-verification.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "includes": [
+      "Go race/vet cached with unchanged bridge and upstream patches",
+      "three arm64 archives",
+      "six Apple products",
+      "extension bundle structure",
+      "actual Mac Swift-C-Go runtime"
+    ],
+    "timingBoundary": "Product sources were unchanged after this verification; only native test queries and scrolling were corrected."
+  },
+  "startupReproduction": {
+    "test": "ManagedUploadCollisionTests/rejoiningDrainsRetirementBeforeTransportCanObservePendingUploads",
+    "beforeFixFailed": true,
+    "failure": "Transport startup could still observe the retired upload version.",
+    "redLog": "/private/tmp/velune-collision-startup-reproduction.log",
+    "greenLog": "/private/tmp/velune-collision-startup-fixed.log",
+    "finalFullSuitePassed": true
+  },
+  "nativeUI": {
+    "distinctPassedScenarios": 11,
+    "scenarioResults": {
+      "ConfigurationJourneyTests/testConflictRecoveryDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testConflictRecoveryRetentionAndPersistence()": "Passed",
+      "ConfigurationJourneyTests/testImportPersistsAcrossRelaunchAndCanBeDeleted()": "Passed",
+      "ConfigurationJourneyTests/testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting()": "Passed",
+      "ConfigurationJourneyTests/testRemoteCollectionsRefreshAndRunningSnapshotNotice()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionManualCheckAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement()": "Passed",
+      "ConfigurationJourneyTests/testUnconfiguredBuildDoesNotOfferCloudWrites()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryDarkLargeType()": "Passed"
+    },
+    "initialQA": {
+      "path": ".build/upload-collision-ui.xcresult",
+      "passed": 9,
+      "failed": 2,
+      "reason": "Native confirmation panel exposed duplicate button wrappers; query changed to first matching identifier."
+    },
+    "finalAllScenarios": {
+      "path": ".build/upload-collision-final-ui.xcresult",
+      "passed": 10,
+      "failed": 1,
+      "reason": "Large type completion row required scrolling toward the top."
+    },
+    "largeTypeIntermediate": {
+      "path": ".build/upload-collision-dark-confirmed-ui.xcresult",
+      "passed": 0,
+      "failed": 1,
+      "reason": "After relaunch, the final checked-state row was outside the virtualized viewport; missing reveal step added."
+    },
+    "largeTypeConfirmation": {
+      "path": ".build/upload-collision-dark-final-ui.xcresult",
+      "passed": 1,
+      "failed": 0
+    },
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "SDKRecordsAreSynthetic": true,
+    "realCloudContainerCreated": false,
+    "newCollisionFlowStartsPacketRuntime": false,
+    "actualCoreValidationDuringConfirmation": true,
+    "existingActualCoreNodeFlowRegressed": true,
+    "productDynamicLibrariesUnchangedDuringQueryFixes": true,
+    "productDynamicLibraries": {
+      ".build/upload-collision-ui/Build/Products/Debug-iphonesimulator/Velune.app/__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed",
+      ".build/upload-collision-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune.debug.dylib": "382262fe65830b8a31bd73506cb686b353126d3cc5a8cebc35f5fa649b1b135e"
+    },
+    "executableSHA256": "9f706aa23e6dbaa802be865fe1ce804e818cd9c6f097b69c61de7ae2c3a18cc5",
+    "finalVisualReviewCompleted": true,
+    "screenshots": {
+      "docs/evidence/p4-upload-collision-light.png": "782eb4db4936d032fcaa8e27d5f2c77abe0a113cd7060ce1af70e99d2fde9e09",
+      "docs/evidence/p4-upload-collision-dark-large.png": "b6fae0ed62e07319732c5921146780f188636797cf9426adc75b046ad2c263fe"
+    }
+  },
+  "behavior": [
+    "authenticated previews of current, frozen, and received content",
+    "preview token fences candidate set and local metadata",
+    "transport stopped and drained before confirm",
+    "core validation followed by scope, revision, and cancellation checks",
+    "current edit or deletion preserved without selection or runtime changes",
+    "distinct historical user content copied atomically",
+    "retired export journal saved with recovery copies and new change marker",
+    "startup cleans retired work before transport automatic scheduling",
+    "post-commit cleanup error leaves transport stopped",
+    "conditional outbox retirement retains newer work and candidates",
+    "new upload revision and vector clock continue from authenticated context",
+    "restart recovers both cross-store interruption windows"
+  ],
+  "localSchema": "No new columns or tables; existing uploadState gains retired. v0.20 does not accept a pending retired value; downgrade remains unverified.",
+  "historicalEvidence": {
+    "nativeProbe13": "v0.20; not rerun or counted as fresh here",
+    "legacyHostUpgrade": "v0.19 single local fixture; no new schema columns in v0.21"
+  },
+  "notVerified": [
+    "registered CloudKit container and paid-team signing",
+    "real CKSyncEngine callbacks, account transitions and two-device roundtrip",
+    "real iPhone TUN or Mac system extension activation",
+    "Mac visual review",
+    "large collision fanout and low-memory performance",
+    "all historical upgrade and downgrade paths",
+    "encrypted backup implementation, old-space queue management and history cleanup"
+  ],
+  "backupDesign": {
+    "path": "docs/BACKUP_RESTORE_DESIGN.md",
+    "implemented": false,
+    "referencesChecked": "2026-12-09"
+  },
+  "sourceSHA256": {
+    "Apple/App/SyncSettingsView.swift": "67a4ee905b9562e3fa6062f6f6c130e951c848df2977c07666487ec5f4d95474",
+    "Apple/App/SyntheticSyncSetup.swift": "8862ca45657815e504c6a74ae74f25891c46fcda3e1ca04d2aa557058b788f14",
+    "Apple/App/UploadCollisionView.swift": "ae21cf19a5c48de8014ed28e3966250858e9447c9b67d1aa1b4209f37a8ce488",
+    "Sources/VeluneConfiguration/DeferredLibrarySyncManager.swift": "1ff6c5c59b45c76a6ca12962c426def7777c748881531a4b4facf5eb652c4116",
+    "Sources/VeluneConfiguration/LibraryRemoteCommit.swift": "44d3e99134674afa310952f729d043e0e4e5ffffebb740a00c6d671d587c7155",
+    "Sources/VeluneConfiguration/LibrarySyncCoordinator.swift": "e7fcbfc1ed80d83d5862066260ed16afed64c5f4348d6842d605ece2d437ed04",
+    "Sources/VeluneConfiguration/LibrarySyncExports.swift": "48d39e25c7cc2a7dfe993bb9b218923b4bc380ebbf5584524057df98c7368c5f",
+    "Sources/VeluneConfiguration/LibrarySyncManagementModels.swift": "bbaf7f5e3aa83c9ccaa32034a64610c7c5ba958d6ad9fa51689fc339d9def083",
+    "Sources/VeluneConfiguration/LibrarySyncManager.swift": "a783e842d9534ffeb489e46eda52592297c12eb8fa1ba3d4718eb0368c004f89",
+    "Sources/VeluneConfiguration/LibrarySyncScope.swift": "b3cab509bd819e5dce1cd5670c1ae07310267a28a72ed440377a5e40baa5cc23",
+    "Sources/VeluneConfiguration/LibrarySyncScopeModels.swift": "b917827b220907045cab9ea82e7a66d7a00ee64eaed1dbdcfcd01d01b43fd1b1",
+    "Sources/VeluneConfiguration/LibrarySyncSession.swift": "e86d8daf5887c9b4e27d5293b5afb73cb155ba03da129d40945b4a9a89dc6660",
+    "Sources/VeluneConfiguration/SyncSettingsController.swift": "a0a04f7b4b316f223c81283b35b968bd0829056ca1db1ddbe6b2270fe0c67cf5",
+    "Sources/VeluneConfiguration/UploadCollisionRecovery.swift": "6a29565b04ab674b08a729c640a34bd2dee4a882eb83a4a151bbdecd5c5e60aa",
+    "Sources/VeluneSync/SyncCloudPersistence.swift": "11c21e434a67335770d5368d4a4ae5b4655cf9b3fddcda74e24aa8dd598dc453",
+    "Sources/VeluneSync/SyncOutboxStore.swift": "7787fd3191d76990a17132c64e3ad4aef83be146e8f3b4d892079182d4390bfa",
+    "Sources/VeluneSync/SyncUploadCollision.swift": "1e981ac7db9261bd78834ad2100bfd05e1689c5846737ac3f8aeebe8dafaa610",
+    "Tests/VeluneAppUITests/ConfigurationJourneyTests.swift": "9858073c7cf67c2fc5b30234554689e35c35ba5296f09c3008db7001fe72c46e",
+    "Tests/VeluneConfigurationTests/LibrarySyncManagerFixtures.swift": "b9e94eb98d08179e0878f64f4fc8906e647e494526ac37771279cee0bb49c02a",
+    "Tests/VeluneConfigurationTests/ManagedUploadCollisionTests.swift": "5cd28aa814e37aae9104dafacaf1e01cd2ab93b89d14737dcceed64d2d5cb951",
+    "Tests/VeluneConfigurationTests/UploadCollisionRaceTests.swift": "060fd78e615c2380040da4f75869e7f5a26ba8114f034d769ae366e93633365a",
+    "Tests/VeluneConfigurationTests/UploadCollisionRecoveryTests.swift": "c4808e6cbad55c23b106b3d58f835fa62139e3c6ba29edda41bb1539dbb4feb3",
+    "Tests/VeluneSyncTests/SyncUploadRetirementTests.swift": "ab574b154d9468089e05382244be47bcba2db99011cfbd00c6ae22b1a449759d"
+  }
+}

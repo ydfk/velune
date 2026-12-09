@@ -5,7 +5,7 @@ import SwiftData
 import VeluneSync
 #endif
 
-private struct StagedRemoteDocument {
+struct StagedRemoteDocument {
     let document: LibrarySyncDocument
     let digest: String
     let credentialID: UUID?
@@ -70,7 +70,7 @@ extension ProfileLibrary {
         return .applied(conflictCopies: derived.count)
     }
 
-    private func stageRemoteDocument(_ document: LibrarySyncDocument, createdFiles: inout [(UUID, UUID)]) throws -> StagedRemoteDocument {
+    func stageRemoteDocument(_ document: LibrarySyncDocument, createdFiles: inout [(UUID, UUID)]) throws -> StagedRemoteDocument {
         try document.validate(expectedProfileID: document.profileID)
         let digest = SHA256.hash(data: document.yaml).map { String(format: "%02x", $0) }.joined()
         let path = files.url(profile: document.profileID, revision: document.sourceRevisionID)
@@ -90,7 +90,7 @@ extension ProfileLibrary {
         return StagedRemoteDocument(document: document, digest: digest, credentialID: credential)
     }
 
-    private func installRemoteDocument(_ staged: StagedRemoteDocument) throws {
+    func installRemoteDocument(_ staged: StagedRemoteDocument) throws {
         let document = staged.document, id = document.profileID
         let previous = try context.fetch(FetchDescriptor<StoredProfile>()).first { $0.id == id }
         if let previous, previous.source == ProfileSourceKind.subscription.rawValue {

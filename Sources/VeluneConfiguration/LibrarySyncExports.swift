@@ -16,7 +16,10 @@ extension ProfileLibrary {
         let binding = try requireActiveSyncScope(opened)
         guard let member = try syncMembershipEntity(profileID), member.binding == binding else { throw LibrarySyncError.belongsToAnotherScope }
         let rows = try syncExportRows()
-        if let reserved = rows.first(where: { $0.profileID == profileID }) { return try decodeSyncExport(reserved, opened: opened) }
+        if let reserved = rows.first(where: { $0.profileID == profileID }) {
+            guard reserved.uploadState != "retired" else { throw LibrarySyncError.busy }
+            return try decodeSyncExport(reserved, opened: opened)
+        }
         guard let token = try syncChange(profileID)?.token else { return nil }
         let exported = try exportSyncChange(token)
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
@@ -44,6 +47,7 @@ extension ProfileLibrary {
         }
         let prepared = try decodeSyncExport(row, opened: opened)
         guard prepared.fingerprint == receipt.fingerprint else { throw LibrarySyncError.conflictingReceipt }
+        guard !prepared.retired else { throw LibrarySyncError.conflictingReceipt }
         if prepared.confirmed {
             guard member.acknowledgedRevisionID == receipt.version.revisionID && member.acknowledgedFingerprint == receipt.fingerprint else { throw LibrarySyncError.invalidExport }
             return true
@@ -71,11 +75,17 @@ extension ProfileLibrary {
         guard prepared.confirmed, prepared.fingerprint == fingerprint else { throw LibrarySyncError.conflictingReceipt }
         context.delete(row); try save(); return true
     }
+    func releaseRetiredSyncExport(_ expected: PreparedLibrarySyncExport, opened: OpenedSyncSpace) throws {
+        _ = try requireActiveSyncScope(opened)
+        guard let row = try syncExportRows().first(where: { $0.profileID == expected.encrypted.version.profileID }),
+              row.uploadState == "retired", try decodeSyncExport(row, opened: opened).encrypted == expected.encrypted else { throw LibrarySyncError.invalidExport }
+        context.delete(row); try save()
+    }
     private func decodeSyncExport(_ row: StoredLibrarySyncExport, opened: OpenedSyncSpace) throws -> PreparedLibrarySyncExport {
         guard row.accountStorageID == opened.account.storageID, row.spaceID == opened.descriptor.spaceID else { throw LibrarySyncError.belongsToAnotherScope }
         let record = try JSONDecoder().decode(EncryptedSyncRecord.self, from: row.payload)
         guard record.version.profileID == row.profileID, record.version.revisionID == row.revisionID else { throw LibrarySyncError.invalidExport }
         _ = try SyncRecordCipher.open(record, spaceID: opened.descriptor.spaceID, keyID: opened.descriptor.keyID, key: opened.key)
-        return PreparedLibrarySyncExport(encrypted: record, confirmed: row.uploadState == "confirmed")
+        return PreparedLibrarySyncExport(encrypted: record, confirmed: row.uploadState == "confirmed", retired: row.uploadState == "retired")
     }
 }

@@ -27,7 +27,7 @@
 
 上传成功先保存带真实版本和密文指纹的回执，再条件移除同一版本的发件箱记录。旧上传的回执不会删除其后的新修改。回执重启后仍可读取，供后续协调器确认资料库变更标记；最多 128 份，达到预算时保留尚未确认的发件箱内容。只有完成本机条件确认后才能消费回执。
 
-serverRecordChanged 不按设备时间覆盖。v0.20 对照实际发送租约与服务端完整密文，完全一致时补记持久回执；不同密文保存服务端候选并阻塞对应本机版本。协调器也能修复已有相同密文候选的历史错误阻塞，见 [上传重放恢复](UPLOAD_REPLAY_RECOVERY.md)。普通并发编辑使用不同版本 ID，按认证因果前沿处理；不同密文的同版本身份碰撞仍保持阻塞。
+serverRecordChanged 不按设备时间覆盖。v0.20 对照实际发送租约与服务端完整密文，完全一致时补记持久回执；不同密文保存服务端候选并阻塞对应本机版本。协调器也能修复已有相同密文候选的历史错误阻塞，见 [上传重放恢复](UPLOAD_REPLAY_RECOVERY.md)。普通并发编辑使用不同版本 ID，按认证因果前沿处理；不同密文的同版本身份碰撞保持阻塞，直到用户通过 [碰撞恢复](UPLOAD_COLLISION_RECOVERY.md) 确认保留本机状态与其他内容。
 
 SDK 事件按串行交付，stateUpdate 要与此前获取的数据一起持久保存。当前将每条候选/回执先提交，再保存后续序列化状态；中断可重复获取，持久指纹用于去重。接收或保存失败后，该会话不再保存新的令牌，并在退出事件回调后取消操作，避免回调内等待自身操作完成。[Apple 事件顺序](https://developer.apple.com/documentation/cloudkit/cksyncenginedelegate-1q7g8/handleevent%28_%3Asyncengine%3A%29)、[Apple 状态更新要求](https://developer.apple.com/documentation/cloudkit/cksyncengine-5sie5/event/stateupdate)
 

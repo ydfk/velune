@@ -8,7 +8,7 @@ import Observation
     public private(set) var isSynthetic = false
     @ObservationIgnored private var attached = false
     @ObservationIgnored private var manager: any LibrarySyncManaging = UnavailableLibrarySyncManager()
-    @ObservationIgnored private var work: Task<SyncManagementState, any Error>?
+    @ObservationIgnored private var cancelWork: (() -> Void)?
     @ObservationIgnored private var generation: UInt64 = 0
     @ObservationIgnored private var changed: (@MainActor () async -> Void)?
     public init() {}
@@ -21,13 +21,33 @@ import Observation
     public func join(enrolling: [UUID]) async { await perform { try await $0.join(enrolling: enrolling) } }
     public func synchronize() async { await perform { try await $0.synchronize() } }
     public func refresh() async { await perform { try await $0.refresh() } }
+    public func recoverUploadCollision(_ token: UploadCollisionToken) async { await perform { try await $0.recoverUploadCollision(token) } }
+    public func previewUploadCollision(_ profileID: UUID) async -> UploadCollisionPreview? {
+        guard attached, !isBusy else { return nil }
+        let token = generation, manager = manager
+        isBusy = true
+        let task = Task { try await manager.previewUploadCollision(profileID) }
+        cancelWork = { task.cancel() }
+        defer { if token == generation { isBusy = false; cancelWork = nil } }
+        do {
+            let result = try await task.value
+            guard token == generation else { return nil }
+            state = await manager.state()
+            guard token == generation else { return nil }
+            return result
+        } catch {
+            guard token == generation else { return nil }
+            state = await manager.state()
+            return nil
+        }
+    }
     public func disable(accountChanged: Bool = false) async {
         guard attached, !isStopping else { return }
         isStopping = true
         defer { isStopping = false }
         generation &+= 1
         let token = generation
-        work?.cancel(); isBusy = true
+        cancelWork?(); isBusy = true
         do {
             var result = try await manager.disable()
             guard token == generation else { return }
@@ -37,14 +57,14 @@ import Observation
         } catch {
             if token == generation { state = await manager.state() }
         }
-        if token == generation { work = nil; isBusy = false }
+        if token == generation { cancelWork = nil; isBusy = false }
     }
     private func perform(_ action: @escaping @Sendable (any LibrarySyncManaging) async throws -> SyncManagementState) async {
         guard attached, !isBusy else { return }
         let token = generation, manager = manager
         isBusy = true
-        let task = Task { try await action(manager) }; work = task
-        defer { if token == generation { isBusy = false; work = nil } }
+        let task = Task { try await action(manager) }; cancelWork = { task.cancel() }
+        defer { if token == generation { isBusy = false; cancelWork = nil } }
         do {
             let result = try await task.value
             guard token == generation else { return }

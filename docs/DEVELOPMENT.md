@@ -91,3 +91,5 @@ CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)
 同步后的收藏刷新、运行快照版本提示、恢复副本预览与保留见 [资料库联动与冲突恢复](LIBRARY_FEEDBACK_AND_RECOVERY.md)。该阶段不自动改变连接；原生合成快照验证与真实系统 VPN 验收分开记录。
 
 上传重试及历史相同密文阻塞恢复见 [上传重放恢复](UPLOAD_REPLAY_RECOVERY.md)。
+
+不同密文碰撞的显式恢复、退休导出与重开顺序见 [碰撞恢复](UPLOAD_COLLISION_RECOVERY.md)。

@@ -95,7 +95,7 @@ extension ProfileLibrary {
         let rows = try context.fetch(FetchDescriptor<StoredLibrarySyncExport>())
         guard rows.count <= SyncOutboxStore.maximumRecords,
               rows.reduce(0, { $0 + $1.payload.count }) <= SyncOutboxStore.maximumPayloadBytes,
-              rows.allSatisfy({ ["queued", "confirmed"].contains($0.uploadState) && $0.payload.count <= (SyncRecordCipher.maximumDocumentBytes + 28) * 2 }) else { throw LibrarySyncError.invalidExport }
+              rows.allSatisfy({ ["queued", "confirmed", "retired"].contains($0.uploadState) && $0.payload.count <= (SyncRecordCipher.maximumDocumentBytes + 28) * 2 }) else { throw LibrarySyncError.invalidExport }
         return rows
     }
 }

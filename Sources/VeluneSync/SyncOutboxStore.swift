@@ -123,7 +123,7 @@ public actor SyncOutboxStore {
               values.reduce(0, { $0 + $1.payload.count }) <= Self.maximumPayloadBytes else { throw SyncStoreError.corruptStore }
         return values
     }
-    private func decode(_ row: StoredSyncEnvelope) throws -> EncryptedSyncRecord {
+    func decode(_ row: StoredSyncEnvelope) throws -> EncryptedSyncRecord {
         guard row.payload.count <= (SyncRecordCipher.maximumDocumentBytes + 28) * 2 else { throw SyncStoreError.corruptStore }
         let record = try JSONDecoder().decode(EncryptedSyncRecord.self, from: row.payload)
         guard record.isValid, record.version.profileID == row.profileID, record.version.revisionID == row.revisionID,

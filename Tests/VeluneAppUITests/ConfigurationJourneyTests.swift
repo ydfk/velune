@@ -366,3 +366,52 @@ extension ConfigurationJourneyTests {
         XCTAssertTrue(app.buttons["feedback-favorites"].waitForExistence(timeout: 10))
     }
 }
+
+extension ConfigurationJourneyTests {
+    @MainActor func testUploadCollisionRecoveryAndRelaunch() throws { try uploadCollisionJourney(darkLarge: false) }
+    @MainActor func testUploadCollisionRecoveryDarkLargeType() throws { try uploadCollisionJourney(darkLarge: true) }
+    @MainActor private func uploadCollisionJourney(darkLarge: Bool) throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launchEnvironment["VELUNE_UI_TEST_SYNC"] = "1"
+        app.launchEnvironment["VELUNE_UI_TEST_OFFLINE"] = "1"
+        app.launchEnvironment["VELUNE_UI_TEST_UPLOAD_COLLISION"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if darkLarge {
+            app.launchEnvironment["VELUNE_UI_TEST_DARK"] = "1"
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch(); try openSyncSettings(app)
+        XCTAssertTrue(app.buttons["sync-setup"].waitForExistence(timeout: 10)); app.buttons["sync-setup"].tap()
+        XCTAssertTrue(app.buttons["sync-enroll"].waitForExistence(timeout: 10)); app.buttons["sync-enroll"].tap()
+        let toggle = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sync-profile-")).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10)); toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        app.buttons["sync-enroll-confirm"].tap()
+        XCTAssertTrue(app.buttons["sync-now"].waitForExistence(timeout: 15)); app.buttons["sync-now"].tap()
+        let collision = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sync-upload-collision-")).firstMatch
+        try reveal(collision, in: app); XCTAssertTrue(collision.waitForExistence(timeout: 10)); collision.tap()
+        let recover = app.buttons["recover-upload-collision"]
+        try reveal(recover, in: app); XCTAssertTrue(recover.waitForExistence(timeout: 10))
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = darkLarge ? "Upload collision preview dark large type" : "Upload collision preview light"
+        attachment.lifetime = .keepAlways; add(attachment)
+        recover.tap()
+        let confirm = app.buttons.matching(identifier: "confirm-upload-collision").firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
+        let completed = app.descendants(matching: .any)["upload-collision-completed"].firstMatch
+        try reveal(completed, in: app, upward: false, needsHitTarget: false)
+        XCTAssertTrue(completed.waitForExistence(timeout: 15))
+        let saved = XCTAttachment(screenshot: app.screenshot())
+        saved.name = darkLarge ? "Upload collision recovered dark large type" : "Upload collision recovered light"
+        saved.lifetime = .keepAlways; add(saved)
+        app.terminate(); app.launch()
+        try openSyncSettings(app)
+        XCTAssertTrue(app.buttons["sync-now"].waitForExistence(timeout: 15)); app.buttons["sync-now"].tap()
+        let checked = app.staticTexts["sync-checked"]
+        try reveal(checked, in: app, needsHitTarget: false)
+        XCTAssertTrue(checked.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sync-upload-collision-")).firstMatch.exists)
+        app.tabBars.buttons["配置"].tap()
+        XCTAssertTrue(app.buttons["open-conflict-recoveries"].waitForExistence(timeout: 10))
+    }
+}

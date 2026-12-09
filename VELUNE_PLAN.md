@@ -1,6 +1,6 @@
 # 微澜 · Velune：产品方案与开发执行计划
 
-> 文档版本：0.20
+> 文档版本：0.21
 > 更新日期：2026-12-09（Asia/Shanghai）
 > 状态：已启动开发，P0/P1 原型与 P2/P3 配置基础并行实施
 > 用途：产品范围、技术决策、实施步骤与验收的持续参考。
@@ -428,7 +428,7 @@ Apple 说明可同步 Keychain 项不能使用 `ThisDeviceOnly` 可访问性，�
 - [ ] P4-02 实现开关、立即同步、进度、错误与账号状态界面。
 - [ ] P4-03 实现 YAML 冲突副本、墓碑和远端删除处理。
 - [ ] P4-04 实现密钥晚到、离线、限流、配额不足和账号切换恢复。
-- [ ] P4-05 实现加密备份/恢复与新设备恢复。
+- [ ] P4-05 实现加密备份/恢复与新设备恢复。执行顺序见 [备份恢复实施方案](docs/BACKUP_RESTORE_DESIGN.md)（设计待实施）。
 - [ ] P4-06 检查云端变化不会跨设备修改连接状态或直接重启隧道。
 
 本地基础进度见 [同步日志](docs/SYNC_JOURNAL.md)：原子变更标记、完整文档加密、隔离发件箱和状态存储已实现；[CloudKit 事件代理与资产传输](docs/CLOUDKIT_TRANSPORT.md)已实现；[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)已实现本地流程；[资料归属/加密队列协调器](docs/LIBRARY_SYNC_COORDINATOR.md)已接通本机日志和回执；[远端资料应用与冲突恢复](docs/REMOTE_SYNC_APPLICATION.md)已完成本地数据链路；[同步设置与宿主会话](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)已接入显式加入、前台协调与手动同步，默认未配置构建不访问真实云端；正式共享组、容器与真实往返尚待验证，P4 整体保持未完成。
@@ -585,12 +585,12 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 宿主连接管理 | 状态机、版本核对、取消与条件回滚已实现并测试；系统消息往返与实际 TUN 待验 |
 | 原生界面 | 已有概览、节点、配置、设置；运行中选择、模式与测速已接入，本机选择恢复、收藏、固定、排序、离线目录与启动前预选已接入；完整本地化与 Mac 视觉待办 |
 | 真机隧道验证 | 未开始 |
-| iCloud/Keychain 验证 | 本地完整文档加密、原子变更日志、账号隔离发件箱与状态保存已实现；CloudKit 事件代理、有界资产和持久候选/回执已实现；空间/密钥引导、资料归属与加密队列协调已实现；认证因果时钟、远端应用、墓碑与冲突恢复已完成本地链路；正式同步设置与会话协调已接通；远端收藏联动、运行版本提示、冲突恢复入口、相同密文上传重放及历史错误阻塞恢复已实现，默认构建保留能力门禁；容器、正式共享组及真实往返待办 |
+| iCloud/Keychain 验证 | 本地完整文档加密、原子变更日志、账号隔离发件箱与状态保存已实现；CloudKit 事件代理、有界资产和持久候选/回执已实现；空间/密钥引导、资料归属与加密队列协调已实现；认证因果时钟、远端应用、墓碑与冲突恢复已完成本地链路；正式同步设置与会话协调已接通；远端收藏联动、运行版本提示、冲突恢复入口、相同密文上传重放、历史错误阻塞恢复及不同密文碰撞的显式恢复已实现，默认构建保留能力门禁；容器、正式共享组及真实往返待办 |
 | 配置资料库与订阅 | 本地 SwiftData、Keychain 来源、导入/编辑/更新/删除与竞争保护已实现；provider 的 YAML/text 准备、资源快照、版本化准备缓存与离线目录已接入；大型/二进制资源与后台更新待办 |
-| 功能开发与测试 | Swift 203 项及本轮 13 项模拟器合成探针通过；9 个原生流程及单份旧库升级夹具为 v0.19 证据；已有本机核心证据及两端正式宿主构建；真实系统 VPN 和 Mac 视觉验收待办 |
+| 功能开发与测试 | Swift 214 项通过；11 个原生流程分批通过（最终整组 10 项通过，大字流程另行补测通过）；13 项合成探针为 v0.20 证据，单份旧库升级夹具为 v0.19 证据；已有本机核心证据及两端正式宿主构建；真实系统 VPN 和 Mac 视觉验收待办 |
 | 签名安装与上架 | 已完成本地模拟器签名安装；真实设备签名安装与上架未开始 |
 
-实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)和[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
+实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)、[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)和[碰撞显式恢复](docs/UPLOAD_COLLISION_RECOVERY.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
 
 ## 15. 变更记录
 
@@ -617,6 +617,7 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 0.18 | 2026-12-09 | 接入正式同步设置、选择加入、密钥等待、进度/错误、手动协调、会话排空、账号检查、延迟云端工厂与队列分批；补齐显式 CloudKit 能力/Info 模板和产物检查；180 项 Swift、6 项原生流程分批及两端 CloudKit 条件构建/元数据检查通过；真实签名及双设备同步待验 |
 | 0.19 | 2026-12-09 | 接通同 YAML 收藏刷新、保存后合并回读、运行源版本提示、恢复副本预览和保留；处理副本/墓碑先到顺序；192 项 Swift 通过，原生回归与旧库升级证据见资料联动记录；真实 TUN 与双设备同步待验 |
 | 0.20 | 2026-12-09 | 对照发送租约和云端完整密文补记丢失回执；原子解除对应阻塞，恢复历史相同密文待办，后续编辑/墓碑继续排队；203 项 Swift、13 项模拟器合成探针及完整本地检查通过；不同密文碰撞的显式恢复、旧空间队列和备份继续实施 |
+| 0.21 | 2026-12-09 | 增加同版本不同密文的认证预览、保留本机状态、恢复副本和新因果版本排队；退休导出日志保证跨库中断后恢复；214 项 Swift、11 个原生流程分批及完整本地检查通过；补齐备份实施方案，最终证据见阶段记录；旧空间队列、备份及真实同步验收继续实施 |
 
 ## 16. 官方与上游参考
 

@@ -28,6 +28,10 @@ public struct LibrarySyncMembershipStatus: Sendable {
 public struct PreparedLibrarySyncExport: Sendable {
     public let encrypted: EncryptedSyncRecord
     public let confirmed: Bool
+    public let retired: Bool
+    init(encrypted: EncryptedSyncRecord, confirmed: Bool, retired: Bool = false) {
+        self.encrypted = encrypted; self.confirmed = confirmed; self.retired = retired
+    }
     public var fingerprint: String { SyncRecordCipher.fingerprint(of: encrypted) }
 }
 

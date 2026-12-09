@@ -25,6 +25,14 @@ public actor DeferredLibrarySyncManager: LibrarySyncManaging {
     public func inspect() async throws -> SyncManagementState { try await manager().inspect() }
     public func create(enrolling: [UUID]) async throws -> SyncManagementState { try await manager().create(enrolling: enrolling) }
     public func join(enrolling: [UUID]) async throws -> SyncManagementState { try await manager().join(enrolling: enrolling) }
+    public func previewUploadCollision(_ profileID: UUID) async throws -> UploadCollisionPreview {
+        guard let resolved, !stopping else { throw SyncManagementIssue.unavailable }
+        return try await resolved.previewUploadCollision(profileID)
+    }
+    public func recoverUploadCollision(_ token: UploadCollisionToken) async throws -> SyncManagementState {
+        guard let resolved, !stopping else { throw SyncManagementIssue.unavailable }
+        return try await resolved.recoverUploadCollision(token)
+    }
     public func synchronize() async throws -> SyncManagementState { try await manager().synchronize() }
     public func refresh() async throws -> SyncManagementState {
         if let resolved { return try await resolved.refresh() }

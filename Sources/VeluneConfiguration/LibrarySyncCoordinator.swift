@@ -34,6 +34,12 @@ public actor LibrarySyncCoordinator {
         try check(token)
         // 本机已确认、跨库清理尚未结束的版本优先完成清理，不再上传。
         let reservations = try await library.preparedSyncExports(opened)
+        for reservation in reservations where reservation.retired {
+            try check(token)
+            try await store.retireUpload(reservation.encrypted)
+            try check(token)
+            try await library.releaseRetiredSyncExport(reservation, opened: opened)
+        }
         for reservation in reservations where reservation.confirmed { try await finishConfirmed(reservation, token: token) }
         _ = try await processReceipts(token: token)
         try check(token)

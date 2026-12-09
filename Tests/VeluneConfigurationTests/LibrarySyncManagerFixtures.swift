@@ -30,6 +30,8 @@ actor ManagerDirectory: SyncSpaceDirectory, SyncKeyVault {
     func switchAccount(_ opened: OpenedSyncSpace) { account = opened.account; descriptor = opened.descriptor; keys = [opened.descriptor.keyID: opened.key] }
 }
 actor ManagerTransportControl {
+    var store: SyncOutboxStore?
+    var startedWith: [[SyncRecordVersion]] = []
     var starts = 0
     var syncs = 0
     var stops = 0
@@ -37,6 +39,8 @@ actor ManagerTransportControl {
     var statusIssue: CloudSyncIssue?
     private var continuation: CheckedContinuation<Void, any Error>?
     private var waiter: CheckedContinuation<Void, Never>?
+    func recordStart(_ versions: [SyncRecordVersion]) { startedWith.append(versions) }
+    func attach(_ store: SyncOutboxStore) { self.store = store }
     func armStart() { suspendStart = true }
     func start() async throws {
         starts += 1
@@ -52,12 +56,19 @@ actor ManagerTransportControl {
 actor ManagerTransport: LibrarySyncTransport {
     let control: ManagerTransportControl
     let store: SyncOutboxStore
-    let gate: CloudSyncEventGate
+    var gate: CloudSyncEventGate
+    let inbound: any SyncCandidateIngesting
+    var stopped = false
     let root: URL
     init(control: ManagerTransportControl, store: SyncOutboxStore, inbound: any SyncCandidateIngesting, root: URL) {
-        self.control = control; self.store = store; gate = CloudSyncEventGate(store: store, ingestor: inbound); self.root = root
+        self.control = control; self.store = store; self.inbound = inbound; gate = CloudSyncEventGate(store: store, ingestor: inbound); self.root = root
     }
-    func start() async throws { try await control.start() }
+    func start() async throws {
+        stopped = false; gate = CloudSyncEventGate(store: store, ingestor: inbound)
+        await control.attach(store)
+        try await control.recordStart(store.pendingRecords().map(\.version))
+        try await control.start()
+    }
     func refreshPending() {}
     func synchronizeNow() async throws {
         await control.synchronize()
@@ -69,7 +80,7 @@ actor ManagerTransport: LibrarySyncTransport {
         }
     }
     func status() async -> CloudSyncDriverStatus { await CloudSyncDriverStatus(phase: .ready, issue: control.statusIssue) }
-    func stop() async { await control.stop(); await gate.halt() }
+    func stop() async { guard !stopped else { return }; stopped = true; await control.stop(); await gate.halt() }
 }
 struct ManagerFixture {
     let f: InboundFixture

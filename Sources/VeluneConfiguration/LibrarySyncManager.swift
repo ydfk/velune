@@ -44,6 +44,27 @@ public actor LibrarySyncManager: LibrarySyncManaging {
         guard let opened, snapshot.phase == .readyToJoin || snapshot.phase == .enabled else { throw SyncManagementIssue.invalidData }
         return try await perform { try await self.activate(opened, enrolling: enrolling) }
     }
+    public func previewUploadCollision(_ profileID: UUID) async throws -> UploadCollisionPreview {
+        var preview: UploadCollisionPreview?
+        _ = try await perform {
+            guard let session = self.session else { throw SyncManagementIssue.invalidData }
+            preview = try await session.previewUploadCollision(profileID)
+            var result = self.snapshot
+            if result.issue == .stalePreview { result.issue = .conflict }
+            return result
+        }
+        guard let preview else { throw SyncManagementIssue.invalidData }
+        return preview
+    }
+    public func recoverUploadCollision(_ token: UploadCollisionToken) async throws -> SyncManagementState {
+        try await perform {
+            guard let session = self.session else { throw SyncManagementIssue.invalidData }
+            var result = try await session.run(recovering: token)
+            result.lastCheckedAt = self.snapshot.lastCheckedAt
+            result.profiles = try await self.library.syncEnrollmentOptions(binding: self.opened.map(LibrarySyncBinding.init))
+            return result
+        }
+    }
     public func synchronize() async throws -> SyncManagementState {
         try await perform {
             guard let session = self.session else { throw SyncManagementIssue.invalidData }
@@ -168,6 +189,7 @@ public actor LibrarySyncManager: LibrarySyncManaging {
             }
         }
         if let error = error as? ProfileLibraryError {
+            if case .revisionConflict = error { return .stalePreview }
             switch error {
             case .invalidContent, .invalidName, .invalidSource: return .invalidData
             case .credentialsUnavailable: return .keyUnavailable

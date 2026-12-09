@@ -147,7 +147,7 @@ extension SyncOutboxStore {
               values.allSatisfy({ ($0.validationState == nil || ["validated", "applied"].contains($0.validationState!)) && $0.payload.count <= (SyncRecordCipher.maximumDocumentBytes + 28) * 2 && $0.systemFields.count <= CloudRecordCodec.maximumSystemFieldsBytes }) else { throw SyncStoreError.corruptStore }
         return values
     }
-    private func receiptRows() throws -> [StoredSyncUploadReceipt] {
+    func receiptRows() throws -> [StoredSyncUploadReceipt] {
         let values = try context.fetch(FetchDescriptor<StoredSyncUploadReceipt>())
         guard values.count <= Self.maximumReceipts, values.allSatisfy({ $0.systemFields.count <= CloudRecordCodec.maximumSystemFieldsBytes }) else { throw SyncStoreError.corruptStore }
         for row in values {
