@@ -27,6 +27,14 @@ func validControlRequest(request ControlRequest) bool {
 		return false
 	}
 	switch request.Command {
+	case "logs":
+		_, ok := logLevel(request.LogLevel)
+		return ok && request.LogBefore >= 0
+	case "setLogLevel":
+		_, ok := logLevel(request.LogLevel)
+		return ok && request.LogLevel != ""
+	case "clearLogs":
+		return true
 	case "connections":
 		return request.ConnectionCursor == "" || validConnectionID(request.ConnectionCursor)
 	case "closeConnection":
@@ -61,6 +69,13 @@ func (r *Runtime) Command(request ControlRequest) ControlReply {
 		return controlFailure("notRunning")
 	}
 	switch request.Command {
+	case "logs":
+		return ControlReply{Logs: r.logs.page(request)}
+	case "setLogLevel":
+		return ControlReply{LogSettings: r.logs.setLevel(request.LogLevel)}
+	case "clearLogs":
+		r.logs.clear()
+		return ControlReply{Logs: r.logs.page(ControlRequest{Limit: 16})}
 	case "connections":
 		return r.connections(request)
 	case "groups":

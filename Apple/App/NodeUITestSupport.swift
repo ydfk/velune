@@ -5,6 +5,8 @@ import Foundation
 @MainActor final class NodeUITestDriver: CoreControlling {
     private var runtime: DeviceRoutingRuntime?
     private let connections: SyntheticConnections?
+    private let logs: SyntheticLogs?
+    private var logReads = 0
     private let preferences: URL
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("velune-node-ui-" + UUID().uuidString)
     private(set) var report = ProviderReport(phase: .stopped)
@@ -27,6 +29,7 @@ import Foundation
     """.utf8)
 
     init(rootID: UUID) {
+        logs = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_LOG_FIXTURE"] == "1" ? SyntheticLogs() : nil
         connections = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_CONNECTIONS"] == "1" ? SyntheticConnections() : nil
         preferences = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Velune/UITests").appendingPathComponent(rootID.uuidString).appendingPathComponent("node-test")
@@ -46,6 +49,15 @@ import Foundation
 
     func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
         guard session == report, let runtime else { throw CoreControlFailure.notRunning }
+        if request.command == .logs {
+            logReads += 1
+            let environment = ProcessInfo.processInfo.environment
+            if environment["VELUNE_UI_TEST_LOG_FAILURE"] == "1" ||
+                (environment["VELUNE_UI_TEST_LOG_FAILURE_AFTER_FIRST_READ"] == "1" && logReads > 1) {
+                return CoreControlReply(error: .operationFailed)
+            }
+        }
+        if let reply = logs?.reply(request) { return reply }
         if let reply = connections?.reply(request) { return reply }
         // 延迟与网络端点由 Go 回环集成测试验证；界面测试不访问公共测试地址。
         guard request.command != .delay else { throw CoreControlFailure.testFailed }

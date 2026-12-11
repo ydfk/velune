@@ -36,6 +36,11 @@ enum RuntimeProbe {
             throw Failure.unexpectedOutput
         } catch CoreControlFailure.notFound {}
 
+        let logs = try first.control(CoreControlRequest(.logs))
+        guard logs.logs?.items.contains(where: { $0.kind == .runtimeReady }) == true else { throw Failure.unexpectedOutput }
+        _ = try first.control(CoreControlRequest(.setLogLevel, logLevel: .error))
+        let cleared = try first.control(CoreControlRequest(.clearLogs))
+        guard cleared.logs?.items.isEmpty == true else { throw Failure.unexpectedOutput }
         guard try first.pull() == nil else { throw Failure.unexpectedOutput }
         first.stop()
         do {

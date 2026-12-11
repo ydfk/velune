@@ -3,6 +3,8 @@ import Observation
 
 @MainActor @Observable final class VeluneAppModel {
     let tunnel: TunnelController
+    let controlDriver: any CoreControlling
+    let logHistory = LogHistoryCache()
     let nodes: NodeController
     let connections: ConnectionController
     let nodeCollection = NodeCollectionController()
@@ -34,10 +36,12 @@ import Observation
            let rootID = UUID(uuidString: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"] ?? "") {
             let testDriver = NodeUITestDriver(rootID: rootID)
             nodeTestDriver = testDriver
+            controlDriver = testDriver
             nodes = NodeController(driver: testDriver)
             connections = ConnectionController(driver: testDriver)
-        } else { nodes = NodeController(driver: driver); connections = ConnectionController(driver: driver) }
+        } else { controlDriver = driver; nodes = NodeController(driver: driver); connections = ConnectionController(driver: driver) }
         #else
+        controlDriver = driver
         nodes = NodeController(driver: driver)
         connections = ConnectionController(driver: driver)
         #endif
@@ -54,6 +58,16 @@ import Observation
     @ObservationIgnored private var sharedContainer: URL?
     @ObservationIgnored private var routingContainer: URL?
     @ObservationIgnored private var loaded = false
+
+    var diagnosticState: DiagnosticHostState {
+        #if DEBUG && targetEnvironment(simulator)
+        let synthetic = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_LOG_FIXTURE"] == "1" || ProcessInfo.processInfo.environment["VELUNE_UI_TEST_LOG_FAILURE"] == "1"
+        let mode: DiagnosticMode = isSyntheticNodeSession ? (synthetic ? .synthetic : .localCore) : .system
+        #else
+        let mode = DiagnosticMode.system
+        #endif
+        return DiagnosticHostState(phase: tunnel.phase, systemStatus: tunnel.systemStatus, failure: tunnel.failure, mode: mode)
+    }
 
     var connectionSimulationNotice: String? {
         #if DEBUG && targetEnvironment(simulator)

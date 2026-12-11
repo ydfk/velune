@@ -4,6 +4,8 @@ const MaxControlSize = 12 * 1024
 
 type ControlRequest struct {
 	Command          string `json:"command"`
+	LogBefore        int64  `json:"logBefore,omitempty"`
+	LogLevel         string `json:"logLevel,omitempty"`
 	ConnectionID     string `json:"connectionID,omitempty"`
 	ConnectionCursor string `json:"connectionCursor,omitempty"`
 	Group            string `json:"group,omitempty"`
@@ -51,6 +53,8 @@ type Measurement struct {
 }
 
 type ControlReply struct {
+	Logs               *LogPage        `json:"logs,omitempty"`
+	LogSettings        *LogSettings    `json:"logSettings,omitempty"`
 	Connections        *ConnectionPage `json:"connections,omitempty"`
 	ClosedConnectionID string          `json:"closedConnectionID,omitempty"`
 	Error              string          `json:"error,omitempty"`

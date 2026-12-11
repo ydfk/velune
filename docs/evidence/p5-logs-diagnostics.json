@@ -1,0 +1,170 @@
+{
+  "version": "0.28",
+  "date": "2026-12-11",
+  "baseCommit": "21f5624414230d6c8fa52d708cfdea16e69c5f74",
+  "gitRemoteConfigured": false,
+  "scope": "bounded finite-code kernel event summaries, severity control, clear, app-memory loaded snapshot and explicit native JSON diagnostic export",
+  "swiftTests": {
+    "total": 259,
+    "modules": {
+      "VeluneTunnel": 56,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 148
+    },
+    "newFunctions": 9,
+    "finalLog": "/private/tmp/velune-v028-swift-reviewed.log",
+    "lateOldClearGlobalCacheFencePassed": true,
+    "readFailureSeparateFromActionFailurePassed": true
+  },
+  "goTests": {
+    "racePassed": true,
+    "vetPassed": true,
+    "newFunctions": [
+      "TestLogSubscriptionRedactsBeforeStorageAndCapturesRealCore",
+      "TestLogRingPaginationClearAndCaptureLevel",
+      "TestLogBurstStopDrainsSubscriberAndRestartIsolatesStream"
+    ]
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "log": "/private/tmp/velune-v028-verification.log",
+    "swiftTestsAtFullRun": 258,
+    "products": 6,
+    "archives": 3,
+    "bundleChecksPassed": true,
+    "macCABIReadSetClearPassed": true,
+    "laterChange": "Swift cache mutation fence and read-failure state; final full259 Swift tests, affected iOS native tests and Mac rebuild verified separately",
+    "finalMacBuildLog": "/private/tmp/velune-logs-mac-final.log"
+  },
+  "core": {
+    "version": "1.19.34",
+    "newUpstreamPatches": 0,
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "2c2b5d3035ed4f630987469cfcd15344548abf88577fcd2a5413b8c5b9f7470c",
+      "artifacts/core/ios/libVeluneProbe.a": "1c2153ecc397a42fe370ff28ff7b91aa940830716a23c637857fd04186aaf352",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "113f76a41f1568b8c85daf68407a8ca89953e7e79292923a2a16de728324a783"
+    }
+  },
+  "systemDiagnosticFile": {
+    "passed": true,
+    "filename": "Velune Diagnostic Test 04121EF0-318A-44EB-ABEA-0468CC203836.json",
+    "bytes": 2167,
+    "sha256": "b07e10364c45bb6b52b8a1c5b8a26bde10222abf05d239c40e79228b52a2f011",
+    "mode": "0600",
+    "entries": 9,
+    "allowlistedFieldsOnly": true,
+    "sourceMode": "localCore",
+    "realTUNVerified": false,
+    "provider": "com.apple.FileProvider.LocalStorage"
+  },
+  "privacy": {
+    "ringRecords": 256,
+    "maxClassificationBytes": 1024,
+    "pageDefault": 16,
+    "pageMaximum": 32,
+    "coreMessageBytes": 12288,
+    "tunnelMessageBytes": 16384,
+    "reportMaximumBytes": 131072,
+    "freeTextStoredInJournal": false,
+    "unknownCodesRejectedBySwift": true,
+    "reportExcludesIdentifiers": true,
+    "exportIsLoadedScopeOnly": true,
+    "appCacheIsMemoryOnly": true,
+    "upstreamRawChannelCapacity": 200,
+    "zeroEphemeralRawPayloadClaim": false,
+    "producerSessionIdentityClaim": false,
+    "hostStateIsLastObserved": true
+  },
+  "history": [
+    {
+      "path": ".build/logs-initial-ui.xcresult",
+      "testsExecuted": 0,
+      "reason": "test compilation failed: XCUIElement has no lastMatch; changed to firstMatch"
+    },
+    {
+      "path": ".build/logs-ui-v2.xcresult",
+      "passed": 2,
+      "failed": 2,
+      "reason": "test targeting/synchronization assumptions: switch row tap did not disable refresh; offscreen loaded label at maximum type; final tests target native thumb, assert selection and reveal labels"
+    },
+    {
+      "path": ".build/logs-preview-fix-ui.xcresult",
+      "passed": 1,
+      "failed": 1,
+      "reason": "test queried exact static text while native LabeledContent combines source label/value; image showed16 retained records and correct source; changed query to label CONTAINS"
+    }
+  ],
+  "notVerified": [
+    "real NetworkExtension/TUN or Apple provider-message round trip",
+    "physical iPhone",
+    "actual CloudKit",
+    "Mac visual acceptance",
+    "long-running background or physical memory pressure",
+    "full VoiceOver and English",
+    "other system file providers",
+    "whole F12/P5-03 acceptance"
+  ],
+  "nativeUI": {
+    "path": ".build/logs-ui-confirmation.xcresult",
+    "passedTests": 4,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS26.5 simulator",
+    "physicalDeviceUsed": false,
+    "iCloudAccessed": false,
+    "actualCoreReadSetClearAndFileExporterPassed": true,
+    "richRecordsSynthetic": true,
+    "captureProvenance": "unchanged xcresulttool-exported simulator images; scrolled viewports with unrestricted native Dynamic Type",
+    "screenshots": {
+      "docs/evidence/p5-logs-light.png": "e4b8235a9e4221f27fbd263ffc70e6d76f5538fe34e80bb9a662bf94c11ed689",
+      "docs/evidence/p5-logs-dark-large.png": "5c751f92108d46c02bd01d7e65169f811fdc62de3b93ec96d0d168c7c969a016",
+      "docs/evidence/p5-logs-page-dark-large.png": "f945e0635ecd244135bb3e71381b2194462deba1d814a5e62da3c1253a878abd",
+      "docs/evidence/p5-log-detail-dark-large.png": "56674481c9cb1de475d19495b3fd45080b06ef5e6bf1350a33c55af5edacabe8",
+      "docs/evidence/p5-diagnostic-preview-light.png": "1e454bea2d210521b03b9bf7d681bf942b21d0070e5e200433743ef81ceb8545",
+      "docs/evidence/p5-diagnostic-scope-dark-large.png": "723b306afc00092985d9a5fc1ab4171d67e3de0dddb97048e96a78525b526c81",
+      "docs/evidence/p5-diagnostic-system-save.png": "04ac1720d2b556919a34e446ae5b8cd2b5e645b0a43f33c4c8aedb4a3af1bc5b",
+      "docs/evidence/p5-logs-clear-empty.png": "1c054d0c395dccdb9a267c5ff3595a3b4941cb612e01d78bdaeb65a2b86f50af",
+      "docs/evidence/p5-logs-read-failure.png": "1e94884bd5ce908bac908464535e3bb93abc42644e92c58087c36734035e8c42",
+      "docs/evidence/p5-diagnostic-cancel.png": "ea652ed5bb5fdc5f0da1bbcf34d5ec791e447e842aebc5eae941a04ab4e5d127",
+      "docs/evidence/p5-diagnostic-failure-empty.png": "e806f497ec0b024078c0a3f3f1c3d48b960ead52dc0712f360c7cc49022c1f0a",
+      "docs/evidence/p5-diagnostic-failure-retained.png": "c347872644eb8323d852cbf16e636b5a651b9e28d39df301f8e5d343c50871ba"
+    },
+    "regression": {
+      "path": ".build/logs-regression-ui.xcresult",
+      "passedTests": 2,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "tests": [
+        "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement",
+        "ConnectionJourneyTests/testActualLocalCoreReportsEmptyConnections"
+      ]
+    },
+    "distinctLogScenariosPassed": 5,
+    "distinctWithRegressionsPassed": 7,
+    "reviewFix": {
+      "path": ".build/logs-preview-verdict-ui.xcresult",
+      "passedTests": 2,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "scope": "failed preview with no snapshot and retained16-record snapshot, last successful read time visible",
+      "unchangedNonFailureCapturesFromEarlierFourPassBatch": true
+    }
+  },
+  "visualReview": {
+    "method": "fresh child loaded shipped Impeccable role via generic agent interface",
+    "initialDisposition": "fix",
+    "initialValidCaptures": 15,
+    "materialFixes": [
+      "show failed-read preview with no snapshot or retained successful snapshot and timestamp"
+    ],
+    "verdictDisposition": "ship",
+    "verdictScope": "one listed fix scored resolved; earlier bounded iPhone extension baseline retained",
+    "verdictValidCaptures": 5,
+    "resolved": 1,
+    "remaining": 0,
+    "macVisualVerified": false,
+    "documenterCompleted": true
+  }
+}

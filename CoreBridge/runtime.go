@@ -3,6 +3,8 @@ package corebridge
 import (
 	"context"
 	"errors"
+	"github.com/gofrs/uuid/v5"
+	L "github.com/metacubex/mihomo/log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -22,6 +24,7 @@ var ErrAlreadyRunning = errors.New("a Mihomo runtime is already active")
 var ErrNotRunning = errors.New("runtime is not running")
 
 type Runtime struct {
+	logs           *logJournal
 	flow           *PacketFlow
 	stack          tun.Stack
 	configuration  *config.Config
@@ -59,11 +62,18 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return nil, errors.New("configuration directory unavailable")
 	}
+	journal := newLogJournal(uuid.Must(uuid.NewV4()).String())
+	journal.append(L.INFO, "runtimeStarting", "none")
+	committed := false
+	defer func() {
+		if !committed {
+			journal.stop()
+		}
+	}()
 	cfg, changes, err := prepareConfiguration(content, directory, outboundInterface)
 	if err != nil {
 		return nil, err
 	}
-	committed := false
 	defer func() {
 		if !committed {
 			closeConfiguration(cfg)
@@ -87,8 +97,9 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 		return nil, err
 	}
 	controlContext, controlCancel := context.WithCancel(context.Background())
-	runtime := &Runtime{controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, configuration: cfg, changes: changes}
+	runtime := &Runtime{logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, configuration: cfg, changes: changes}
 	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
+	journal.append(L.INFO, "runtimeReady", "none")
 	activeRuntime = runtime
 	committed = true
 	return runtime, nil
@@ -112,6 +123,7 @@ func (r *Runtime) Stop() error {
 	if activeRuntime != r {
 		return nil
 	}
+	r.logs.append(L.INFO, "runtimeStopping", "none")
 	r.controlCancel()
 	tunnel.OnSuspend()
 	r.flow.Close()
@@ -121,6 +133,7 @@ func (r *Runtime) Stop() error {
 	resolver.ResetConnection()
 	executor.Shutdown()
 	closeConfiguration(r.configuration)
+	r.logs.stop()
 	activeRuntime = nil
 	return err
 }
