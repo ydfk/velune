@@ -1,0 +1,178 @@
+{
+  "version": "0.23",
+  "date": "2026-12-11",
+  "baseCommit": "21445827f1a21181ee7c1469eabc706c55c55428",
+  "gitRemoteConfigured": false,
+  "stage": "actual iOS system file export, cancellation, import and restore",
+  "reproduction": {
+    "path": ".build/backup-system-exploration.xcresult",
+    "passed": 0,
+    "failed": 1,
+    "actualCrash": true,
+    "exception": "NSInvalidArgumentException",
+    "reason": "-[NSFileWrapper setFileAttributes:] *** file attributes cannot be nil and must contain at least NSFileType and NSFilePosixPermissions.",
+    "source": "BackupDocument.fileWrapper(configuration:)",
+    "log": "/private/tmp/velune-filewrapper-exception.log"
+  },
+  "intermediateRuns": [
+    {
+      "path": ".build/backup-system-cancel-fixed.xcresult",
+      "passed": 0,
+      "failed": 1,
+      "reason": "Crash fixed; system exporter visible. Cancel proxy exposed as Other rather than Button; test changed to native sheet dismissal."
+    },
+    {
+      "path": ".build/backup-system-roundtrip.xcresult",
+      "passed": 1,
+      "failed": 1,
+      "reason": "Importer did not expose exporter Browse View (Picker) identifier. Save, actual import, restore and relaunch proceeded; test appearance assertion corrected to actual system navigation bar."
+    }
+  ],
+  "focusedConfirmation": {
+    "path": ".build/backup-system-confirmed.xcresult",
+    "passed": 2,
+    "failed": 0,
+    "log": "/private/tmp/velune-backup-system-confirmed.log"
+  },
+  "finalNativeUI": {
+    "path": ".build/backup-system-final-all.xcresult",
+    "status": "14 passed, 1 failed in full run; remaining scenario passed in focused confirmation",
+    "log": "/private/tmp/velune-backup-system-final-all.log",
+    "passed": 14,
+    "failed": 1,
+    "xcodebuildExitCode": 65,
+    "failedScenario": "ConfigurationJourneyTests/testUploadCollisionRecoveryDarkLargeType()",
+    "screenshots": {
+      "docs/evidence/p4-system-backup-save.png": "778a1c7c64adfa8831fa63c77e1dec60a91fd7810ae4decf52fa8f7e06413812",
+      "docs/evidence/p4-system-backup-restored.png": "44a3a24f0c219abeb807697a7b8b56961448b1e51230135507fd4448d472db4b"
+    },
+    "systemScreenshotsInspected": true,
+    "scenarioResults": {
+      "BackupJourneyTests/testEncryptedExportRestoreAndRelaunch()": "Passed",
+      "BackupJourneyTests/testIndependentBackupWrongPasswordThenRestoreDarkLargeType()": "Passed",
+      "BackupSystemFilesTests/testSystemExportCancellationPreservesLibrary()": "Passed",
+      "BackupSystemFilesTests/testSystemSaveImportRestoreAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testConflictRecoveryDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testConflictRecoveryRetentionAndPersistence()": "Passed",
+      "ConfigurationJourneyTests/testImportPersistsAcrossRelaunchAndCanBeDeleted()": "Passed",
+      "ConfigurationJourneyTests/testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting()": "Passed",
+      "ConfigurationJourneyTests/testRemoteCollectionsRefreshAndRunningSnapshotNotice()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionManualCheckAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement()": "Passed",
+      "ConfigurationJourneyTests/testUnconfiguredBuildDoesNotOfferCloudWrites()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryDarkLargeType()": "Failed"
+    },
+    "visualReviewCompleted": true
+  },
+  "behavior": [
+    "Preserve default FileWrapper type metadata while changing permissions",
+    "Dedicated export cancellation clears document and controller ciphertext",
+    "Twice-cancelled real export can be regenerated",
+    "Actual importer cancellation leaves library intact",
+    "Actual system save and file selection, authenticated restore and relaunch persistence",
+    "No controlled backup file selection or export replacement switch"
+  ],
+  "firstActualSystemExport": {
+    "bytes": 877,
+    "fileSHA256": "69ccf226471bc46b41a6ca28e69e11a55111204b6fe159745319a3d540a42af8",
+    "filename": "Velune System F1F407B9-7BC5-4AA4-A04C-02A86DA5022C.velunebackup",
+    "mode": "0600",
+    "passed": true,
+    "profiles": 1,
+    "yamlSHA256": "004237ab6afc3c65e88e45e87782832991308af917a00fe97b59105fac54a10a",
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "provider": "com.apple.FileProvider.LocalStorage",
+    "yamlMatchesNativeFixture": true
+  },
+  "macBuild": {
+    "scheme": "Velune-Mac",
+    "passed": true,
+    "log": "/private/tmp/velune-backup-filepanel-mac-build.log",
+    "bundleMetadataPassed": true,
+    "visualOrFilePanelsVerified": false
+  },
+  "unchangedHistoricalChecks": {
+    "swiftTests": 229,
+    "nativeProbe": 14,
+    "evidence": "docs/evidence/p4-encrypted-backup.json",
+    "rerunThisStage": false
+  },
+  "notVerified": [
+    "physical-device permissions and true sandbox enforcement",
+    "iCloud Drive or third-party providers and download/network interruption",
+    "all system/provider temporary cache cleanup",
+    "Mac file panels, actual cross-platform exchange and visual acceptance",
+    "manual VoiceOver",
+    "new-device and complete upgrade matrix",
+    "large-file memory/performance",
+    "real CloudKit/Keychain cross-device and system TUN",
+    "old-space queue preservation/management"
+  ],
+  "sourceSHA256": {
+    "Apple/App/BackupDocument.swift": "d4b274a93f02d889edaebac6e798b5937248c0b527f6483770ca9ef4da0dacb8",
+    "Apple/App/BackupSettingsView.swift": "4ba3ce8d2e430e268960cde2b047dc10236fae5a73a608c5f49a8d31524d07a2",
+    "Prototypes/CLI/BackupVector/main.go": "d4d33a415abceebb2fd57d47dba98eff13d9ff63fea571cca86e88cead256c48",
+    "Tests/VeluneAppUITests/BackupSystemFilesTests.swift": "da370939a06a3cb883cd690def6e7800c457362c5c65e342ab047725be02463a",
+    "VelunePrototype.xcodeproj/project.pbxproj": "3979164f2f5cba3d9cd60b83e2385f8df83dc35ed019521b881ea4a90ee2d3a7",
+    "scripts/verify-system-backup.py": "83986767328a22b8d2420b00ef7dc65adb344501f6776f0fdde0599fde58a669",
+    "Tests/VeluneAppUITests/ConfigurationJourneyTests.swift": "80794cd96954d61014079a3474d17eeff73e5d84bf6a67a51393ce5e262ef659"
+  },
+  "finalActualSystemExport": {
+    "bytes": 877,
+    "fileSHA256": "674c8833f1749edd62338e496be345d88f8080c54bf2715c3bcc1367445a3723",
+    "filename": "Velune System 0F6F93AA-D062-4600-AAE1-29D49FED2834.velunebackup",
+    "mode": "0600",
+    "passed": true,
+    "profiles": 1,
+    "yamlSHA256": "004237ab6afc3c65e88e45e87782832991308af917a00fe97b59105fac54a10a",
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "provider": "com.apple.FileProvider.LocalStorage",
+    "yamlMatchesNativeFixture": true
+  },
+  "productSHA256": {
+    ".build/backup-system-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune": "886983e4c698294c185c369a1e39b30a57c28ad9f53a38593989623f041a1806",
+    ".build/backup-system-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune.debug.dylib": "788990de2746c54412f895ee0d544fa49a2ac9ec5cb84e466745404abcb7b1b9",
+    ".build/backup-system-ui/Build/Products/Debug-iphonesimulator/Velune.app/__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+  },
+  "focusedDarkConfirmation": {
+    "path": ".build/backup-system-dark-confirmation.xcresult",
+    "passed": 1,
+    "failed": 0,
+    "xcodebuildExitCode": 0,
+    "log": "/private/tmp/velune-backup-system-dark-confirmation.log",
+    "changes": "Only test helper: recheck after last scroll and attach full screen/tree on unresolved failure. No product change.",
+    "productBinariesUnchanged": true
+  },
+  "aggregateNativeUI": {
+    "distinctPassedScenarios": 15,
+    "scenarioResults": {
+      "BackupJourneyTests/testEncryptedExportRestoreAndRelaunch()": "Passed",
+      "BackupJourneyTests/testIndependentBackupWrongPasswordThenRestoreDarkLargeType()": "Passed",
+      "BackupSystemFilesTests/testSystemExportCancellationPreservesLibrary()": "Passed",
+      "BackupSystemFilesTests/testSystemSaveImportRestoreAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testConflictRecoveryDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testConflictRecoveryRetentionAndPersistence()": "Passed",
+      "ConfigurationJourneyTests/testImportPersistsAcrossRelaunchAndCanBeDeleted()": "Passed",
+      "ConfigurationJourneyTests/testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting()": "Passed",
+      "ConfigurationJourneyTests/testRemoteCollectionsRefreshAndRunningSnapshotNotice()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionManualCheckAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement()": "Passed",
+      "ConfigurationJourneyTests/testUnconfiguredBuildDoesNotOfferCloudWrites()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryDarkLargeType()": "Passed"
+    },
+    "allPassedInOneRun": false,
+    "intermittentLargeTypeTestNeedsStabilityFollowup": true
+  },
+  "fullRunConfigurationTestSHA256": "9858073c7cf67c2fc5b30234554689e35c35ba5296f09c3008db7001fe72c46e",
+  "independentVerification": {
+    "fixedVectorUnchanged": true,
+    "goVetPassed": true,
+    "verifier": "scripts/verify-system-backup.py",
+    "goHelper": "Prototypes/CLI/BackupVector/main.go"
+  },
+  "iOSBundleMetadataPassed": true
+}

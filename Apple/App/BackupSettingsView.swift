@@ -94,13 +94,16 @@ struct BackupSettingsView: View {
             do { selectFile(try outcome.get()) }
             catch { if (error as? CocoaError)?.code != .userCancelled { fileError = error } }
         }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .veluneBackup,
+        .fileExporter(isPresented: $exporting, document: document, contentTypes: [.veluneBackup],
                       defaultFilename: "Velune Backup " + Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))) { outcome in
             switch outcome {
             case .success: savedExport = true; controller.exportFinished()
             case .failure(let error): controller.exportFinished(error: (error as? CocoaError)?.code == .userCancelled ? nil : error)
             }
             document = BackupDocument(data: Data())
+        } onCancellation: {
+            // 取消不会调用完成回调，单独释放待导出的密文和控制器状态。
+            document = BackupDocument(data: Data()); controller.exportFinished()
         }
     }
     private var exportSections: some View {

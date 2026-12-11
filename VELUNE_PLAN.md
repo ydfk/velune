@@ -1,6 +1,6 @@
 # 微澜 · Velune：产品方案与开发执行计划
 
-> 文档版本：0.22
+> 文档版本：0.23
 > 更新日期：2026-12-11（Asia/Shanghai）
 > 状态：P0/P1 可行性与 P2–P4 本地链路持续实施；真实 TUN、iCloud 与设备验收待办
 > 用途：产品范围、技术决策、实施步骤与验收的持续参考。
@@ -428,10 +428,10 @@ Apple 说明可同步 Keychain 项不能使用 `ThisDeviceOnly` 可访问性，�
 - [ ] P4-02 实现开关、立即同步、进度、错误与账号状态界面。
 - [ ] P4-03 实现 YAML 冲突副本、墓碑和远端删除处理。
 - [ ] P4-04 实现密钥晚到、离线、限流、配额不足和账号切换恢复。
-- [ ] P4-05 实现加密备份/恢复与新设备恢复。本地加密、追加恢复与两端原生入口已实现，执行及验收边界见 [备份方案](docs/BACKUP_RESTORE_DESIGN.md)与[实现记录](docs/BACKUP_RESTORE_IMPLEMENTATION.md)；真实文件提供方、新设备和完整升级验收待办。
+- [ ] P4-05 实现加密备份/恢复与新设备恢复。本地加密、追加恢复与两端原生入口已实现，执行及验收边界见 [备份方案](docs/BACKUP_RESTORE_DESIGN.md)与[实现记录](docs/BACKUP_RESTORE_IMPLEMENTATION.md)；模拟器已通过实际系统面板与本地文件提供方；iCloud Drive/第三方提供方、Mac 互导、新设备和完整升级验收待办。
 - [ ] P4-06 检查云端变化不会跨设备修改连接状态或直接重启隧道。
 
-本地基础进度见 [同步日志](docs/SYNC_JOURNAL.md)：原子变更标记、完整文档加密、隔离发件箱和状态存储已实现；[CloudKit 事件代理与资产传输](docs/CLOUDKIT_TRANSPORT.md)已实现；[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)已实现本地流程；[资料归属/加密队列协调器](docs/LIBRARY_SYNC_COORDINATOR.md)已接通本机日志和回执；[远端资料应用与冲突恢复](docs/REMOTE_SYNC_APPLICATION.md)已完成本地数据链路；[同步设置与宿主会话](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)已接入显式加入、前台协调与手动同步，默认未配置构建不访问真实云端；[加密备份与追加恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)已接入两端设置，默认本机恢复且不下载资源；正式共享组、容器、真实往返及系统文件提供方尚待验证，P4 整体保持未完成。
+本地基础进度见 [同步日志](docs/SYNC_JOURNAL.md)：原子变更标记、完整文档加密、隔离发件箱和状态存储已实现；[CloudKit 事件代理与资产传输](docs/CLOUDKIT_TRANSPORT.md)已实现；[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)已实现本地流程；[资料归属/加密队列协调器](docs/LIBRARY_SYNC_COORDINATOR.md)已接通本机日志和回执；[远端资料应用与冲突恢复](docs/REMOTE_SYNC_APPLICATION.md)已完成本地数据链路；[同步设置与宿主会话](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)已接入显式加入、前台协调与手动同步，默认未配置构建不访问真实云端；[加密备份与追加恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)已接入两端设置，默认本机恢复且不下载资源；正式共享组、容器、真实往返、iCloud Drive/第三方文件提供方及 Mac 文件面板尚待验证，P4 整体保持未完成。
 
 退出条件：同账号两台设备可可靠交换配置；离线、冲突和失败不丢数据，不出现明文降级。
 
@@ -587,11 +587,11 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 真机隧道验证 | 未开始 |
 | iCloud/Keychain 验证 | 本地完整文档加密、原子变更日志、账号隔离发件箱与状态保存已实现；CloudKit 事件代理、有界资产和持久候选/回执已实现；空间/密钥引导、资料归属与加密队列协调已实现；认证因果时钟、远端应用、墓碑与冲突恢复已完成本地链路；正式同步设置与会话协调已接通；远端收藏联动、运行版本提示、冲突恢复入口、相同密文上传重放、历史错误阻塞恢复及不同密文碰撞的显式恢复已实现，默认构建保留能力门禁；容器、正式共享组及真实往返待办 |
 | 配置资料库与订阅 | 本地 SwiftData、Keychain 来源、导入/编辑/更新/删除与竞争保护已实现；provider 的 YAML/text 准备、资源快照、版本化准备缓存与离线目录已接入；大型/二进制资源与后台更新待办 |
-| 功能开发与测试 | Swift 229 项、14 项模拟器合成探针及完整本地检查通过；13 条原生界面整组回归通过（含备份浅色与深色最大辅助字号）；独立 Go/Python 文件向量和两端文档类型检查通过；单份旧库升级夹具为 v0.19 历史证据；真实系统 VPN、文件提供方和 Mac 视觉待办 |
-| 加密备份与恢复 | 已实现选择导出、认证解密预览、原子追加、凭据/原文失败清理、默认不加入同步及取消排空；资源型原文保留并提示连接前准备；真实系统 Files、Mac 互导、新设备与容量验收待办 |
+| 功能开发与测试 | Swift 229 项、14 项模拟器合成探针及完整本地检查通过；v0.23 的 15 个原生场景分批通过（整组 14 项，大字流程另补测 1 项）；独立 Go/Python 文件向量和两端文档类型检查通过；单份旧库升级夹具为 v0.19 历史证据；新增 2 条系统文件面板流程均通过，旧大字测试偶发失败保留稳定性跟踪；真实系统 VPN、iCloud Drive/第三方文件提供方和 Mac 视觉待办 |
+| 加密备份与恢复 | 已实现选择导出、认证解密预览、原子追加、凭据/原文失败清理、默认不加入同步及取消排空；资源型原文保留并提示连接前准备；系统面板保存、取消、重新导入和本地提供方实际文件认证已通过模拟器验证；iCloud Drive/第三方提供方、Mac 互导、新设备与容量验收待办 |
 | 签名安装与上架 | 已完成本地模拟器签名安装；真实设备签名安装与上架未开始 |
 
-实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)、[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)、[碰撞显式恢复](docs/UPLOAD_COLLISION_RECOVERY.md)和[加密备份恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
+实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)、[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)、[碰撞显式恢复](docs/UPLOAD_COLLISION_RECOVERY.md)、[加密备份恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)和[系统文件流程](docs/SYSTEM_BACKUP_FILES.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
 
 ## 15. 变更记录
 
@@ -621,6 +621,8 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 0.21 | 2026-12-09 | 增加同版本不同密文的认证预览、保留本机状态、恢复副本和新因果版本排队；退休导出日志保证跨库中断后恢复；214 项 Swift、11 个原生流程分批及完整本地检查通过；补齐备份实施方案，最终证据见阶段记录；旧空间队列、备份及真实同步验收继续实施 |
 
 | 0.22 | 2026-12-11 | 实现版本化加密备份、独立 Go/Python 向量、离线追加恢复、持久清理与取消排空；两端原生入口和文档类型接通；229 项 Swift、14 项合成探针及本地构建通过，13 条原生界面整组回归通过；真实文件提供方、新设备、旧空间队列管理及双端同步继续实施 |
+
+| 0.23 | 2026-12-11 | 通过真实系统导出器复现并修复 FileWrapper 必需属性丢失崩溃，补齐独立取消清理；系统保存/取消/重新选择/恢复/重开 2 条流程确认通过，实际保存文件由独立 Go 认证解密并校对原文摘要；Mac 构建通过；15 个原生场景分批通过（整组 14，大字补测 1），失败与补测均保留系统文件证据；真实设备与云端文件/同步验收继续实施 |
 
 ## 16. 官方与上游参考
 

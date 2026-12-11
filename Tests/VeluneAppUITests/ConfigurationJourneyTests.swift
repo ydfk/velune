@@ -137,6 +137,11 @@ extension ConfigurationJourneyTests {
             if element.exists && (!needsHitTarget || element.isHittable) { return }
             if upward { app.swipeUp() } else { app.swipeDown() }
         }
+        if element.exists && (!needsHitTarget || element.isHittable) { return }
+        let tree = XCTAttachment(string: "Application state: \(app.state.rawValue)\n" + app.debugDescription)
+        tree.name = "Unresolved scroll target " + element.identifier; tree.lifetime = .keepAlways; add(tree)
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "Unresolved scroll screen"; screen.lifetime = .keepAlways; add(screen)
         XCTFail("滚动后仍未找到目标控件。")
         throw NSError(domain: "VeluneUITests", code: 1)
     }

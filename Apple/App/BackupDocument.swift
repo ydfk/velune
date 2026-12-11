@@ -15,7 +15,10 @@ struct BackupDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         guard data.count >= BackupCipher.headerBytes + 17, data.count <= BackupCipher.maximumFileBytes else { throw BackupError.invalidFile }
         let wrapper = FileWrapper(regularFileWithContents: data)
-        wrapper.fileAttributes = [FileAttributeKey.posixPermissions.rawValue: 0o600]
+        // 保留系统提供的文件类型；直接替换字典会触发 Foundation 异常。
+        var attributes = wrapper.fileAttributes
+        attributes[FileAttributeKey.posixPermissions.rawValue] = 0o600
+        wrapper.fileAttributes = attributes
         return wrapper
     }
 }
