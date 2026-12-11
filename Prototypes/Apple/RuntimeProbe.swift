@@ -41,6 +41,12 @@ enum RuntimeProbe {
         _ = try first.control(CoreControlRequest(.setLogLevel, logLevel: .error))
         let cleared = try first.control(CoreControlRequest(.clearLogs))
         guard cleared.logs?.items.isEmpty == true else { throw Failure.unexpectedOutput }
+        let scopes = try first.control(CoreControlRequest(.ruleScopes))
+        guard let main = scopes.ruleScopes?.items.first, main.id == 0, main.ruleCount == 1 else { throw Failure.unexpectedOutput }
+        let rules = try first.control(CoreControlRequest(.rules))
+        guard rules.rules?.items.first?.type == "Match", rules.rules?.items.first?.target == "DIRECT" else { throw Failure.unexpectedOutput }
+        let field = try first.control(CoreControlRequest(.ruleText, ruleIndex: 0, ruleField: .payload))
+        guard field.ruleText?.text == "", field.ruleText?.totalBytes == 0 else { throw Failure.unexpectedOutput }
         guard try first.pull() == nil else { throw Failure.unexpectedOutput }
         first.stop()
         do {

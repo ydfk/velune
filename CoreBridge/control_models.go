@@ -3,6 +3,9 @@ package corebridge
 const MaxControlSize = 12 * 1024
 
 type ControlRequest struct {
+	RuleScope        int    `json:"ruleScope,omitempty"`
+	RuleIndex        *int   `json:"ruleIndex,omitempty"`
+	RuleField        string `json:"ruleField,omitempty"`
 	Command          string `json:"command"`
 	LogBefore        int64  `json:"logBefore,omitempty"`
 	LogLevel         string `json:"logLevel,omitempty"`
@@ -53,6 +56,9 @@ type Measurement struct {
 }
 
 type ControlReply struct {
+	RuleScopes         *RuleScopePage  `json:"ruleScopes,omitempty"`
+	Rules              *RulePage       `json:"rules,omitempty"`
+	RuleText           *RuleTextPage   `json:"ruleText,omitempty"`
 	Logs               *LogPage        `json:"logs,omitempty"`
 	LogSettings        *LogSettings    `json:"logSettings,omitempty"`
 	Connections        *ConnectionPage `json:"connections,omitempty"`

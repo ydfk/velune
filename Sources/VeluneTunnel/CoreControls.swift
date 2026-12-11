@@ -5,7 +5,10 @@ public enum ProxyMode: String, Codable, CaseIterable, Sendable {
 }
 
 public struct CoreControlRequest: Codable, Equatable, Sendable {
-    public enum Command: String, Codable, Sendable { case groups, members, select, mode, setMode, delay, connections, closeConnection, logs, setLogLevel, clearLogs }
+    public enum Command: String, Codable, Sendable { case ruleScopes, rules, ruleText, groups, members, select, mode, setMode, delay, connections, closeConnection, logs, setLogLevel, clearLogs }
+    public var ruleScope: Int?
+    public var ruleIndex: Int?
+    public var ruleField: CoreRuleField?
     public let command: Command
     public var logBefore: Int64?
     public var logLevel: CoreLogLevel?
@@ -22,7 +25,8 @@ public struct CoreControlRequest: Codable, Equatable, Sendable {
 
     public init(_ command: Command, group: String? = nil, node: String? = nil, mode: ProxyMode? = nil,
                 query: String? = nil, offset: Int? = nil, limit: Int? = nil, url: String? = nil,
-                timeoutMilliseconds: Int? = nil, connectionID: String? = nil, connectionCursor: String? = nil, logBefore: Int64? = nil, logLevel: CoreLogLevel? = nil) {
+                timeoutMilliseconds: Int? = nil, connectionID: String? = nil, connectionCursor: String? = nil, logBefore: Int64? = nil, logLevel: CoreLogLevel? = nil, ruleScope: Int? = nil, ruleIndex: Int? = nil, ruleField: CoreRuleField? = nil) {
+        self.ruleScope = ruleScope; self.ruleIndex = ruleIndex; self.ruleField = ruleField
         self.logBefore = logBefore; self.logLevel = logLevel
         self.connectionID = connectionID; self.connectionCursor = connectionCursor
         self.command = command; self.group = group; self.node = node; self.mode = mode
@@ -35,6 +39,10 @@ public struct CoreControlRequest: Codable, Equatable, Sendable {
               [group, node].compactMap({ $0 }).allSatisfy({ !$0.isEmpty && $0.utf8.count <= 512 && !$0.utf8.contains(where: { $0 == 0 || $0 == 10 || $0 == 13 }) }),
               (url?.utf8.count ?? 0) <= 4096 else { return false }
         switch command {
+        case .ruleScopes: return true
+        case .rules: return (ruleScope ?? 0) >= 0
+        case .ruleText:
+            return (ruleScope ?? 0) >= 0 && (ruleField == .scopeName ? ruleIndex == nil : (ruleField == .payload || ruleField == .target) && ruleIndex.map { $0 >= 0 } == true)
         case .logs: return logBefore.map { $0 > 0 } ?? true
         case .setLogLevel: return logLevel != nil
         case .clearLogs: return true
@@ -107,6 +115,9 @@ public enum CoreControlFailure: String, Error, Codable, Sendable {
 }
 
 public struct CoreControlReply: Codable, Equatable, Sendable {
+    public let ruleScopes: CoreRuleScopePage?
+    public let rules: CoreRulePage?
+    public let ruleText: CoreRuleTextPage?
     public let logs: CoreLogPage?
     public let logSettings: CoreLogSettings?
     public let connections: CoreConnectionPage?
@@ -121,7 +132,8 @@ public struct CoreControlReply: Codable, Equatable, Sendable {
 
     public init(error: CoreControlFailure? = nil, mode: ProxyMode? = nil, groups: ProxyGroupPage? = nil,
                 members: ProxyMemberPage? = nil, selection: ProxyGroupSummary? = nil, measurement: ProxyMeasurement? = nil,
-                persistence: RoutingPersistence? = nil, connections: CoreConnectionPage? = nil, closedConnectionID: String? = nil, logs: CoreLogPage? = nil, logSettings: CoreLogSettings? = nil) {
+                persistence: RoutingPersistence? = nil, connections: CoreConnectionPage? = nil, closedConnectionID: String? = nil, logs: CoreLogPage? = nil, logSettings: CoreLogSettings? = nil, ruleScopes: CoreRuleScopePage? = nil, rules: CoreRulePage? = nil, ruleText: CoreRuleTextPage? = nil) {
+        self.ruleScopes = ruleScopes; self.rules = rules; self.ruleText = ruleText
         self.logs = logs; self.logSettings = logSettings
         self.connections = connections; self.closedConnectionID = closedConnectionID
         self.error = error; self.mode = mode; self.groups = groups; self.members = members
@@ -129,13 +141,19 @@ public struct CoreControlReply: Codable, Equatable, Sendable {
     }
 
     public func validate(for request: CoreControlRequest) throws {
-        let count = [mode != nil, groups != nil, members != nil, selection != nil, measurement != nil, connections != nil, closedConnectionID != nil, logs != nil, logSettings != nil].filter({ $0 }).count
+        let count = [ruleScopes != nil, rules != nil, ruleText != nil, mode != nil, groups != nil, members != nil, selection != nil, measurement != nil, connections != nil, closedConnectionID != nil, logs != nil, logSettings != nil].filter({ $0 }).count
         if let error {
             guard count == 0, persistence == nil else { throw TunnelMessageError.invalidMessage }
             throw error
         }
         guard count == 1, persistence == nil || request.command == .select || request.command == .setMode else { throw TunnelMessageError.invalidMessage }
         switch request.command {
+        case .ruleScopes:
+            guard let ruleScopes else { throw TunnelMessageError.invalidMessage }; try ruleScopes.validate(for: request)
+        case .rules:
+            guard let rules else { throw TunnelMessageError.invalidMessage }; try rules.validate(for: request)
+        case .ruleText:
+            guard let ruleText else { throw TunnelMessageError.invalidMessage }; try ruleText.validate(for: request)
         case .logs, .clearLogs:
             guard let logs else { throw TunnelMessageError.invalidMessage }; try logs.validate(for: request)
         case .setLogLevel:

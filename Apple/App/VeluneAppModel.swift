@@ -69,6 +69,8 @@ import Observation
         return DiagnosticHostState(phase: tunnel.phase, systemStatus: tunnel.systemStatus, failure: tunnel.failure, mode: mode)
     }
 
+    var ruleSimulationNotice: String? { isSyntheticNodeSession ? "本地核心规则测试，不建立系统隧道。" : nil }
+
     var connectionSimulationNotice: String? {
         #if DEBUG && targetEnvironment(simulator)
         guard isSyntheticNodeSession else { return nil }

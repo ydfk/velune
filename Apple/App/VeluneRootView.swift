@@ -1,10 +1,10 @@
 import SwiftUI
 
 private enum MainSection: String, CaseIterable, Identifiable {
-    case overview = "概览", nodes = "节点", profiles = "配置", connections = "连接", logs = "日志", settings = "设置"
+    case overview = "概览", nodes = "节点", profiles = "配置", connections = "连接", rules = "规则", logs = "日志", settings = "设置"
     var id: Self { self }
     var symbol: String {
-        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .connections: "arrow.left.arrow.right"; case .logs: "text.alignleft"; case .settings: "gearshape" }
+        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .connections: "arrow.left.arrow.right"; case .rules: "list.bullet.rectangle"; case .logs: "text.alignleft"; case .settings: "gearshape" }
     }
 }
 
@@ -58,6 +58,7 @@ struct VeluneRootView: View {
         case .nodes: NodeListView(controller: model.nodes, collection: model.nodeCollection, offline: model.offlineCatalog, preselection: model.preselection,
                                   profileID: model.nodeProfileID, profileRevisionID: model.nodeProfileRevisionID,
                                   tunnelIsActive: model.tunnel.canDisconnect, synthetic: model.isSyntheticNodeSession)
+        case .rules: RuleBrowserView(driver: model.controlDriver, report: model.nodes.session, simulationNotice: model.ruleSimulationNotice)
         case .logs: LogView(driver: model.controlDriver, report: model.nodes.session, host: model.diagnosticState, cache: model.logHistory)
         case .connections: ConnectionListView(controller: model.connections, simulationNotice: model.connectionSimulationNotice)
         case .profiles: ProfileListView(model: model)
@@ -105,6 +106,9 @@ struct VeluneOverviewView: View {
                 NavigationLink { ConnectionListView(controller: model.connections, simulationNotice: model.connectionSimulationNotice) } label: {
                     Label("活跃连接", systemImage: "arrow.left.arrow.right")
                 }.accessibilityIdentifier("active-connections-link")
+                NavigationLink { RuleBrowserView(driver: model.controlDriver, report: model.nodes.session, simulationNotice: model.ruleSimulationNotice) } label: {
+                    Label("运行规则", systemImage: "list.bullet.rectangle")
+                }.accessibilityIdentifier("runtime-rules-link")
             }
             RunningLibraryNotice(state: model.runningLibraryState)
             if let notice = model.preparationNotice { Section { Text(notice).font(.footnote).foregroundStyle(.secondary) } }

@@ -11,7 +11,7 @@ import Foundation
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("velune-node-ui-" + UUID().uuidString)
     private(set) var report = ProviderReport(phase: .stopped)
 
-    static let configuration = Data("""
+    private static let baseConfiguration = Data("""
     mode: rule
     proxies:
       - {name: A, type: direct}
@@ -27,6 +27,14 @@ import Foundation
       enhanced-mode: redir-host
       nameserver: [127.0.0.1]
     """.utf8)
+
+    static var configuration: Data {
+        let environment = ProcessInfo.processInfo.environment
+        if environment["VELUNE_UI_TEST_RULES"] == "1", UUID(uuidString: environment["VELUNE_UI_TEST_ROOT"] ?? "") != nil {
+            return RuleUITestConfiguration.make(base: baseConfiguration)
+        }
+        return baseConfiguration
+    }
 
     init(rootID: UUID) {
         logs = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_LOG_FIXTURE"] == "1" ? SyntheticLogs() : nil
@@ -49,6 +57,9 @@ import Foundation
 
     func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
         guard session == report, let runtime else { throw CoreControlFailure.notRunning }
+        if [.ruleScopes, .rules, .ruleText].contains(request.command), ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RULE_FAILURE"] == "1" {
+            return CoreControlReply(error: .operationFailed)
+        }
         if request.command == .logs {
             logReads += 1
             let environment = ProcessInfo.processInfo.environment

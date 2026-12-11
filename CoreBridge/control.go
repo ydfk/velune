@@ -27,6 +27,13 @@ func validControlRequest(request ControlRequest) bool {
 		return false
 	}
 	switch request.Command {
+	case "ruleScopes":
+		return true
+	case "rules":
+		return request.RuleScope >= 0
+	case "ruleText":
+		return request.RuleScope >= 0 && ((request.RuleField == "scopeName" && request.RuleIndex == nil) ||
+			((request.RuleField == "payload" || request.RuleField == "target") && request.RuleIndex != nil && *request.RuleIndex >= 0))
 	case "logs":
 		_, ok := logLevel(request.LogLevel)
 		return ok && request.LogBefore >= 0
@@ -69,6 +76,12 @@ func (r *Runtime) Command(request ControlRequest) ControlReply {
 		return controlFailure("notRunning")
 	}
 	switch request.Command {
+	case "ruleScopes":
+		return r.ruleScopes(request)
+	case "rules":
+		return r.rules(request)
+	case "ruleText":
+		return r.ruleText(request)
 	case "logs":
 		return ControlReply{Logs: r.logs.page(request)}
 	case "setLogLevel":

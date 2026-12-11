@@ -1,0 +1,145 @@
+{
+  "version": "0.29",
+  "date": "2026-12-11",
+  "baseCommit": "ea9c119565e997d1d1a1e67d818ab7f38480a3f1",
+  "gitRemoteConfigured": false,
+  "scope": "loaded main/named-sub-rule browse, full literal search, order, read-only metadata and complete UTF8 field segments",
+  "swiftTests": {
+    "total": 266,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 148
+    },
+    "newFunctions": 7,
+    "targetedLog": "/private/tmp/velune-rules-swift.log",
+    "fullLog": "/private/tmp/velune-v029-verification.log",
+    "supplementCodecLog": "/private/tmp/velune-rules-wire-final.log"
+  },
+  "goTests": {
+    "racePassed": true,
+    "vetPassed": true,
+    "newFunctions": [
+      "TestParsedRulesScopesOrderSearchAndReadOnlyCounters",
+      "TestRuleTextTraversesAllUTF8WithoutTruncationAndRejectsBadOffsets",
+      "TestRulePreviewsBoundUnicodeAndEscapeUnsafeDisplayCharacters"
+    ],
+    "mainRules": 75,
+    "namedSubScopes": 18,
+    "ruleMatchCounterTest": "public pure local Match call; not network/TUN",
+    "supplementFinalLog": "/private/tmp/velune-rules-core-final.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "products": 6,
+    "archives": 3,
+    "bundleChecksPassed": true,
+    "supplementMacCABILog": "/private/tmp/velune-rules-cabi.log",
+    "supplementMacCABIScopesRulesAndEmptyFieldPassed": true,
+    "supplementProbeBuildLog": "/private/tmp/velune-rules-probes-final.log",
+    "finalMacBuildLog": "/private/tmp/velune-rules-mac-confirmed.log",
+    "laterChanges": "ordinary destination NavigationLink, retained detail snapshot and initial text-scroll correction; final iOS native flows and Mac host rebuild passed separately"
+  },
+  "core": {
+    "version": "1.19.34",
+    "newUpstreamPatches": 0,
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "680f10c948881eccf06cf98b0ab2546962751a25fa101bc971ecfbf68f284717",
+      "artifacts/core/ios/libVeluneProbe.a": "124e51276305ff1c114e4a287b2c43b745f2ecb9de7e38a11eec718862a076c0",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "9c8b52a98d8d76728f5d1ad31ba5854ba9a7425a7ee9f4d06fb7ac431eb1f21e"
+    }
+  },
+  "budgets": {
+    "defaultPage": 16,
+    "maximumPage": 32,
+    "pageItemJSONBytes": 9000,
+    "previewFieldUTF8Bytes": 256,
+    "fieldChunkUTF8Bytes": 1024,
+    "coreMessageBytes": 12288,
+    "tunnelMessageBytes": 16384,
+    "searchUTF8Bytes": 128,
+    "appRetainsSingleTextChunk": true,
+    "fullFieldSilentlyTruncated": false,
+    "physicalHeapClaim": false
+  },
+  "notVerified": [
+    "real TUN/NetworkExtension provider-message round trip",
+    "physical iPhone",
+    "CloudKit",
+    "Mac visual",
+    "rule-provider members/details/update",
+    "original flags absent from public Rule API",
+    "full English and VoiceOver",
+    "long-running background or physical resource pressure",
+    "whole F09/P5-03 acceptance",
+    "native session-transition UI; controller fences tested independently"
+  ],
+  "history": [
+    {
+      "path": ".build/rules-initial-ui.xcresult",
+      "passedTests": 2,
+      "failedTests": 3,
+      "reason": "nested value-route entry did not push detail; changed to native destination NavigationLink with a retained detail snapshot; search replacement left partial old text, now using native clear button; invalid detail capture excluded"
+    }
+  ],
+  "buildCorrection": {
+    "initialLog": "/private/tmp/velune-rules-first-build.log",
+    "reason": "Section title plus footer initializer unsupported; changed to explicit header/content/footer",
+    "resolvedBeforeFullVerification": true
+  },
+  "nativeUI": {
+    "mainBatch": {
+      "path": ".build/rules-confirmation-ui.xcresult",
+      "passedTests": 5,
+      "failedTests": 0,
+      "skippedTests": 0
+    },
+    "fieldsAndRegressions": {
+      "path": ".build/rules-fields-regression-ui.xcresult",
+      "passedTests": 3,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "tests": [
+        "RuleJourneyTests/testActualFullScopeNameAndTargetFields",
+        "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement",
+        "ConnectionJourneyTests/testActualLocalCoreReportsEmptyConnections"
+      ]
+    },
+    "distinctRulesScenarios": 6,
+    "distinctWithRegressions": 8,
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS26.5 simulator",
+    "physicalDeviceUsed": false,
+    "cloudKitAccessed": false,
+    "richDataSource": "synthetic configuration parsed/read by actual pinned Mihomo through C ABI; no successful rules replies mocked",
+    "captureProvenance": "original xcresulttool-exported images, unchanged; some are scrolled viewports; not real TUN evidence",
+    "screenshots": {
+      "docs/evidence/p5-rule-scopes-light.png": "45e2f5ad1b54fb63addee5776ad375fc4c61d84668ba72f8e8bc2c0e0a3730e1",
+      "docs/evidence/p5-rule-scopes-dark-large.png": "be9f438bebce57b61642f5007b2fa0754165a7b4b822b9cf13c6358e1bb9428b",
+      "docs/evidence/p5-rule-order-light.png": "ddcab9afcb11d03218d7a9592a046b6979c1ec8c5f418765132806c5c9a20d86",
+      "docs/evidence/p5-rule-page-dark-large.png": "0f85ddc9515cc0a4e43f64a8bb62f250086df654234e5b58c8706c31b0ac9855",
+      "docs/evidence/p5-rule-detail-light.png": "2125b518e1a1dab5068bd0d4cf8ea6b1ca1a6857b20613e5cde57c432c0084a4",
+      "docs/evidence/p5-rule-field-first-light.png": "4956515219a0d78d012c97e7b4b51cba597c251b49284996b709f82b1d0b1112",
+      "docs/evidence/p5-rule-field-end-dark-large.png": "0edf88de8f701ffd2f9db3c2522779daa5ffd2c177037fb1f0c2dc27c022c3e5",
+      "docs/evidence/p5-rule-sublist-light.png": "498873c591011064c3daaaeddcd2adbdbf61d054ebaea480b761a9e211a637d3",
+      "docs/evidence/p5-rule-field-empty.png": "870acc58ee4112eff1e6da1d96c6dc0a0710c66f181ca00eb0e7635ced0c0aa9",
+      "docs/evidence/p5-rules-disconnected.png": "14cd9b459bdd48b7dfe492e69cb13aea3ff0392600e7bc26f8af39eb6589d411",
+      "docs/evidence/p5-rules-read-failure.png": "0a341e73b7e341019186cf29e73ca8a64790cbac5f593e02dd6c64c96b75dc88",
+      "docs/evidence/p5-rule-full-scope-name.png": "08600e77f0a8719a7e8b71705009c9382992e35d4e20dbfe2c23155a4769df35",
+      "docs/evidence/p5-rule-full-target.png": "c541cecc784838b491c71435630f81efa8eeebefe49dc89ea0c288ec89789053"
+    },
+    "richMainRuleCount": 45,
+    "richNamedSubScopes": 2,
+    "richLongConditionUTF8Bytes": 1986
+  },
+  "visualReview": {
+    "method": "fresh generic child loaded shipped Impeccable role, images first then contract/native source",
+    "disposition": "ship",
+    "scope": "bounded iPhone runtime-rule browser extension",
+    "validCaptures": 21,
+    "materialFixes": [],
+    "macVisualVerified": false,
+    "documenterCompleted": true
+  }
+}
