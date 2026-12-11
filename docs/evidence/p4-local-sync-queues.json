@@ -1,0 +1,124 @@
+{
+  "version": "0.25",
+  "date": "2026-12-11",
+  "baseCommit": "7547418a1d9225334f848acd758352ef86cfb426",
+  "gitRemoteConfigured": false,
+  "scope": "read-only local library and existing transport inventory; no preservation/restore/delete protocol",
+  "swiftTests": {
+    "total": 244,
+    "moduleCounts": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 148
+    },
+    "newFunctions": 10,
+    "log": "/private/tmp/velune-v025-verification.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "xcodebuildProducts": 6,
+    "coreArchives": 3,
+    "goRaceAndVetPassed": true,
+    "unchangedBridgeRaceCacheUsed": true,
+    "independentFixedVectorPassed": true,
+    "appBundleChecksPassed": true,
+    "actualMacCABIProbePassed": true,
+    "postCopyMacHostRebuildPassed": true,
+    "macRebuildLog": "/private/tmp/velune-v025-final-mac-build.log"
+  },
+  "readBoundaries": {
+    "createsMissingDirectoriesOrCheckpoints": false,
+    "allowsSave": false,
+    "schemaMigrationAdded": false,
+    "accessesCKContainerOrKeyVault": false,
+    "authenticatesCiphertext": false,
+    "advancesQueues": false,
+    "namespaceLimit": 256,
+    "directoryEnumerationMemoryHardBound": false,
+    "crossStoreAtomicSnapshot": false,
+    "cleanupProof": false,
+    "orphanedExportsRetained": true,
+    "unreadableIsNotZero": true
+  },
+  "nativeUI": {
+    "status": "passed",
+    "path": ".build/queue-inventory-confirmed-ui.xcresult",
+    "log": "/private/tmp/velune-queue-inventory-confirmed-ui.log",
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "xcodebuildExitCode": 0,
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "scenarios": [
+      "historical counts and relaunch",
+      "historical counts dark accessibility XXXL",
+      "unconfigured empty isolated library",
+      "unreadable namespace preserves healthy counts"
+    ],
+    "syntheticFixture": true,
+    "accessesICloud": false,
+    "physicalDeviceUsed": false,
+    "sameInstallRelaunchOnly": true,
+    "screenshots": {
+      "docs/evidence/p4-local-queues-light.png": "b056db67d652d698818fce617794a6a7d444743d6d820a4216b0c48f1856c39a",
+      "docs/evidence/p4-local-queues-dark-large.png": "2de2009791c929c92af251ccaca584c50534c4a39e286b2db73228b61f3b7db2",
+      "docs/evidence/p4-local-queues-unreadable.png": "e9f2fc8ae16f964d44860dd959ff8b3a6d7fe85230e173ffcf2dbe41c4f8aa26",
+      "docs/evidence/p4-local-queues-empty.png": "1e64fc90bf85eda43d6a4632435800a21c1955d42f1245cb4e1ae3f4d61e3c9b"
+    },
+    "captureProvenance": "xcresulttool exported genuine simulator attachments, unchanged image bytes; snapshots may be scrolled"
+  },
+  "priorUIRuns": [
+    {
+      "path": ".build/queue-inventory-initial-ui.xcresult",
+      "passed": 0,
+      "failed": 4,
+      "reason": "test value assertions omitted SwiftUI combined LabeledContent title prefix; additional XCTest long-identifier failure exposed after fixing assertions"
+    },
+    {
+      "path": ".build/queue-inventory-final-ui.xcresult",
+      "passed": 2,
+      "failed": 2,
+      "reason": "XCTest string subscript identifier exceeds 128 characters on relaunch; exact NSPredicate query fixes test without changing product identity"
+    }
+  ],
+  "visualReview": {
+    "method": "fresh child adapted finish-reviewer role; no native web detector",
+    "initialDisposition": "fix",
+    "materialFix": "explain freeze relationship and label not-yet-frozen local modifications",
+    "finalDisposition": "ship",
+    "verdictScope": "scored iPhone terminology fix only",
+    "macVisualVerified": false,
+    "documenter": "fresh child records inherited native form behavior"
+  },
+  "notVerified": [
+    "real CloudKit or synchronizable Keychain",
+    "real TUN",
+    "physical iPhone or Mac visual acceptance",
+    "all historical upgrade/downgrade paths",
+    "cross-device restore",
+    "physical large queue memory pressure",
+    "old-space preservation package, authentication, restore or conditional cleanup"
+  ],
+  "sourceSHA256": {
+    "Sources/VeluneSync/SyncOutboxStore.swift": "96fd9d7a5e9c669e7145b4665d0124394793cddb18b3869d6d2b03b76a0724d9",
+    "Sources/VeluneSync/SyncQueueCatalog.swift": "072509397410ff4053b5fd99a1fb89653cdf33a3781f3c43174657e3a697a2dd",
+    "Sources/VeluneConfiguration/LibraryQueueInventory.swift": "31e09db0a2b596e86703bf7b88a272df93e74f79f8e1968201719adecd39a5ca",
+    "Sources/VeluneConfiguration/LocalSyncQueueService.swift": "4e78d8a7414162cb8e3d76ca47669609274b2cc00bd8b7cda06a492366d31fe3",
+    "Sources/VeluneConfiguration/LocalSyncQueueController.swift": "d1e426d043e0bb2a34cf9af70fbaef48e4a4ba5de4cbc0e28012529935327fe7",
+    "Apple/App/LocalSyncQueueView.swift": "8e7a257408feef7672d0821edcfc285c4c020da637334fb65bceae610fbf80dc",
+    "Apple/App/SyntheticQueueSetup.swift": "888d45db8c22313fd674fb016701e02405e5cbf20b86b519d830f38fcf054bd2",
+    "Apple/Host/HostSyncFactory.swift": "9efcdc06e6b52bf2822cc9b193ba80cc619430d59923d41c73c26809c2105087",
+    "Apple/App/VeluneAppModel.swift": "b9f41b2555fcddbfcfddf18f5a4db55a9573cc276507c76f615b96fc8b7cb36e",
+    "Apple/App/VeluneRootView.swift": "a4f268a8489e09415951fc3855c3014bd5b98e05c72f59cbb4530cdd1d20771a",
+    "Tests/VeluneSyncTests/SyncQueueCatalogTests.swift": "da65bc45abbdcc47c942c3320ce3ae5215a884a659149b7c369f4e2adb6d4bb2",
+    "Tests/VeluneConfigurationTests/LocalSyncQueueTests.swift": "5023f05a58a3fac9c0688a92363780a91a4a565eee3bd88ceb82c29aac4f2574",
+    "Tests/VeluneAppUITests/LocalSyncQueueJourneyTests.swift": "a0f6b5d824f26e71136ac8653ad1964b5be8a9ceb31ca6c5b85b3700d469a6e0"
+  },
+  "productSHA256": {
+    ".build/queue-inventory-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune": "fd91e05e5dbc6e27e2065d9b6aa6dd5908fc98d38799eca2bcdd7b2415c167d5",
+    ".build/queue-inventory-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune.debug.dylib": "9f738c54bfa640de6097a66c83f617facac6b6b4eb7b16507a72983e3d151333",
+    ".build/queue-inventory-ui/Build/Products/Debug-iphonesimulator/Velune.app/__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+  }
+}

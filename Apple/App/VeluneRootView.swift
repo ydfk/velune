@@ -164,6 +164,13 @@ struct VeluneSettingsView: View {
                     }.accessibilityIdentifier("backup-settings-link")
                 } else { Label("正在载入备份功能…", systemImage: "externaldrive").foregroundStyle(.secondary) }
             }
+            if let service = model.localQueueService {
+                Section("本机记录") {
+                    NavigationLink { LocalSyncQueueView(service: service) } label: {
+                        Label("同步记录", systemImage: "tray.full")
+                    }.accessibilityIdentifier("local-sync-records-link")
+                }
+            }
             Section("关于") {
                 LabeledContent("Velune", value: "0.1.0")
                 LabeledContent("Mihomo", value: "1.19.34")

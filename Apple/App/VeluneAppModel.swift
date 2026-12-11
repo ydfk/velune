@@ -9,6 +9,7 @@ import Observation
     let preselection = PreselectionController()
     let sync = SyncSettingsController()
     private(set) var backupService: BackupService?
+    private(set) var localQueueService: LocalSyncQueueService?
     var preparationNotice: String?
     var runningLibraryState = RunningProfileLibraryState.unchanged
     var conflictRecoveries: [ConflictRecoverySummary] = []
@@ -61,6 +62,7 @@ import Observation
     func load() async {
         guard !loaded else { return }
         loaded = true
+        var queueRoot: URL?
         do {
             var support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                      appropriateFor: nil, create: true).appendingPathComponent("Velune")
@@ -98,6 +100,7 @@ import Observation
             if try await library?.retryRemovalCleanup() == false { errorMessage = "部分已删除配置的本地数据仍待清理，请稍后重试。" }
             if let library {
                 let setup = try HostSyncFactory.make(library: library, root: support)
+                queueRoot = setup.outboxRoot
                 sync.attach(setup.manager, synthetic: setup.synthetic) { [weak self] in
                     guard let self else { return }
                     do { try await self.reload() } catch { self.errorMessage = AppErrorText.message(error) }
@@ -139,7 +142,16 @@ import Observation
             } catch { errorMessage = "合成节点测试未能启动。" }
         }
         #endif
-        if let library { backupService = BackupService(library: library) }
+        #if DEBUG && targetEnvironment(simulator)
+        if SyntheticQueueSetup.enabled, let library, let queueRoot {
+            do { try await SyntheticQueueSetup.prepare(library: library, root: queueRoot); try await reload() }
+            catch { errorMessage = "本机同步记录测试未能准备。" }
+        }
+        #endif
+        if let library {
+            backupService = BackupService(library: library)
+            if let queueRoot { localQueueService = LocalSyncQueueService(library: library, root: queueRoot) }
+        }
     }
 
     @discardableResult

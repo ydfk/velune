@@ -46,7 +46,7 @@ public actor SyncOutboxStore {
         #if os(iOS) || os(tvOS)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: directory.path)
         #endif
-        let schema = Schema([StoredSyncEnvelope.self, StoredSyncCheckpoint.self, StoredSyncCandidate.self, StoredSyncUploadReceipt.self, StoredSyncBlockedVersion.self])
+        let schema = Self.modelSchema()
         let configuration = ModelConfiguration(schema: schema, url: directory.appendingPathComponent("sync.sqlite"), cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = ModelContext(container); context.autosaveEnabled = false
@@ -61,6 +61,39 @@ public actor SyncOutboxStore {
             context.insert(StoredSyncCheckpoint(scope: scope))
             try context.save()
         }
+    }
+
+    // 盘点只能打开现有库，不能补建目录或检查点，也不能提交变化。
+    init(inspectingExistingAt url: URL, scope: SyncSpace) throws {
+        guard scope.isValid, url.isFileURL else { throw SyncStoreError.wrongSpace }
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw SyncStoreError.corruptStore }
+        self.scope = scope
+        let schema = Self.modelSchema()
+        let configuration = ModelConfiguration(schema: schema, url: url, allowsSave: false, cloudKitDatabase: .none)
+        container = try ModelContainer(for: schema, configurations: [configuration])
+        context = ModelContext(container); context.autosaveEnabled = false
+        let checkpoints = try context.fetch(FetchDescriptor<StoredSyncCheckpoint>())
+        guard checkpoints.count == 1, let checkpoint = checkpoints.first,
+              checkpoint.key == "checkpoint", checkpoint.schemaVersion == 1,
+              checkpoint.accountDigest == scope.accountDigest, checkpoint.spaceID == scope.spaceID,
+              (checkpoint.engineState?.count ?? 0) <= Self.maximumEngineStateBytes else { throw SyncStoreError.corruptStore }
+    }
+    private static func modelSchema() -> Schema {
+        Schema([StoredSyncEnvelope.self, StoredSyncCheckpoint.self, StoredSyncCandidate.self, StoredSyncUploadReceipt.self, StoredSyncBlockedVersion.self])
+    }
+    func inspectionCounts() throws -> SyncQueueCounts {
+        let outgoing = try rows()
+        for row in outgoing { try Task.checkCancellation(); _ = try decode(row) }
+        // 验证结构和空间，不解密资料，也不构造 CKContainer 或推进候选状态。
+        let incoming = try candidates()
+        let receipts = try uploadReceipts(), blocked = try blockedVersions()
+        try Task.checkCancellation()
+        let incomingBytes = try candidateRows().reduce(0) { $0 + $1.payload.count }
+        return SyncQueueCounts(queued: outgoing.count, received: incoming.count,
+            receipts: receipts.count, blocked: blocked.count,
+            payloadBytes: outgoing.reduce(0) { $0 + $1.payload.count } + incomingBytes,
+            engineStateBytes: try engineStateData()?.count ?? 0)
     }
 
     public func pendingRecords() throws -> [EncryptedSyncRecord] {

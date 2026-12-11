@@ -9,19 +9,20 @@ import AppKit
 struct HostSyncSetup {
     let manager: any LibrarySyncManaging
     let synthetic: Bool
+    let outboxRoot: URL
 }
 enum HostSyncFactory {
     static func make(library: ProfileLibrary, root: URL) throws -> HostSyncSetup {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_SYNC"] == "1",
            UUID(uuidString: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"] ?? "") != nil {
-            return HostSyncSetup(manager: try SyntheticSyncSetup.make(library: library, root: root), synthetic: true)
+            return HostSyncSetup(manager: try SyntheticSyncSetup.make(library: library, root: root), synthetic: true, outboxRoot: root.appendingPathComponent("synthetic-outbox"))
         }
         #endif
         #if VELUNE_CLOUD_SYNC && !targetEnvironment(simulator)
         guard let identifier = Bundle.main.object(forInfoDictionaryKey: "VeluneCloudContainer") as? String, identifier.hasPrefix("iCloud."),
               let group = Bundle.main.object(forInfoDictionaryKey: "VeluneSyncKeychainGroup") as? String,
-              !group.isEmpty, !group.contains("$(") else { return HostSyncSetup(manager: UnavailableLibrarySyncManager(), synthetic: false) }
+              !group.isEmpty, !group.contains("$(") else { return HostSyncSetup(manager: UnavailableLibrarySyncManager(), synthetic: false, outboxRoot: root.appendingPathComponent("sync")) }
         let deferred = DeferredLibrarySyncManager(library: library) {
             let container = CKContainer(identifier: identifier)
             let bootstrap = SyncBootstrapCoordinator(directory: CloudBootstrapDirectory(container: container),
@@ -30,9 +31,9 @@ enum HostSyncFactory {
                 HostCloudTransport(container: container, store: store, inbound: inbound, root: root.appendingPathComponent("sync-assets"))
             }
         }
-        return HostSyncSetup(manager: deferred, synthetic: false)
+        return HostSyncSetup(manager: deferred, synthetic: false, outboxRoot: root.appendingPathComponent("sync"))
         #else
-        return HostSyncSetup(manager: UnavailableLibrarySyncManager(), synthetic: false)
+        return HostSyncSetup(manager: UnavailableLibrarySyncManager(), synthetic: false, outboxRoot: root.appendingPathComponent("sync"))
         #endif
     }
 }
