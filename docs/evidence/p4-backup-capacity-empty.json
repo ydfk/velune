@@ -1,0 +1,134 @@
+{
+  "version": "0.24",
+  "date": "2026-12-11",
+  "baseCommit": "97e72c0b0e41c519a66d5fbefa010270a5a6a055",
+  "gitRemoteConfigured": false,
+  "scope": "bounded canonical v1 encoding, capacity error classification, and actual system file restore into empty isolated library",
+  "capacityReproduction": {
+    "log": "/private/tmp/velune-backup-capacity-red.log",
+    "tests": 2,
+    "failed": 2,
+    "reason": "129-profile archive reported invalidArchive; 129 selected IDs reported invalidSelection instead of capacity"
+  },
+  "swiftTests": {
+    "total": 234,
+    "moduleCounts": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 49,
+      "VeluneConfiguration": 144
+    },
+    "newFunctions": 5,
+    "capacitySuitePassed": 5,
+    "log": "/private/tmp/velune-v024-verification.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "xcodebuildProducts": 6,
+    "coreArchives": 3,
+    "goRaceAndVetPassed": true,
+    "unchangedBridgeRaceCacheUsed": true,
+    "independentFixedVectorPassed": true,
+    "appBundleChecksPassed": true,
+    "actualMacCABIProbePassed": true
+  },
+  "boundaryEvidence": {
+    "maximumProfiles": 128,
+    "overflowProfiles": 129,
+    "maximumPlaintextBytesAccepted": 67108864,
+    "maximumFileBytesRoundTrip": 67108948,
+    "oneMoreMetadataByteRejected": true,
+    "base64AndMetadataIncluded": true,
+    "canonicalJSONByteCompatibility": true,
+    "batchRestoreReopenAndUnselected": true,
+    "batchValidatorIsTestDouble": true,
+    "largeYAMLIsSyntheticASCII": true
+  },
+  "nativeUI": {
+    "status": "passed",
+    "path": ".build/backup-empty-library-ui.xcresult",
+    "log": "/private/tmp/velune-backup-empty-library-ui.log",
+    "plannedScenarios": 5,
+    "realSystemPanelsForColdRestore": true,
+    "physicalDeviceUsed": false,
+    "newInstallOrCrossDeviceVerified": false,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "xcodebuildExitCode": 0,
+    "scenarioResults": {
+      "BackupJourneyTests/testEncryptedExportRestoreAndRelaunch()": "Passed",
+      "BackupJourneyTests/testIndependentBackupWrongPasswordThenRestoreDarkLargeType()": "Passed",
+      "BackupSystemFilesTests/testSystemBackupRestoresIntoEmptyLibraryWithoutSelectingProfile()": "Passed",
+      "BackupSystemFilesTests/testSystemExportCancellationPreservesLibrary()": "Passed",
+      "BackupSystemFilesTests/testSystemSaveImportRestoreAndRelaunch()": "Passed"
+    },
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "visualReviewCompleted": true,
+    "screenshots": {
+      "docs/evidence/p4-backup-empty-restored.png": "71df09c4edddb9e8e5d3d6b12aab7a3166700ad479db6852a132681d5b8b6fe0",
+      "docs/evidence/p4-backup-capacity-dark-large.png": "5520dc261622e7efd5df1c6dbb674ec6ff6b61de168f53a2586b63d931c0a8c5"
+    },
+    "unconfiguredCloudBuildMetadataConfirmed": true
+  },
+  "notVerified": [
+    "actual 128-profile Mihomo parse batch",
+    "large real YAML/provider resource preparation",
+    "physical device peak memory/KDF power or time",
+    "uninstall reinstall/factory reset/new physical device",
+    "real iCloud Drive/third-party providers and security-scoped enforcement",
+    "Mac file panels/actual exchange/visual acceptance",
+    "all upgrade/downgrade paths",
+    "real CloudKit/Keychain cross-device and TUN",
+    "old-space queue preservation and management"
+  ],
+  "sourceSHA256": {
+    "Apple/App/BackupSettingsView.swift": "47a43bb14f2e17db41bb6611d4eb1a195bc5a2a631093c5e975a90d2bc6f6768",
+    "Sources/VeluneConfiguration/BackupArchive.swift": "125732d1ace95f87569bad48598b3ca769cfdc8554d0ba384332969fa7e171a0",
+    "Sources/VeluneConfiguration/LibraryBackup.swift": "929fc4d0d8cc30841a7b03b45d85c8d67423c4730cc56cd628a912488c798d4b",
+    "Tests/VeluneAppUITests/BackupSystemFilesTests.swift": "00cbe1757b2a0ad432fd2e356494d939f0e27103c0254d0ce414dc970ca8ede5",
+    "Tests/VeluneConfigurationTests/BackupCapacityTests.swift": "e3f777176be52b25f40a17878c6021e7d793567d2e266a6902e888cdefb527d0"
+  },
+  "emptyLibraryEvidence": {
+    "sourceAndTargetRootsDiffer": true,
+    "targetOfflineAutoSeedDisabled": true,
+    "targetEmptyConfirmedBeforeImport": true,
+    "restoreModeDefaultConfirmed": true,
+    "sourceAndRestoredIDsDisjoint": true,
+    "oneProfileAfterRelaunch": true,
+    "nextConnectionSelectionStillEmpty": true,
+    "iCloudNotEnabled": true
+  },
+  "actualSystemExportVerification": {
+    "cold": {
+      "bytes": 877,
+      "fileSHA256": "c7684fa8307d938a29d21ce670cb93fe29449e8327b1e0ed1323e7e8a4379e23",
+      "filename": "Velune System 1B8FAE62-4B2C-43C0-ABB8-C6C1B1C82CC2.velunebackup",
+      "mode": "0600",
+      "passed": true,
+      "profiles": 1,
+      "yamlSHA256": "004237ab6afc3c65e88e45e87782832991308af917a00fe97b59105fac54a10a",
+      "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+      "provider": "com.apple.FileProvider.LocalStorage",
+      "yamlMatchesNativeFixture": true
+    },
+    "append": {
+      "bytes": 877,
+      "fileSHA256": "d85292b5bed5adb534da2fca14bf31c93c04fe162fcb3209da2476b5a3d88ead",
+      "filename": "Velune System C92B755D-0633-4A37-89A3-867007171A15.velunebackup",
+      "mode": "0600",
+      "passed": true,
+      "profiles": 1,
+      "yamlSHA256": "004237ab6afc3c65e88e45e87782832991308af917a00fe97b59105fac54a10a",
+      "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+      "provider": "com.apple.FileProvider.LocalStorage",
+      "yamlMatchesNativeFixture": true
+    }
+  },
+  "productSHA256": {
+    ".build/backup-system-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune": "bffad905e9e6134054a213203c73801f4de861b68305eb89aa1a13975f131bbd",
+    ".build/backup-system-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune.debug.dylib": "3228287cd0f4284a6f64ab0dc63f5eae91a96087488a4da33c36d653bdb83efd",
+    ".build/backup-system-ui/Build/Products/Debug-iphonesimulator/Velune.app/__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+  }
+}

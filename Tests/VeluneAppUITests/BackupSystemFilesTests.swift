@@ -20,6 +20,35 @@ final class BackupSystemFilesTests: XCTestCase {
     }
     @MainActor func testSystemSaveImportRestoreAndRelaunch() throws {
         let app = try openBackup()
+        let filename = try saveSystemBackup(app)
+        let method = app.segmentedControls["backup-method"]
+        try reveal(method, in: app, upward: false); method.buttons["恢复"].tap()
+        try importAndRestore(app, filename: filename)
+        try checkRelaunch(app, profiles: 2)
+    }
+    @MainActor func testSystemBackupRestoresIntoEmptyLibraryWithoutSelectingProfile() throws {
+        let app = try openBackup()
+        let filename = try saveSystemBackup(app)
+        app.tabBars.buttons["配置"].tap()
+        let sourceIDs = profileRowIDs(app)
+        XCTAssertEqual(sourceIDs.count, 1)
+        app.terminate()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launchEnvironment.removeValue(forKey: "VELUNE_UI_TEST_OFFLINE")
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["配置"].waitForExistence(timeout: 15)); app.tabBars.buttons["配置"].tap()
+        XCTAssertTrue(app.staticTexts["还没有配置"].waitForExistence(timeout: 10))
+        XCTAssertTrue(profileRowIDs(app).isEmpty)
+        try navigateToBackup(app)
+        let restore = app.segmentedControls["backup-method"].buttons["恢复"]
+        expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: restore)
+        waitForExpectations(timeout: 10)
+        XCTAssertFalse(app.buttons["backup-export"].exists)
+        try importAndRestore(app, filename: filename)
+        let restoredIDs = try checkRelaunch(app, profiles: 1, expectedSelection: "选择配置")
+        XCTAssertTrue(sourceIDs.isDisjoint(with: restoredIDs))
+    }
+    @MainActor private func saveSystemBackup(_ app: XCUIApplication) throws -> String {
         try export(app)
         let filename = "Velune System " + UUID().uuidString
         let name = app.textFields["DOCPicker.filenameTextField"]
@@ -33,8 +62,9 @@ final class BackupSystemFilesTests: XCTestCase {
         XCTAssertTrue(save.isEnabled); save.tap()
         let saved = app.descendants(matching: .any)["backup-export-saved"].firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 15))
-        let method = app.segmentedControls["backup-method"]
-        try reveal(method, in: app, upward: false); method.buttons["恢复"].tap()
+        return filename
+    }
+    @MainActor private func importAndRestore(_ app: XCUIApplication, filename: String) throws {
         app.buttons["backup-choose-file"].tap()
         let browser = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
         XCTAssertTrue(browser.waitForExistence(timeout: 15))
@@ -49,7 +79,6 @@ final class BackupSystemFilesTests: XCTestCase {
         let completed = app.descendants(matching: .any)["backup-restored"].firstMatch
         XCTAssertTrue(completed.waitForExistence(timeout: 15))
         let restored = XCTAttachment(screenshot: app.screenshot()); restored.name = "System file restore completed"; restored.lifetime = .keepAlways; add(restored)
-        try checkRelaunch(app, profiles: 2)
     }
     @MainActor private func openBackup() throws -> XCUIApplication {
         let app = XCUIApplication()
@@ -58,10 +87,13 @@ final class BackupSystemFilesTests: XCTestCase {
         // 不设置受控备份开关：必须经过真实系统文件面板。
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
+        try navigateToBackup(app)
+        return app
+    }
+    @MainActor private func navigateToBackup(_ app: XCUIApplication) throws {
         XCTAssertTrue(app.tabBars.buttons["设置"].waitForExistence(timeout: 15)); app.tabBars.buttons["设置"].tap()
         let link = app.buttons["backup-settings-link"]
         XCTAssertTrue(link.waitForExistence(timeout: 10)); link.tap()
-        return app
     }
     @MainActor private func export(_ app: XCUIApplication) throws {
         for id in ["backup-export-password", "backup-export-confirmation"] {
@@ -81,15 +113,19 @@ final class BackupSystemFilesTests: XCTestCase {
         expectation(for: gone, evaluatedWith: bar)
         waitForExpectations(timeout: 10)
     }
-    @MainActor private func checkRelaunch(_ app: XCUIApplication, profiles: Int) throws {
+    @discardableResult @MainActor private func checkRelaunch(_ app: XCUIApplication, profiles: Int, expectedSelection: String = "Node UI fixture") throws -> Set<String> {
         app.terminate(); app.launch()
         XCTAssertTrue(app.tabBars.buttons["配置"].waitForExistence(timeout: 15)); app.tabBars.buttons["配置"].tap()
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "profile-row-")).allElementsBoundByIndex
-        XCTAssertEqual(Set(rows.map(\.identifier)).count, profiles)
+        let rows = profileRowIDs(app)
+        XCTAssertEqual(rows.count, profiles)
         app.tabBars.buttons["概览"].tap()
         let selected = app.descendants(matching: .any).matching(identifier: "next-connection-profile").firstMatch
         try reveal(selected, in: app)
-        XCTAssertTrue(selected.label.contains("Node UI fixture") || (selected.value as? String)?.contains("Node UI fixture") == true)
+        XCTAssertTrue(selected.label.contains(expectedSelection) || (selected.value as? String)?.contains(expectedSelection) == true)
+        return rows
+    }
+    @MainActor private func profileRowIDs(_ app: XCUIApplication) -> Set<String> {
+        Set(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "profile-row-")).allElementsBoundByIndex.map(\.identifier))
     }
     @MainActor private func reveal(_ target: XCUIElement, in app: XCUIApplication, upward: Bool = true) throws {
         for _ in 0..<12 {

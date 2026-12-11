@@ -115,7 +115,7 @@ struct BackupSettingsView: View {
                         .accessibilityIdentifier("backup-export-profile-" + profile.id.uuidString)
                 }
             } header: { Text("要备份的配置") } footer: {
-                Text("备份包含原始 YAML、订阅地址和收藏。连接状态与云同步密钥保留在本机。")
+                Text("备份包含原始 YAML、订阅地址和收藏。每次最多 \(BackupLimits.maximumProfiles) 份，内容较多时请分批备份。连接状态与云同步密钥保留在本机。")
             }.disabled(controller.isBusy)
             if !controller.profiles.isEmpty {
                 Section {

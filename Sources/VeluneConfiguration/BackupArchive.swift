@@ -23,7 +23,8 @@ public struct BackupArchive: Codable, Equatable, Sendable {
     }
     public func validate() throws {
         guard schemaVersion == 1 else { throw BackupError.unsupportedVersion }
-        guard !profiles.isEmpty, profiles.count <= BackupLimits.maximumProfiles,
+        guard profiles.count <= BackupLimits.maximumProfiles else { throw BackupError.limitExceeded }
+        guard !profiles.isEmpty,
               Set(profiles.map(\.profileID)).count == profiles.count,
               createdAt.timeIntervalSince1970.isFinite else { throw BackupError.invalidArchive }
         var estimatedBytes = 0
@@ -36,9 +37,24 @@ public struct BackupArchive: Codable, Equatable, Sendable {
     public func encoded() throws -> Data {
         try validate()
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
-        let data = try encoder.encode(self)
-        guard data.count <= BackupLimits.maximumPlaintextBytes else { throw BackupError.limitExceeded }
-        return data
+        let envelope = BackupArchiveEnvelope(schemaVersion: schemaVersion, id: id, createdAt: createdAt)
+        let template = try encoder.encode(envelope)
+        guard let marker = template.range(of: Data("\"profiles\":[]".utf8)) else { throw BackupError.storage }
+        // 空数组只出现在固定信封中；逐份追加，始终为右括号与后续字段预留容量。
+        let closingBracket = marker.upperBound - 1
+        let suffix = Data(template[closingBracket...])
+        var result = Data(template[..<closingBracket])
+        for (index, profile) in profiles.enumerated() {
+            try Task.checkCancellation()
+            let encoded = try encoder.encode(profile)
+            let separator = index == 0 ? 0 : 1
+            let remaining = BackupLimits.maximumPlaintextBytes - result.count - suffix.count - separator
+            guard remaining >= 0, encoded.count <= remaining else { throw BackupError.limitExceeded }
+            if separator != 0 { result.append(44) }
+            result.append(encoded)
+        }
+        result.append(suffix)
+        return result
     }
     public static func decode(_ data: Data) throws -> Self {
         guard !data.isEmpty, data.count <= BackupLimits.maximumPlaintextBytes else { throw BackupError.limitExceeded }
@@ -72,4 +88,12 @@ public struct BackupRestoreResult: Sendable {
     public let profileIDs: [UUID]
     public let joinedSync: Bool
     public let needsPreparation: [UUID]
+}
+
+// 与 v1 的排序键 JSON 保持相同信封，不把完整资料再交给一次性编码器。
+private struct BackupArchiveEnvelope: Encodable {
+    let schemaVersion: Int
+    let id: UUID
+    let createdAt: Date
+    let profiles: [LibrarySyncDocument] = []
 }

@@ -10,7 +10,8 @@ private struct StagedBackupProfile {
 
 extension ProfileLibrary {
     public func backupArchive(selecting ids: Set<UUID>) throws -> BackupArchive {
-        guard !ids.isEmpty, ids.count <= BackupLimits.maximumProfiles else { throw BackupError.invalidSelection }
+        guard !ids.isEmpty else { throw BackupError.invalidSelection }
+        guard ids.count <= BackupLimits.maximumProfiles else { throw BackupError.limitExceeded }
         let selected = try context.fetch(FetchDescriptor<StoredProfile>()).filter { ids.contains($0.id) }
             .sorted { $0.order == $1.order ? $0.id.uuidString < $1.id.uuidString : $0.order < $1.order }
         guard selected.count == ids.count else { throw ProfileLibraryError.notFound }
