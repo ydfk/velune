@@ -85,7 +85,7 @@ CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)
 
 资料归属、冻结加密版本与上传回执恢复见 [资料库协调器](LIBRARY_SYNC_COORDINATOR.md)。旧宿主至新宿主的合成库升级已经实测，仍需后续完整升级矩阵与真实账号验收。
 
-远端资料接收、认证因果时钟、冲突副本、墓碑及凭据恢复见 [远端应用](REMOTE_SYNC_APPLICATION.md)。旧宿主与新版的模拟器迁移验证入口为 scripts/verify-library-upgrade.py；需提供两个不同阶段的已签名模拟器宿主，只操作隔离的合成 UITests 目录。
+远端资料接收、认证因果时钟、冲突副本、墓碑及凭据恢复见 [远端应用](REMOTE_SYNC_APPLICATION.md)。旧宿主与新版的模拟器迁移验证入口为 scripts/verify-library-upgrade.py；需提供两个不同阶段的已签名模拟器宿主，只操作隔离的合成 UITests 目录。已有历史同步记录的插桩写库与当前原生验收使用 scripts/verify-retained-upgrade.py，产物区别、命令与边界见[历史覆盖安装记录](RETAINED_LIBRARY_UPGRADES.md)。
 
 正式同步界面、显式加入与会话协调见 [同步设置与生命周期](SYNC_SETTINGS_AND_LIFECYCLE.md)。默认构建不访问真实 CloudKit；启用正式入口需要显式编译条件、匹配签名能力、Info 模板和公共钥匙串组。配置范例为 Config/CloudSync.example.xcconfig，产物检查入口为 scripts/verify-cloud-build.py。
 

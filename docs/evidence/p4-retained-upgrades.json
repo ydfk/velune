@@ -1,0 +1,140 @@
+{
+  "passed": true,
+  "fixtureOnly": true,
+  "legacyInstrumented": true,
+  "latestHostSHA256": {
+    "Velune": "5dc91d9fb6a4dcb300ca7810aec6798debd2167e175fbacfd279cb905a053eaa",
+    "Velune.debug.dylib": "048c083fb6a724c504c5d48ec4462e3ad151ffb8f61e9d25f26193827ae4b7c1",
+    "__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+  },
+  "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+  "workspace": "/Volumes/WorkSSD/Projects/github-my/velune/.build/retained-upgrade-7fad751daaa349db9e272b2297209aa7",
+  "cases": [
+    {
+      "name": "v017",
+      "commit": "60f8a319e56cc0a377e9328c7e26dfaba0ee525e",
+      "fixtureSHA256": "c7ad2742a182a6a75e11d17887ad93d452054e0c2f78dc0a7a96f35d9c439fe3",
+      "instrumentedHostSHA256": {
+        "Velune": "571083a1cbe625881b47dd410ce7b830045a07dbd96d00ce4637b4aba6e8bc5e",
+        "Velune.debug.dylib": "8f2f8d99fe4a9aac69e40c3b91e80a65c7e5cddfe9f961d939d9ec0c1dbffdd3",
+        "__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+      },
+      "injectedModelSHA256": "225a624806acaa8bb2eb29af0d1c44732703f251c48f54582d6525acbbc55934",
+      "reusedCurrentCoreSHA256": "a4490e00ca79b9bf3a6caacc5563cc123946087f601cb1edfb669f4bdffae5f7",
+      "passed": true,
+      "rootID": "6B65D13C-59A8-4A45-ABE8-D8D09D75A736",
+      "result": "/Volumes/WorkSSD/Projects/github-my/velune/.build/retained-upgrade-7fad751daaa349db9e272b2297209aa7/v017/acceptance.xcresult",
+      "allHistoricalFieldsAndCiphertextPreserved": true,
+      "rawYAMLPreserved": true,
+      "addedColumns": {
+        "library/library.sqlite/ZSTOREDLIBRARYSYNCCONFLICT": {
+          "ZHANDLEDAT": []
+        }
+      },
+      "nativeTestsPassed": 1,
+      "beforeSnapshotSHA256": "381adea2cc10f0ef904445cd23a0e5174eda773b3b40d141e633e30bc27e8d75",
+      "afterSnapshotSHA256": "ef94a8b0858e4168e6d0b87657fa7ecde7f36fab187ba5be7569e27f87abf697"
+    },
+    {
+      "name": "v021",
+      "commit": "59b263d6aaed5ace91742e7c1dfa9c2dcbe75640",
+      "fixtureSHA256": "c7ad2742a182a6a75e11d17887ad93d452054e0c2f78dc0a7a96f35d9c439fe3",
+      "instrumentedHostSHA256": {
+        "Velune": "c7f7d5d00b10700ec52ddb0467e77737f4620c7eea8d646adc7ecee4dc709630",
+        "Velune.debug.dylib": "3ce532cedaa649aeab5d996edfe2cf332aba38ad1024fd736c2763db4c4d6a2c",
+        "__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+      },
+      "injectedModelSHA256": "c2577584d2c66c284c9ca81feadaa6a279528681aeff9275fb742246b2bad8b3",
+      "reusedCurrentCoreSHA256": "a4490e00ca79b9bf3a6caacc5563cc123946087f601cb1edfb669f4bdffae5f7",
+      "passed": true,
+      "rootID": "C46B4629-A243-492C-B1BF-444CF6CF9F57",
+      "result": "/Volumes/WorkSSD/Projects/github-my/velune/.build/retained-upgrade-7fad751daaa349db9e272b2297209aa7/v021/acceptance.xcresult",
+      "allHistoricalFieldsAndCiphertextPreserved": true,
+      "rawYAMLPreserved": true,
+      "addedColumns": {},
+      "nativeTestsPassed": 1,
+      "beforeSnapshotSHA256": "5585866b47ca62e66cb3a2a1fd438e032af1e29d77a5d54e1548f62f5b678f1a",
+      "afterSnapshotSHA256": "5585866b47ca62e66cb3a2a1fd438e032af1e29d77a5d54e1548f62f5b678f1a"
+    },
+    {
+      "name": "v024",
+      "commit": "7547418a1d9225334f848acd758352ef86cfb426",
+      "fixtureSHA256": "c7ad2742a182a6a75e11d17887ad93d452054e0c2f78dc0a7a96f35d9c439fe3",
+      "instrumentedHostSHA256": {
+        "Velune": "3328cbd154741d55a6064106f55905046b12148803147fa5bcf1b3b3f36ab6d6",
+        "Velune.debug.dylib": "edb5075143e2caa9b1de6f1aace2bbacd0cf0b61e66c2c6cad5170503b90ea8f",
+        "__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+      },
+      "injectedModelSHA256": "e5a072c158e8f8fd4eaedabd0e2924370b40e87b2f555259b34e39bf7e2d4893",
+      "reusedCurrentCoreSHA256": "a4490e00ca79b9bf3a6caacc5563cc123946087f601cb1edfb669f4bdffae5f7",
+      "passed": true,
+      "rootID": "EC9FA715-F2B6-40B2-8E19-B648A56796D8",
+      "result": "/Volumes/WorkSSD/Projects/github-my/velune/.build/retained-upgrade-7fad751daaa349db9e272b2297209aa7/v024/acceptance.xcresult",
+      "allHistoricalFieldsAndCiphertextPreserved": true,
+      "rawYAMLPreserved": true,
+      "addedColumns": {},
+      "nativeTestsPassed": 1,
+      "beforeSnapshotSHA256": "ed7155b4e609a6e966d351eec7160d28474b5cbd0adca61e90b6970e37b99ad9",
+      "afterSnapshotSHA256": "ed7155b4e609a6e966d351eec7160d28474b5cbd0adca61e90b6970e37b99ad9"
+    }
+  ],
+  "version": "0.26",
+  "date": "2026-12-11",
+  "baseCommit": "b88ffb0370c39bfbaf4bea8eb984110da46155b0",
+  "gitRemoteConfigured": false,
+  "productionSourcesChanged": false,
+  "swiftTests": {
+    "count": 244,
+    "status": "inherited from unchanged production source v0.25; not rerun",
+    "log": "/private/tmp/velune-v025-verification.log"
+  },
+  "testBuild": {
+    "passed": true,
+    "command": "xcodebuild build-for-testing",
+    "log": "/private/tmp/velune-retained-upgrade-test-build.log"
+  },
+  "matrixLog": "/private/tmp/velune-v026-retained-upgrades.log",
+  "earlyPristineHost": {
+    "passed": true,
+    "fixtureOnly": true,
+    "legacyHostSHA256": "858bb16e71fd66b1489599f05eade3ac36fbe2f767af13fb147af9a0b72ba190",
+    "updatedHostSHA256": "fd91e05e5dbc6e27e2065d9b6aa6dd5908fc98d38799eca2bcdd7b2415c167d5",
+    "profileMetadataPreserved": true,
+    "selectedProfilePreserved": true,
+    "dirtyMarkerPreserved": true,
+    "rawYAMLHashesPreserved": true,
+    "newCredentialReferenceIsNil": true,
+    "newSyncTablesEmpty": [
+      "ZSTOREDLIBRARYSYNCMEMBERSHIP",
+      "ZSTOREDLIBRARYSYNCEXPORT",
+      "ZSTOREDLIBRARYSYNCREPLICA",
+      "ZPENDINGCREDENTIALCLEANUP",
+      "ZSTOREDLIBRARYSYNCCONFLICT"
+    ],
+    "noAutomaticEnrollment": true,
+    "profileCount": 1
+  },
+  "scope": "current iOS simulator host, populated instrumented legacy SwiftData/transport + early pristine base-library coverage",
+  "notVerified": [
+    "all historical commits or sequential upgrades",
+    "downgrades or concurrent old/new app use",
+    "filled conflict/confirmed/retired history migration",
+    "real credential migration",
+    "CKSyncEngine authentic state replay or ciphertext authentication",
+    "crash/disk-full/protected-file migration",
+    "physical devices, real TUN, iCloud or Keychain sync",
+    "Mac visual/file exchange",
+    "queue preservation package, restore and conditional cleanup"
+  ],
+  "sourceSHA256": {
+    "scripts/verify-retained-upgrade.py": "7e551375b5b7f4e8d5baa5923cb10bc31252fd6aa6c4c3a7304c89ca9cfc1ad9",
+    "scripts/verify-library-upgrade.py": "abc8bd4245e1664f8d83fb83bc306f3c5eb2ff232901b8c89e719e027d7683b3",
+    "Tests/UpgradeFixtures/RetainedUpgradeFixture.swift": "c7ad2742a182a6a75e11d17887ad93d452054e0c2f78dc0a7a96f35d9c439fe3",
+    "Tests/VeluneAppUITests/RetainedUpgradeJourneyTests.swift": "44aa4079952cb80fbed31bf047963da0124ac5947dc8439eb5370a415dbf5880"
+  },
+  "harnessCorrection": {
+    "failureBeforeLegacySeed": "system Python tarfile lacks filter argument",
+    "fix": "validate only regular files/directories and reject paths outside fresh source root before extraction",
+    "productFailure": false
+  }
+}
