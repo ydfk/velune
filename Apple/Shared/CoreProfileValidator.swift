@@ -12,13 +12,16 @@ enum CoreProfileValidationError: Error, LocalizedError {
     }
 }
 
-actor CoreProfileValidator: ProfileValidating {
+actor CoreProfileValidator: ProfileValidating, BackupProfileValidating {
     private let preparer: CoreConfigurationPreparer
 
-    init(directory: URL) throws {
-        preparer = try CoreConfigurationPreparer(directory: directory)
+    init(directory: URL, fetcher: any ResourceFetching = SubscriptionDownloader()) throws {
+        preparer = try CoreConfigurationPreparer(directory: directory, fetcher: fetcher)
     }
 
+    func validateForBackupRestore(_ content: Data) async throws -> BackupValidationResult {
+        try await preparer.validateForOfflineRestore(content)
+    }
     func validate(_ content: Data) async throws {
         _ = try await preparer.prepare(content)
     }

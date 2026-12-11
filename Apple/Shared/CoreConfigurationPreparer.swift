@@ -44,6 +44,19 @@ actor CoreConfigurationPreparer {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
 
+    // 恢复只校验原文与资源清单，不下载 provider，也不建立运行配置。
+    func validateForOfflineRestore(_ content: Data) async throws -> BackupValidationResult {
+        guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw CoreProfileValidationError.invalidConfiguration }
+        try Task.checkCancellation()
+        let data = try await Self.callCore(content, workspace: nil)
+        let plan = try JSONDecoder().decode(CoreResourcePlan.self, from: data)
+        guard plan.schemaVersion == 1, plan.resources.count <= SnapshotResources.maximumCount,
+              Set(plan.resources.map(\.filename)).count == plan.resources.count else { throw ResourcePreparationError.invalidResource }
+        if !plan.resources.isEmpty { return .needsResources }
+        _ = try await prepare(content)
+        return .ready
+    }
+
     func prepare(_ content: Data, localResources: [String: Data] = [:]) async throws -> PreparedConfiguration {
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else {
             throw CoreProfileValidationError.invalidConfiguration

@@ -9,7 +9,7 @@ import CloudKit
         #if os(macOS)
         WindowGroup { rootView.frame(minWidth: 720, minHeight: 520) }.defaultSize(width: 960, height: 680)
         Settings {
-            NavigationStack { VeluneSettingsView(sync: model.sync) }
+            NavigationStack { VeluneSettingsView(model: model) }
                 .frame(minWidth: 460, minHeight: 420)
                 .task {
                     await model.load()

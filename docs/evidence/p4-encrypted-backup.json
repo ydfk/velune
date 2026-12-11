@@ -1,0 +1,281 @@
+{
+  "date": "2026-12-11",
+  "version": "0.22",
+  "stage": "P4 encrypted profile backup and append-only offline restore",
+  "baseCommit": "59b263d6aaed5ace91742e7c1dfa9c2dcbe75640",
+  "gitRemoteConfigured": false,
+  "swiftTests": {
+    "total": 229,
+    "moduleCounts": {
+      "VeluneTunnel": 41,
+      "VeluneSync": 49,
+      "VeluneConfiguration": 139
+    },
+    "newFunctions": 15,
+    "log": "/private/tmp/velune-v022-release-verification.log",
+    "followupLog": "/private/tmp/velune-v022-cancellation-confirmation.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "includes": [
+      "Swift tests",
+      "independent backup vector",
+      "Go race/vet (unchanged bridge cached)",
+      "three arm64 core archives",
+      "six Apple products",
+      "extension bundle checks",
+      "actual Mac Swift-C-Go runtime"
+    ],
+    "followupChecks": [
+      "Bundle verifier gained document-type/fixture checks after full script and was run separately against both current default and Cloud-enabled hosts.",
+      "Go vector helper was gofmt-formatted after full script; independent vector verifier rerun passed. No product source changed.",
+      "Strengthened the existing cancellation test to perform another real restore after cancellation. All 229 Swift tests rerun passed. Only this test source changed; product and native UI sources remained identical."
+    ]
+  },
+  "independentVector": {
+    "fixture": "Tests/VeluneConfigurationTests/Fixtures/backup-v1-vector.json",
+    "fixtureSHA256": "bd10a50005a1deb0b3141ab83194b0f72bc3b94b6e7e1c12e9175725ab557e70",
+    "generator": "Prototypes/CLI/BackupVector/main.go",
+    "verifier": "scripts/verify-backup-vector.py",
+    "goAESGCMAndPBKDF2Matches": true,
+    "pythonPBKDF2Matches": true,
+    "macSystemCryptoMatches": true,
+    "iOSSimulatorSystemCryptoMatches": true,
+    "passwordIsPublicSyntheticFixture": true
+  },
+  "nativeProbe": {
+    "passed": 14,
+    "failed": 0,
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "reportLines": [
+      "Core: 公开接口启停通过",
+      "Runtime: 配置加载、超时、停止与重启通过",
+      "Library: 实际内核校验、导入、编辑与删除通过",
+      "Resources: 合成资源准备、快照读回与实际内核加载通过",
+      "Preparation: 准备缓存复用、目录、过期回退与版本失效通过",
+      "Controls: 实际内核分页、节点选择、模式与离线预选应用通过",
+      "RemoteApply: 远端恢复、因果时钟、冲突副本与重放通过",
+      "LibrarySync: 资料归属、冻结密文、父版本及丢回执恢复通过",
+      "Bootstrap: 可同步钥匙串属性、密钥保护与晚到引导通过",
+      "CloudTransport: SDK 资产、候选重开、回执、冲突保留及重放恢复通过",
+      "SyncJournal: 变更日志、加密队列重开、旧回执保护与墓碑通过",
+      "Keychain: 合成来源的保存、读取与删除通过",
+      "Cipher: 认证加密往返通过",
+      "Backup: 独立备份向量、系统解密、批量恢复与离线资源检查通过"
+    ],
+    "buildLog": "/private/tmp/velune-backup-probe-final-build.log",
+    "realCloudContainerCreated": false,
+    "realSystemTunnelStarted": false
+  },
+  "nativeUI": {
+    "status": "passed",
+    "initialQA": {
+      "path": ".build/backup-initial-ui.xcresult",
+      "passed": 2,
+      "failed": 0,
+      "screenshotsInspected": true
+    },
+    "finalQA": {
+      "path": ".build/backup-final-ui.xcresult",
+      "log": "/private/tmp/velune-backup-final-ui.log",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "xcodebuildExitCode": 0,
+      "summary": ".build/backup-final-ui-summary.json"
+    },
+    "systemFilePanelsReplacedByControlledSyntheticFiles": true,
+    "actualCryptoLibraryAndCoreUsed": true,
+    "physicalDeviceUsed": false,
+    "distinctPassedScenarios": 13,
+    "scenarioResults": {
+      "BackupJourneyTests/testEncryptedExportRestoreAndRelaunch()": "Passed",
+      "BackupJourneyTests/testIndependentBackupWrongPasswordThenRestoreDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testConflictRecoveryDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testConflictRecoveryRetentionAndPersistence()": "Passed",
+      "ConfigurationJourneyTests/testImportPersistsAcrossRelaunchAndCanBeDeleted()": "Passed",
+      "ConfigurationJourneyTests/testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting()": "Passed",
+      "ConfigurationJourneyTests/testRemoteCollectionsRefreshAndRunningSnapshotNotice()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionDarkLargeType()": "Passed",
+      "ConfigurationJourneyTests/testSyncSelectionManualCheckAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement()": "Passed",
+      "ConfigurationJourneyTests/testUnconfiguredBuildDoesNotOfferCloudWrites()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryAndRelaunch()": "Passed",
+      "ConfigurationJourneyTests/testUploadCollisionRecoveryDarkLargeType()": "Passed"
+    },
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "finalVisualReviewCompleted": true,
+    "visualReviewRounds": 2,
+    "screenshots": {
+      "docs/evidence/p4-encrypted-backup-light.png": "cfc9f0a8a110d9182335dcb3e0ddfe9a2ed9366f0ea2bd9192976ef8f5530fde",
+      "docs/evidence/p4-encrypted-backup-dark-large.png": "9d08e2a552a7600e287a8dc94aaba1f8979b4d66e3be8ff916890d33e2b91c35"
+    },
+    "productSHA256": {
+      ".build/backup-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune": "71c391cd1ce8386dfa742a579055bf63a48374efa04cb0f2c1d4586645cf29f7",
+      ".build/backup-ui/Build/Products/Debug-iphonesimulator/Velune.app/Velune.debug.dylib": "6b4faaf80eab5fa262284f7b2ec1c127bb4d917209baf71655d6946b69a487b0",
+      ".build/backup-ui/Build/Products/Debug-iphonesimulator/Velune.app/__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+    }
+  },
+  "cloudEnabledBuilds": [
+    {
+      "bundle": {
+        "platform": "ios",
+        "host": "dev.velune",
+        "provider": "dev.velune.tunnel",
+        "extensionPath": "PlugIns/Velune-iOS-Tunnel.appex",
+        "architectures": [
+          "arm64"
+        ],
+        "backupDocumentType": "dev.velune.backup",
+        "testBackupFixtureAbsent": true,
+        "signingAndActivationVerified": false
+      },
+      "cloud": {
+        "platform": "ios",
+        "container": "iCloud.dev.velune.prototype",
+        "keychainGroupExpanded": true,
+        "backgroundModePresent": true,
+        "signingVerified": false,
+        "cloudNetworkVerified": false
+      }
+    },
+    {
+      "bundle": {
+        "platform": "macos",
+        "host": "dev.velune",
+        "provider": "dev.velune.tunnel",
+        "extensionPath": "Contents/Library/SystemExtensions/dev.velune.tunnel.systemextension",
+        "architectures": [
+          "arm64"
+        ],
+        "backupDocumentType": "dev.velune.backup",
+        "testBackupFixtureAbsent": true,
+        "signingAndActivationVerified": false
+      },
+      "cloud": {
+        "platform": "macos",
+        "container": "iCloud.dev.velune.prototype",
+        "keychainGroupExpanded": true,
+        "backgroundModePresent": false,
+        "signingVerified": false,
+        "cloudNetworkVerified": false
+      }
+    }
+  ],
+  "defaultHostMetadata": {
+    "bothPlatformsPassed": true,
+    "documentType": "dev.velune.backup",
+    "extension": "velunebackup",
+    "testBackupFixtureAbsent": true,
+    "declarationsMatchCloudTemplates": true
+  },
+  "fileFormat": {
+    "version": 1,
+    "magic": "VELUNEBK",
+    "headerBytes": 68,
+    "headerIsAAD": true,
+    "kdf": "PBKDF2-HMAC-SHA256",
+    "iterations": 600000,
+    "keyBytes": 32,
+    "saltBytes": 32,
+    "cipher": "AES-256-GCM",
+    "nonceBytes": 12,
+    "tagBytes": 16,
+    "maximumPlaintextBytes": 67108864,
+    "maximumFileBytes": 67108948,
+    "maximumProfiles": 128,
+    "maximumYAMLBytes": 4194304,
+    "maximumPasswordUTF8Bytes": 1024,
+    "newPasswordMinimumCharacters": 12,
+    "passwordNormalization": "NFC; whitespace and case preserved",
+    "jsonDateEpoch": "2001-01-01T00:00:00Z"
+  },
+  "behavior": [
+    "selected complete snapshot or explicit failure; no silent missing credential/raw omission",
+    "new identifiers and raw revisions; original selection/runtime unchanged",
+    "favorites, pins, sort and relative order preserved",
+    "default local-only restore, explicit scope-fenced opt-in to sync",
+    "no subscription refresh or provider download during restore",
+    "provider raw restored with needsResources; contents remain unvalidated until preparation",
+    "durable external-write cleanup intents before metadata insertion",
+    "single metadata commit for selected batch, rollback and reopen cleanup on failure",
+    "scope/cancellation rechecked after offline validation",
+    "cancel drains worker; committed receipt survives late cancellation",
+    "coordinated file read, no-follow descriptor, bounded regular-file checks",
+    "production export hands in-memory ciphertext to system FileDocument; no app plaintext temporary file"
+  ],
+  "testedFailureCases": [
+    "wrong password",
+    "ciphertext/salt/nonce/tag tampering",
+    "unknown version/algorithm/rounds",
+    "truncation/trailing bytes/length overflow",
+    "Unicode normalization and whitespace",
+    "empty/short/oversize passwords",
+    "symlink/FIFO/directory/remote-host URL/oversize sparse input",
+    "missing credential and altered raw digest",
+    "second credential write failure with no partial restore",
+    "cleanup failure and reopen retry",
+    "scope changes during validation with local-only restore still allowed",
+    "cancellation during validation",
+    "late cancellation after committed restore while callback is draining"
+  ],
+  "localSchema": "No new SwiftData columns or tables; reuse existing cleanup journals.",
+  "historicalEvidence": {
+    "legacyHostUpgrade": "v0.19 single local fixture, not freshly rerun here"
+  },
+  "notVerified": [
+    "actual system fileExporter/fileImporter panels and Files/iCloud Drive providers",
+    "external security-scoped document permissions and actual provider coordination/cancellation",
+    "final exported file permissions and system/provider cache cleanup",
+    "Mac visual acceptance and actual file exchange",
+    "manual VoiceOver traversal",
+    "128-profile and 64-MiB upper bound memory/performance",
+    "physical-device KDF time and power",
+    "complete old-version upgrade/downgrade and new-device matrix",
+    "registered paid-team capabilities and real two-device CloudKit/Keychain",
+    "real iPhone TUN and Mac system extension activation",
+    "old-space queue preservation bundles, management and history cleanup"
+  ],
+  "sourceSHA256": {
+    "Apple/App/BackupCopy.swift": "26da8fcfcaca910ad02023d9747f3523abf2147c56dff7889cc891ad4ecd8f2c",
+    "Apple/App/BackupDocument.swift": "bc545cf3e99f57590062daaa3d4bc7b190c1e58887118da17c23fbd7376e5b0d",
+    "Apple/App/BackupSettingsView.swift": "b21c507306366f5910a8a75605a36a5f2c9480ee855f1730fc9e1e88d500dcc4",
+    "Apple/App/SyntheticBackupFiles.swift": "7228b856dddc8afcbd21b33b9ce4f2d2feb9a94e63bd57ba27e830d15d0ca246",
+    "Apple/App/VeluneApp.swift": "3d4be7ce46324fc33e87de262585fe7d5b806720d2207908c50b9b78f231d5d0",
+    "Apple/App/VeluneAppModel.swift": "b2b82347ef850c444a57b39c6ea3555d4fa77e20d14c10592de0650719ce2d24",
+    "Apple/App/VeluneRootView.swift": "f95b9a15bdff5cc26ee67d78984a2fc25e1295ba2c6db06a451ee29a80a93ed3",
+    "Apple/Shared/CoreConfigurationPreparer.swift": "8eabb2a8be474417c7edda16c5dba08c52d651d5629d3619255a57799e3bd712",
+    "Apple/Shared/CoreProfileValidator.swift": "ffa43b49692e153d337b5dfdd894baf3e2366203cd46ea7b7f1308f8275da938",
+    "Config/Prototype.xcconfig": "17479f7e4f03b346071455f5afc5ab039fa56f43f0f147353af67353cc664933",
+    "Config/Velune-Cloud-iOS.plist": "a03fbbac80a4f1b7dab490260efc0b0847290638a5ce38f06d6c696db6e03262",
+    "Config/Velune-Cloud-macOS.plist": "433ff5dd3870d8bbac221efdce3b4edbcd9f6d6f1e9566573954db750936c28a",
+    "Config/Velune-iOS.plist": "6b4835e8788aa9ead2e9e487def3e9fe205881b8006050f3aaafc2f1dca912d5",
+    "Config/Velune-macOS.plist": "6b4835e8788aa9ead2e9e487def3e9fe205881b8006050f3aaafc2f1dca912d5",
+    "Package.swift": "1c9efb61ecc61addad188b5998c33474e34c20d6c1ba6cf0e78b186d5be9135c",
+    "Prototypes/Apple/BackupProbe.swift": "35bb61ab9bc6bdadc35324a5dfe9434b2d80a97ca9ea91c8b3498147bc696b37",
+    "Prototypes/Apple/VelunePrototypeApp.swift": "d5564fe46712066bc27001097b721ebb2ad4ba21f64da09c5e63b9017f693b48",
+    "Prototypes/CLI/BackupVector/main.go": "c2b480cb7832c2066e694ee7ca57cffe36eb7020185e703c07c92e91581e763e",
+    "Sources/VeluneConfiguration/BackupArchive.swift": "18f887bea25b35e700899e9c65ab59dddc79211a03d8b6078a24a8b8dd77a71f",
+    "Sources/VeluneConfiguration/BackupCipher.swift": "2c64e7e6140bc047cddee8e96f90a54619d6f783bff516591f2822c983932cde",
+    "Sources/VeluneConfiguration/BackupController.swift": "ca832934d7bf559e15af6f17b22486d9824c16de7cb9937f39387b3192e12667",
+    "Sources/VeluneConfiguration/BackupFileAccess.swift": "01c9b89f8c77fe26a806d84ccc065b94ea662e253792d2f684c67a0859185d6e",
+    "Sources/VeluneConfiguration/BackupFileReader.swift": "2ecd3ea573c0407c47fbcc13826650ecbd5f1e971b614212685db941dbe67f94",
+    "Sources/VeluneConfiguration/BackupKeyDerivation.swift": "af343f100ac8d08bbe8f4ffec26bdc5a1c6e7fbefc24f2f79e872a4940b86ebe",
+    "Sources/VeluneConfiguration/BackupService.swift": "b13a9f999c462b7a792a50e188df0c6c2bd00a8403130987bd7c2c2b446133e3",
+    "Sources/VeluneConfiguration/LibraryBackup.swift": "4ee6bdf2c735044a561ea20a09b12655bc0d22249de4037fd6e435b52f1c1b60",
+    "Tests/VeluneAppUITests/BackupJourneyTests.swift": "7c53db0617a60223a1cf0fc8ac08a2cfb008e7a4edbdcfc16e800b7dddf5d6aa",
+    "Tests/VeluneConfigurationTests/BackupCipherTests.swift": "29b3b2aad6526e4c8ea1cc9acc44e607c4ebed9f72f134f8021278649e44e497",
+    "Tests/VeluneConfigurationTests/BackupConcurrencyTests.swift": "eba76457a060b1fa7880f38b3911138acc67b91b903a1b9d2b69358da7fde145",
+    "Tests/VeluneConfigurationTests/Fixtures/backup-v1-vector.json": "bd10a50005a1deb0b3141ab83194b0f72bc3b94b6e7e1c12e9175725ab557e70",
+    "Tests/VeluneConfigurationTests/LibraryBackupTests.swift": "75c331009a2172f98d632033f54c8ea809aec439c10824784a5c5cff0e536c63",
+    "Tests/VeluneConfigurationTests/LibraryInboundFixtures.swift": "4d69eb90073523e831c5995a08128077c54588c6c5179114b6a56bb6df741592",
+    "VelunePrototype.xcodeproj/project.pbxproj": "fed95dacee95f4cc2ad67e6537c1dd937bf4e2647e2b5ffc786478652ad82bd6",
+    "scripts/generate-prototype-project.py": "2a98c505cba55758cbe3d95be48e64e23a1acee48ff4d00ce48b68e8017fbbb9",
+    "scripts/verify-app-bundle.py": "a925ae55edd23e711ff49224b775a6d9c419b99966d122ff058b368bb847f2ed",
+    "scripts/verify-backup-vector.py": "c022a9238e7a455aaaa457d67f5c283dfb1551e6281ce3207cef2231e350c560",
+    "scripts/verify-local.sh": "e999da0d7d1252d59f07903e89ef7dd7dda5f9b79988869f527cf2dee0beb249"
+  }
+}

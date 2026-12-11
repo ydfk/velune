@@ -58,7 +58,7 @@ struct VeluneRootView: View {
                                   profileID: model.nodeProfileID, profileRevisionID: model.nodeProfileRevisionID,
                                   tunnelIsActive: model.tunnel.canDisconnect, synthetic: model.isSyntheticNodeSession)
         case .profiles: ProfileListView(model: model)
-        case .settings: VeluneSettingsView(sync: model.sync)
+        case .settings: VeluneSettingsView(model: model)
         }
     }
 }
@@ -116,6 +116,7 @@ struct VeluneOverviewView: View {
                         Text("选择配置").tag(nil as UUID?)
                         ForEach(model.profiles) { Text($0.name).tag(Optional($0.id)) }
                     }
+                    .accessibilityIdentifier("next-connection-profile")
                     .disabled(model.isBusy)
                     if let running = model.running { LabeledContent("正在使用", value: running.name) }
                 }
@@ -148,13 +149,20 @@ struct VeluneOverviewView: View {
 }
 
 struct VeluneSettingsView: View {
-    @Bindable var sync: SyncSettingsController
+    @Bindable var model: VeluneAppModel
     var body: some View {
         Form {
             Section("同步") {
-                NavigationLink { SyncSettingsView(controller: sync) } label: {
-                    LabeledContent("iCloud", value: SyncSettingsCopy.title(sync.state.phase))
+                NavigationLink { SyncSettingsView(controller: model.sync) } label: {
+                    LabeledContent("iCloud", value: SyncSettingsCopy.title(model.sync.state.phase))
                 }.accessibilityIdentifier("sync-settings-link")
+            }
+            Section("资料") {
+                if let service = model.backupService {
+                    NavigationLink { BackupSettingsView(service: service) { await model.backupDidRestore() } } label: {
+                        Label("备份与恢复", systemImage: "externaldrive")
+                    }.accessibilityIdentifier("backup-settings-link")
+                } else { Label("正在载入备份功能…", systemImage: "externaldrive").foregroundStyle(.secondary) }
             }
             Section("关于") {
                 LabeledContent("Velune", value: "0.1.0")

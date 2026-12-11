@@ -8,6 +8,7 @@ import Observation
     let offlineCatalog = OfflineCatalogController()
     let preselection = PreselectionController()
     let sync = SyncSettingsController()
+    private(set) var backupService: BackupService?
     var preparationNotice: String?
     var runningLibraryState = RunningProfileLibraryState.unchanged
     var conflictRecoveries: [ConflictRecoverySummary] = []
@@ -138,6 +139,7 @@ import Observation
             } catch { errorMessage = "合成节点测试未能启动。" }
         }
         #endif
+        if let library { backupService = BackupService(library: library) }
     }
 
     @discardableResult
@@ -241,6 +243,10 @@ import Observation
             } else { cachedRunningIdentity = nil; cachedRunningSourceRevision = nil }
         }
         runningLibraryState = .evaluate(profileID: identity.profileID, sourceRevisionID: cachedRunningSourceRevision, profiles: profiles)
+    }
+    func backupDidRestore() async {
+        do { try await reload() }
+        catch { errorMessage = AppErrorText.message(error) }
     }
     private func reload() async throws {
         do {

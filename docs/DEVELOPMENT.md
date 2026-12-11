@@ -8,7 +8,7 @@
 
     scripts/verify-local.sh
 
-该命令执行 Swift 测试、Go race/vet、三平台 arm64 静态库、iOS/Mac App 和隧道扩展构建，以及 Mac CLI 实际调用。不会安装真实设备、激活系统 VPN 或上传配置。
+该命令执行 Swift 测试、独立 Go/Python 加密备份向量、Go race/vet、三平台 arm64 静态库、iOS/Mac App 和隧道扩展构建，以及 Mac CLI 实际调用。不会安装真实设备、激活系统 VPN 或上传配置。
 
 首次需要下载固定依赖。只读原始模块，通过独立源码副本应用 [必要并发补丁](CORE_PATCH.md)。不要把直接 go test 的原始上游结果当成补丁版结果。
 
@@ -16,6 +16,7 @@
 
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
     python3 scripts/test-swift.py
+    python3 scripts/verify-backup-vector.py
     scripts/core-go.sh test -race -tags no_easytier,with_low_memory ./...
     scripts/core-go.sh vet -tags no_easytier,with_low_memory ./...
     scripts/build-core-probe.sh macos
@@ -93,3 +94,5 @@ CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)
 上传重试及历史相同密文阻塞恢复见 [上传重放恢复](UPLOAD_REPLAY_RECOVERY.md)。
 
 不同密文碰撞的显式恢复、退休导出与重开顺序见 [碰撞恢复](UPLOAD_COLLISION_RECOVERY.md)。
+
+加密备份与恢复的协议、离线检查和事务见 [实现记录](BACKUP_RESTORE_IMPLEMENTATION.md)，执行顺序见 [备份方案](BACKUP_RESTORE_DESIGN.md)。Swift 固定向量由独立 Go 标准库生成，verify-backup-vector.py 同时以 Python 标准库复核 KDF；不要随意重生成并覆盖既有 v1 夹具。Probe 的第 14 项执行实际核心与备份业务，原生 BackupJourneyTests 使用显式隔离文件代替系统文件面板；不将它计为 Files/iCloud Drive 实际验收。

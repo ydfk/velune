@@ -24,6 +24,7 @@ private struct PrototypeView: View {
     @State private var bootstrapResult = "待验证"
     @State private var transportResult = "待验证"
     @State private var journalResult = "待验证"
+    @State private var backupResult = "待验证"
     @State private var cipherResult = "待验证"
     @State private var cloudResult = "待配置 CloudKit 容器和签名能力"
     @State private var running = false
@@ -50,6 +51,7 @@ private struct PrototypeView: View {
                     LabeledContent("资料同步链路", value: pipelineResult)
                     LabeledContent("远端资料应用", value: inboundResult)
                     LabeledContent("本机钥匙串", value: keychainResult)
+                    LabeledContent("加密备份与恢复", value: backupResult)
                     LabeledContent("配置加密", value: cipherResult)
                         .accessibilityIdentifier("cipher-result")
                     Button("执行本机验证", action: runChecks)
@@ -116,6 +118,7 @@ private struct PrototypeView: View {
             bootstrapResult = await BootstrapKeychainProbe.run()
             pipelineResult = await LibrarySyncPipelineProbe.run()
             inboundResult = await LibraryInboundProbe.run()
+            backupResult = await BackupProbe.run()
             keychainResult = KeychainProbe.run()
             do {
                 let key = SymmetricKey(size: .bits256), keyID = UUID()
@@ -126,7 +129,7 @@ private struct PrototypeView: View {
             } catch {
                 cipherResult = "加密验证失败"
             }
-            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nPreparation: \(preparationResult)\nControls: \(controlResult)\nRemoteApply: \(inboundResult)\nLibrarySync: \(pipelineResult)\nBootstrap: \(bootstrapResult)\nCloudTransport: \(transportResult)\nSyncJournal: \(journalResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\n"
+            let report = "Core: \(coreResult)\nRuntime: \(runtimeResult)\nLibrary: \(libraryResult)\nResources: \(resourceResult)\nPreparation: \(preparationResult)\nControls: \(controlResult)\nRemoteApply: \(inboundResult)\nLibrarySync: \(pipelineResult)\nBootstrap: \(bootstrapResult)\nCloudTransport: \(transportResult)\nSyncJournal: \(journalResult)\nKeychain: \(keychainResult)\nCipher: \(cipherResult)\nBackup: \(backupResult)\n"
             if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 do {
                     try report.write(to: directory.appendingPathComponent("probe-result.txt"), atomically: true, encoding: .utf8)

@@ -16,6 +16,14 @@ def check(bundle, platform):
     main = read_plist(contents / "Info.plist")
     if main.get("CFBundleIdentifier") != "dev.velune":
         raise ValueError("host bundle identifier mismatch")
+    declarations = main.get("UTExportedTypeDeclarations", [])
+    backups = [item for item in declarations if item.get("UTTypeIdentifier") == "dev.velune.backup"]
+    if len(backups) != 1 or "public.data" not in backups[0].get("UTTypeConformsTo", []):
+        raise ValueError("encrypted backup document type missing")
+    if "velunebackup" not in backups[0].get("UTTypeTagSpecification", {}).get("public.filename-extension", []):
+        raise ValueError("encrypted backup extension missing")
+    if any(bundle.rglob("backup-v1-vector.json")):
+        raise ValueError("test backup fixture must not ship in the production host")
     if platform == "macos":
         extension = contents / "Library/SystemExtensions/dev.velune.tunnel.systemextension"
         info = read_plist(extension / "Contents/Info.plist")
@@ -42,6 +50,7 @@ def check(bundle, platform):
         raise ValueError("unexpected extension architecture")
     print(json.dumps({"platform": platform, "host": main["CFBundleIdentifier"], "provider": info["CFBundleIdentifier"],
                       "extensionPath": str(extension.relative_to(bundle)), "architectures": architectures,
+                      "backupDocumentType": "dev.velune.backup", "testBackupFixtureAbsent": True,
                       "signingAndActivationVerified": False}, indent=2))
 
 if __name__ == "__main__":

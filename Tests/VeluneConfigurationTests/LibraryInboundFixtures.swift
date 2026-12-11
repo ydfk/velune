@@ -4,7 +4,8 @@ import Foundation
 @testable import VeluneConfiguration
 @testable import VeluneSync
 
-struct InboundValidator: ProfileValidating {
+struct InboundValidator: ProfileValidating, BackupProfileValidating {
+    func validateForBackupRestore(_ content: Data) throws -> BackupValidationResult { try validate(content); return .ready }
     func validate(_ content: Data) throws {
         if content == Data("invalid".utf8) { throw ProfileLibraryError.invalidContent }
     }

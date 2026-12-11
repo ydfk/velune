@@ -6,6 +6,7 @@ if [ -z "$(printenv DEVELOPER_DIR || true)" ]; then
 fi
 cd "$ROOT"
 python3 scripts/test-swift.py
+python3 scripts/verify-backup-vector.py
 scripts/core-go.sh test -race -tags no_easytier,with_low_memory ./...
 scripts/core-go.sh vet -tags no_easytier,with_low_memory ./...
 python3 scripts/generate-prototype-project.py

@@ -6,5 +6,25 @@
 	<string>$(VELUNE_CLOUD_CONTAINER)</string>
 	<key>VeluneSyncKeychainGroup</key>
 	<string>$(VELUNE_SYNC_KEYCHAIN_GROUP)</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.velune.backup</string>
+			<key>UTTypeDescription</key>
+			<string>Velune Encrypted Backup</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>velunebackup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>

@@ -5,7 +5,7 @@ import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCES = [
-    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/KeychainProbe.swift", "Prototypes/Apple/ResourceProbe.swift", "Prototypes/Apple/ControlProbe.swift", "Prototypes/Apple/PreparationProbe.swift", "Prototypes/Apple/SyncJournalProbe.swift", "Prototypes/Apple/CloudTransportProbe.swift", "Prototypes/Apple/BootstrapKeychainProbe.swift", "Prototypes/Apple/LibrarySyncPipelineProbe.swift", "Prototypes/Apple/LibraryInboundProbe.swift",
+    "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/KeychainProbe.swift", "Prototypes/Apple/ResourceProbe.swift", "Prototypes/Apple/ControlProbe.swift", "Prototypes/Apple/PreparationProbe.swift", "Prototypes/Apple/SyncJournalProbe.swift", "Prototypes/Apple/CloudTransportProbe.swift", "Prototypes/Apple/BootstrapKeychainProbe.swift", "Prototypes/Apple/LibrarySyncPipelineProbe.swift", "Prototypes/Apple/LibraryInboundProbe.swift", "Prototypes/Apple/BackupProbe.swift",
     "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreProfileValidator.swift", "Apple/Shared/CoreConfigurationPreparer.swift", "Apple/Shared/PreparedConfigurationService.swift",
 ] + [str(path.relative_to(ROOT)) for folder in ["Sources/VeluneConfiguration", "Sources/VeluneSync"] for path in sorted((ROOT/folder).glob("*.swift"))]
 MESSAGE_SOURCES = ["Sources/VeluneTunnel/"+name+".swift" for name in ["TunnelMessages", "TunnelIdentifiers", "CoreControls", "DeviceRoutingStore", "DeviceRoutingRuntime", "RoutingPreselection", "RoutingFileLock", "RoutingStartupRestorer"]]
@@ -37,6 +37,9 @@ def generate():
     asset_path = "Apple/Resources/Assets.xcassets"
     asset_ref = add(asset_path, f'isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "{asset_path}"; sourceTree = SOURCE_ROOT;')
     refs.append(asset_ref)
+    fixture_path = "Tests/VeluneConfigurationTests/Fixtures/backup-v1-vector.json"
+    fixture_ref = add(fixture_path, f'isa = PBXFileReference; lastKnownFileType = text.json; path = "{fixture_path}"; sourceTree = SOURCE_ROOT;')
+    refs.append(fixture_ref)
     config_ref = add("xcconfig", 'isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Prototype.xcconfig; sourceTree = SOURCE_ROOT;')
     specs = [
         ("Velune-iOS-Probe", "iphoneos", "ios", "app", APP_SOURCES),
@@ -90,6 +93,9 @@ def generate():
             configs.append(add(name+mode, f'isa = XCBuildConfiguration; baseConfigurationReference = {config_ref}; buildSettings = {{ {settings} }}; name = {mode};'))
         config_list = add(name+"configs", "isa = XCConfigurationList; buildConfigurations = ("+",".join(configs)+"); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
         phases, dependencies = [phase], []
+        if name.endswith("-Probe"):
+            fixture_build = add(name+"backupFixture", f'isa = PBXBuildFile; fileRef = {fixture_ref};')
+            phases.append(add(name+"fixtureResources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({fixture_build}); runOnlyForDeploymentPostprocessing = 0;'))
         if host:
             asset_build = add(name+"assetsBuild", f'isa = PBXBuildFile; fileRef = {asset_ref};')
             phases.append(add(name+"resources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({asset_build}); runOnlyForDeploymentPostprocessing = 0;'))
@@ -102,11 +108,15 @@ def generate():
         targets.append(target)
         schemes.append((name, target, product_path))
     ui_name = "Velune-iOS-UITests"
-    ui_source = "Tests/VeluneAppUITests/ConfigurationJourneyTests.swift"
-    ui_ref = add(ui_source, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{ui_source}"; sourceTree = SOURCE_ROOT;')
-    refs.append(ui_ref)
-    ui_build = add(ui_name+"buildFile", f'isa = PBXBuildFile; fileRef = {ui_ref};')
-    ui_phase = add(ui_name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({ui_build}); runOnlyForDeploymentPostprocessing = 0;')
+    ui_builds = []
+    for file in sorted((ROOT/"Tests/VeluneAppUITests").glob("*.swift")):
+        ui_source = str(file.relative_to(ROOT))
+        ui_ref = add(ui_source, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{ui_source}"; sourceTree = SOURCE_ROOT;')
+        refs.append(ui_ref)
+        ui_builds.append(add(ui_name+ui_source, f'isa = PBXBuildFile; fileRef = {ui_ref};'))
+    ui_phase = add(ui_name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({",".join(ui_builds)}); runOnlyForDeploymentPostprocessing = 0;')
+    ui_fixture = add(ui_name+"backupFixture", f'isa = PBXBuildFile; fileRef = {fixture_ref};')
+    ui_resources = add(ui_name+"resources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({ui_fixture}); runOnlyForDeploymentPostprocessing = 0;')
     ui_product = add(ui_name+"product", f'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = "{ui_name}.xctest"; sourceTree = BUILT_PRODUCTS_DIR;')
     products.append(ui_product)
     ui_configs = []
@@ -115,7 +125,7 @@ def generate():
         ui_configs.append(add(ui_name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {settings} }}; name = {mode};'))
     ui_list = add(ui_name+"configs", "isa = XCConfigurationList; buildConfigurations = ("+",".join(ui_configs)+"); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
     ui_dependency = add(ui_name+"dependency", f'isa = PBXTargetDependency; target = {uid("Velune-iOS")};')
-    ui_target = add(ui_name, f'isa = PBXNativeTarget; buildConfigurationList = {ui_list}; buildPhases = ({ui_phase}); buildRules = (); dependencies = ({ui_dependency}); name = "{ui_name}"; productName = "{ui_name}"; productReference = {ui_product}; productType = "com.apple.product-type.bundle.ui-testing";')
+    ui_target = add(ui_name, f'isa = PBXNativeTarget; buildConfigurationList = {ui_list}; buildPhases = ({ui_phase},{ui_resources}); buildRules = (); dependencies = ({ui_dependency}); name = "{ui_name}"; productName = "{ui_name}"; productReference = {ui_product}; productType = "com.apple.product-type.bundle.ui-testing";')
     targets.append(ui_target)
     product_group = add("products", 'isa = PBXGroup; children = ('+",".join(products)+'); name = Products; sourceTree = "<group>";')
     group = add("mainGroup", 'isa = PBXGroup; children = ('+",".join(refs+[config_ref, product_group])+'); sourceTree = "<group>";')
