@@ -5,8 +5,10 @@ public enum ProxyMode: String, Codable, CaseIterable, Sendable {
 }
 
 public struct CoreControlRequest: Codable, Equatable, Sendable {
-    public enum Command: String, Codable, Sendable { case groups, members, select, mode, setMode, delay }
+    public enum Command: String, Codable, Sendable { case groups, members, select, mode, setMode, delay, connections, closeConnection }
     public let command: Command
+    public var connectionID: String?
+    public var connectionCursor: String?
     public var group: String?
     public var node: String?
     public var mode: ProxyMode?
@@ -18,7 +20,8 @@ public struct CoreControlRequest: Codable, Equatable, Sendable {
 
     public init(_ command: Command, group: String? = nil, node: String? = nil, mode: ProxyMode? = nil,
                 query: String? = nil, offset: Int? = nil, limit: Int? = nil, url: String? = nil,
-                timeoutMilliseconds: Int? = nil) {
+                timeoutMilliseconds: Int? = nil, connectionID: String? = nil, connectionCursor: String? = nil) {
+        self.connectionID = connectionID; self.connectionCursor = connectionCursor
         self.command = command; self.group = group; self.node = node; self.mode = mode
         self.query = query; self.offset = offset; self.limit = limit; self.url = url
         self.timeoutMilliseconds = timeoutMilliseconds
@@ -29,6 +32,8 @@ public struct CoreControlRequest: Codable, Equatable, Sendable {
               [group, node].compactMap({ $0 }).allSatisfy({ !$0.isEmpty && $0.utf8.count <= 512 && !$0.utf8.contains(where: { $0 == 0 || $0 == 10 || $0 == 13 }) }),
               (url?.utf8.count ?? 0) <= 4096 else { return false }
         switch command {
+        case .connections: return connectionCursor.map(CoreConnection.validID) ?? true
+        case .closeConnection: return connectionID.map(CoreConnection.validID) == true
         case .groups, .mode: return true
         case .members: return group != nil
         case .select: return group != nil && node != nil
@@ -92,10 +97,12 @@ public struct ProxyMeasurement: Codable, Equatable, Sendable {
 }
 
 public enum CoreControlFailure: String, Error, Codable, Sendable {
-    case invalidRequest, notRunning, notFound, notSelectable, busy, timeout, testFailed, tooLarge
+    case invalidRequest, notRunning, notFound, notSelectable, busy, timeout, testFailed, tooLarge, operationFailed
 }
 
 public struct CoreControlReply: Codable, Equatable, Sendable {
+    public let connections: CoreConnectionPage?
+    public let closedConnectionID: String?
     public let error: CoreControlFailure?
     public let mode: ProxyMode?
     public let groups: ProxyGroupPage?
@@ -106,19 +113,24 @@ public struct CoreControlReply: Codable, Equatable, Sendable {
 
     public init(error: CoreControlFailure? = nil, mode: ProxyMode? = nil, groups: ProxyGroupPage? = nil,
                 members: ProxyMemberPage? = nil, selection: ProxyGroupSummary? = nil, measurement: ProxyMeasurement? = nil,
-                persistence: RoutingPersistence? = nil) {
+                persistence: RoutingPersistence? = nil, connections: CoreConnectionPage? = nil, closedConnectionID: String? = nil) {
+        self.connections = connections; self.closedConnectionID = closedConnectionID
         self.error = error; self.mode = mode; self.groups = groups; self.members = members
         self.selection = selection; self.measurement = measurement; self.persistence = persistence
     }
 
     public func validate(for request: CoreControlRequest) throws {
-        let count = [mode != nil, groups != nil, members != nil, selection != nil, measurement != nil].filter({ $0 }).count
+        let count = [mode != nil, groups != nil, members != nil, selection != nil, measurement != nil, connections != nil, closedConnectionID != nil].filter({ $0 }).count
         if let error {
             guard count == 0, persistence == nil else { throw TunnelMessageError.invalidMessage }
             throw error
         }
         guard count == 1, persistence == nil || request.command == .select || request.command == .setMode else { throw TunnelMessageError.invalidMessage }
         switch request.command {
+        case .connections:
+            guard let connections else { throw TunnelMessageError.invalidMessage }; try connections.validate(for: request)
+        case .closeConnection:
+            guard closedConnectionID == request.connectionID, closedConnectionID != nil else { throw TunnelMessageError.invalidMessage }
         case .mode, .setMode:
             guard mode != nil, request.command != .setMode || mode == request.mode else { throw TunnelMessageError.invalidMessage }
         case .groups:

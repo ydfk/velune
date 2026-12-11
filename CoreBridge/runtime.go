@@ -30,6 +30,8 @@ type Runtime struct {
 	controlCancel  context.CancelFunc
 	controlSlots   chan struct{}
 	controlJobs    sync.WaitGroup
+	uploadBase     int64
+	downloadBase   int64
 }
 
 func ValidateConfiguration(content []byte, directory string) ([]string, error) {
@@ -86,6 +88,7 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 	}
 	controlContext, controlCancel := context.WithCancel(context.Background())
 	runtime := &Runtime{controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, configuration: cfg, changes: changes}
+	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
 	activeRuntime = runtime
 	committed = true
 	return runtime, nil

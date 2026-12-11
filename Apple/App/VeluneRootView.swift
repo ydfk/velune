@@ -1,10 +1,10 @@
 import SwiftUI
 
 private enum MainSection: String, CaseIterable, Identifiable {
-    case overview = "概览", nodes = "节点", profiles = "配置", settings = "设置"
+    case overview = "概览", nodes = "节点", profiles = "配置", connections = "连接", settings = "设置"
     var id: Self { self }
     var symbol: String {
-        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .settings: "gearshape" }
+        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .connections: "arrow.left.arrow.right"; case .settings: "gearshape" }
     }
 }
 
@@ -36,6 +36,7 @@ struct VeluneRootView: View {
         .onChange(of: model.tunnel.activeIdentity, initial: true) { _, _ in Task { await model.refreshRunningLibraryState() } }
         .onChange(of: model.canPreselect, initial: true) { _, enabled in model.preselection.setEnabled(enabled) }
         .onChange(of: model.tunnel.confirmedSession, initial: true) { _, report in model.nodes.bind(report) }
+        .onChange(of: model.nodes.session, initial: true) { _, report in model.connections.bind(report) }
         .sheet(isPresented: $model.importPresented) { ImportProfileView(model: model) }
         .alert("未完成操作", isPresented: Binding(get: { model.errorMessage != nil && !model.importPresented }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("好", role: .cancel) { model.errorMessage = nil }
@@ -57,6 +58,7 @@ struct VeluneRootView: View {
         case .nodes: NodeListView(controller: model.nodes, collection: model.nodeCollection, offline: model.offlineCatalog, preselection: model.preselection,
                                   profileID: model.nodeProfileID, profileRevisionID: model.nodeProfileRevisionID,
                                   tunnelIsActive: model.tunnel.canDisconnect, synthetic: model.isSyntheticNodeSession)
+        case .connections: ConnectionListView(controller: model.connections, simulationNotice: model.connectionSimulationNotice)
         case .profiles: ProfileListView(model: model)
         case .settings: VeluneSettingsView(model: model)
         }
@@ -98,6 +100,11 @@ struct VeluneOverviewView: View {
                 Section { Text("本机资料联动测试，不访问 iCloud 或建立隧道。").font(.footnote).foregroundStyle(.secondary) }
             }
             #endif
+            Section {
+                NavigationLink { ConnectionListView(controller: model.connections, simulationNotice: model.connectionSimulationNotice) } label: {
+                    Label("活跃连接", systemImage: "arrow.left.arrow.right")
+                }.accessibilityIdentifier("active-connections-link")
+            }
             RunningLibraryNotice(state: model.runningLibraryState)
             if let notice = model.preparationNotice { Section { Text(notice).font(.footnote).foregroundStyle(.secondary) } }
             Section("当前配置") {

@@ -3,15 +3,17 @@ package corebridge
 const MaxControlSize = 12 * 1024
 
 type ControlRequest struct {
-	Command   string `json:"command"`
-	Group     string `json:"group,omitempty"`
-	Node      string `json:"node,omitempty"`
-	Mode      string `json:"mode,omitempty"`
-	Query     string `json:"query,omitempty"`
-	Offset    int    `json:"offset,omitempty"`
-	Limit     int    `json:"limit,omitempty"`
-	URL       string `json:"url,omitempty"`
-	TimeoutMS int    `json:"timeoutMilliseconds,omitempty"`
+	Command          string `json:"command"`
+	ConnectionID     string `json:"connectionID,omitempty"`
+	ConnectionCursor string `json:"connectionCursor,omitempty"`
+	Group            string `json:"group,omitempty"`
+	Node             string `json:"node,omitempty"`
+	Mode             string `json:"mode,omitempty"`
+	Query            string `json:"query,omitempty"`
+	Offset           int    `json:"offset,omitempty"`
+	Limit            int    `json:"limit,omitempty"`
+	URL              string `json:"url,omitempty"`
+	TimeoutMS        int    `json:"timeoutMilliseconds,omitempty"`
 }
 
 type GroupSummary struct {
@@ -49,10 +51,12 @@ type Measurement struct {
 }
 
 type ControlReply struct {
-	Error       string        `json:"error,omitempty"`
-	Mode        string        `json:"mode,omitempty"`
-	Groups      *GroupPage    `json:"groups,omitempty"`
-	Members     *MemberPage   `json:"members,omitempty"`
-	Selection   *GroupSummary `json:"selection,omitempty"`
-	Measurement *Measurement  `json:"measurement,omitempty"`
+	Connections        *ConnectionPage `json:"connections,omitempty"`
+	ClosedConnectionID string          `json:"closedConnectionID,omitempty"`
+	Error              string          `json:"error,omitempty"`
+	Mode               string          `json:"mode,omitempty"`
+	Groups             *GroupPage      `json:"groups,omitempty"`
+	Members            *MemberPage     `json:"members,omitempty"`
+	Selection          *GroupSummary   `json:"selection,omitempty"`
+	Measurement        *Measurement    `json:"measurement,omitempty"`
 }

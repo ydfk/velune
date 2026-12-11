@@ -1,6 +1,6 @@
 # 微澜 · Velune：产品方案与开发执行计划
 
-> 文档版本：0.26
+> 文档版本：0.27
 > 更新日期：2026-12-11（Asia/Shanghai）
 > 状态：P0/P1 可行性与 P2–P4 本地链路持续实施；真实 TUN、iCloud 与设备验收待办
 > 用途：产品范围、技术决策、实施步骤与验收的持续参考。
@@ -24,6 +24,7 @@
 | 主要协议 | Shadowsocks（SS）、VLESS、Trojan；尽量覆盖主流协议 |
 | 开发者账号 | 已有付费个人 Apple Developer 账号 |
 | 分发目标 | 先供自己的设备使用，保留未来美区等 App Store 发布的可能 |
+| 最终交付文档 | 所有计划实施完成后，提供基于实际功能的 iPhone/Mac 使用说明操作文档 |
 | 当前工作边界 | 已授权持续按计划实施；当前先模拟器验证，不公开发布或上架 |
 
 用户输入的 `trogin` 在本方案中按 `Trojan` 理解。
@@ -439,7 +440,7 @@ Apple 说明可同步 Keychain 项不能使用 `ThisDeviceOnly` 可访问性，�
 
 - [ ] P5-01 完成概览、节点、配置、设置与空状态。
 - [ ] P5-02 完成系统授权、网络等待、恢复、错误引导。
-- [ ] P5-03 完成连接/日志/规则查看、收藏、延迟测试。
+- [ ] P5-03 完成连接/日志/规则查看、收藏、延迟测试。已接入[活跃连接读取与单条断开](docs/ACTIVE_CONNECTIONS.md)，包含目标、命中规则、策略链、计数、搜索和分页；日志、诊断导出、完整规则查看与真实隧道验收待办。
 - [ ] P5-04 集成分享、二维码、快捷指令和可验证的系统控制入口。
 - [ ] P5-05 落地 SwiftUI/Liquid Glass、无障碍和本地化。
 
@@ -471,6 +472,7 @@ Apple 说明可同步 Keychain 项不能使用 `ThisDeviceOnly` 可访问性，�
 - [ ] P8-03 安装到自己的设备，完成实际使用观察。
 - [ ] P8-04 记录证书/描述文件维护方式；不将 TestFlight 当永久自用安装保障。
 - [ ] P8-05 更新文档状态、已知限制、后续问题与下一阶段入口。
+- [ ] P8-06 完成并交付使用说明操作文档：覆盖 iPhone/Mac 安装与权限、首次导入、连接与模式、节点和订阅、规则/连接/日志、同步、备份恢复、故障排查、升级维护；只描述实际实现和验收通过的行为，并明确限制。
 
 退出条件：个人设备可持续使用，恢复与维护方式清楚。此阶段不包含公开发布或 App Store 提交。
 
@@ -583,15 +585,15 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | Xcode/Go 工程 | 两端正式宿主、探针与扩展共六个产品目标构建通过；扩展已嵌入并检查包结构，真实签名与激活待验 |
 | 内核编译与桥接 | 配置运行时、双栈 TCP/UDP/DNS、本机 SS/VLESS/Trojan/VMess 通过；含已记录的日志、模式、手动选择与健康历史队列并发补丁；系统 TUN 待验 |
 | 宿主连接管理 | 状态机、版本核对、取消与条件回滚已实现并测试；系统消息往返与实际 TUN 待验 |
-| 原生界面 | 已有概览、节点、配置、设置；运行中选择、模式与测速已接入，本机选择恢复、收藏、固定、排序、离线目录与启动前预选已接入；完整本地化与 Mac 视觉待办 |
+| 原生界面 | 已有概览、节点、配置、设置；运行中选择、模式与测速已接入，本机选择恢复、收藏、固定、排序、离线目录与启动前预选已接入；活跃连接、命中规则、策略链、会话计数与单条断开已接入；完整本地化与 Mac 视觉待办 |
 | 真机隧道验证 | 未开始 |
 | iCloud/Keychain 验证 | 本地完整文档加密、原子变更日志、账号隔离发件箱与状态保存已实现；CloudKit 事件代理、有界资产和持久候选/回执已实现；空间/密钥引导、资料归属与加密队列协调已实现；认证因果时钟、远端应用、墓碑与冲突恢复已完成本地链路；正式同步设置与会话协调已接通；远端收藏联动、运行版本提示、冲突恢复入口、相同密文上传重放、历史错误阻塞恢复及不同密文碰撞的显式恢复已实现，默认构建保留能力门禁；本机只读队列盘点已接入设置，保全包与清理尚未实现；容器、正式共享组及真实往返待办 |
 | 配置资料库与订阅 | 本地 SwiftData、Keychain 来源、导入/编辑/更新/删除与竞争保护已实现；provider 的 YAML/text 准备、资源快照、版本化准备缓存与离线目录已接入；大型/二进制资源与后台更新待办 |
-| 功能开发与测试 | v0.25 的 244 项 Swift、4 条队列原生流程与完整本地检查保持有效；本轮早期基础库及 v0.17/v0.21/v0.24 填充同步库覆盖安装子集通过，3 条原生升级验收均无跳过；产品源码未改，完整检查未重跑；真实系统 VPN、iCloud Drive/第三方提供方和 Mac 视觉待办 |
+| 功能开发与测试 | 本轮 250 项 Swift、完整本地检查及 Mac 新连接指令 C ABI 验证通过；5 条连接流程与配置导入整组通过，节点选择回归另批通过；TCP/UDP 实际回环读取与断开通过；历史升级、备份及队列证据沿用对应阶段；真实系统 VPN、iCloud Drive/第三方提供方和 Mac 视觉待办 |
 | 加密备份与恢复 | 已实现选择导出、认证解密预览、原子追加、凭据/原文失败清理、默认不加入同步及取消排空；资源型原文保留并提示连接前准备；系统面板保存、取消、重新导入及空库恢复已通过；逐份编码在追加前检查容量，超量提示已修正，实际导出物独立认证通过；iCloud Drive/第三方提供方、Mac 互导、新设备与容量验收待办 |
 | 签名安装与上架 | 已完成本地模拟器签名安装；真实设备签名安装与上架未开始 |
 
-实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)、[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)、[碰撞显式恢复](docs/UPLOAD_COLLISION_RECOVERY.md)、[加密备份恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)、[系统文件流程](docs/SYSTEM_BACKUP_FILES.md)、[容量与空库恢复](docs/BACKUP_CAPACITY_AND_EMPTY_RESTORE.md)、[本机队列盘点](docs/LOCAL_SYNC_QUEUE_INVENTORY.md)和[历史覆盖安装子集](docs/RETAINED_LIBRARY_UPGRADES.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
+实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)、[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)、[碰撞显式恢复](docs/UPLOAD_COLLISION_RECOVERY.md)、[加密备份恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)、[系统文件流程](docs/SYSTEM_BACKUP_FILES.md)、[容量与空库恢复](docs/BACKUP_CAPACITY_AND_EMPTY_RESTORE.md)、[本机队列盘点](docs/LOCAL_SYNC_QUEUE_INVENTORY.md)、[历史覆盖安装子集](docs/RETAINED_LIBRARY_UPGRADES.md)和[活跃连接](docs/ACTIVE_CONNECTIONS.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
 
 ## 15. 变更记录
 
@@ -619,16 +621,12 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 0.19 | 2026-12-09 | 接通同 YAML 收藏刷新、保存后合并回读、运行源版本提示、恢复副本预览和保留；处理副本/墓碑先到顺序；192 项 Swift 通过，原生回归与旧库升级证据见资料联动记录；真实 TUN 与双设备同步待验 |
 | 0.20 | 2026-12-09 | 对照发送租约和云端完整密文补记丢失回执；原子解除对应阻塞，恢复历史相同密文待办，后续编辑/墓碑继续排队；203 项 Swift、13 项模拟器合成探针及完整本地检查通过；不同密文碰撞的显式恢复、旧空间队列和备份继续实施 |
 | 0.21 | 2026-12-09 | 增加同版本不同密文的认证预览、保留本机状态、恢复副本和新因果版本排队；退休导出日志保证跨库中断后恢复；214 项 Swift、11 个原生流程分批及完整本地检查通过；补齐备份实施方案，最终证据见阶段记录；旧空间队列、备份及真实同步验收继续实施 |
-
 | 0.22 | 2026-12-11 | 实现版本化加密备份、独立 Go/Python 向量、离线追加恢复、持久清理与取消排空；两端原生入口和文档类型接通；229 项 Swift、14 项合成探针及本地构建通过，13 条原生界面整组回归通过；真实文件提供方、新设备、旧空间队列管理及双端同步继续实施 |
-
 | 0.23 | 2026-12-11 | 通过真实系统导出器复现并修复 FileWrapper 必需属性丢失崩溃，补齐独立取消清理；系统保存/取消/重新选择/恢复/重开 2 条流程确认通过，实际保存文件由独立 Go 认证解密并校对原文摘要；Mac 构建通过；15 个原生场景分批通过（整组 14，大字补测 1），失败与补测均保留系统文件证据；真实设备与云端文件/同步验收继续实施 |
-
 | 0.24 | 2026-12-11 | 修正 129 份资料的容量错误分类，采用保留 v1 字节格式的逐份有界编码；128 份恢复重开、恰好 64 MiB 明文与多 1 字节边界通过；实际系统备份导入全新隔离资料库并保留空选择；234 项 Swift、5 条备份界面整组及完整本地检查通过；真实新设备、完整升级和物理内存仍待验收 |
-
 | 0.25 | 2026-12-11 | 增加无需原密钥的本机同步记录只读盘点，按资料库与传输分组显示；缺库、损坏、错归属、孤立版本和截断显式报告，退出排空；244 项 Swift、4 条队列原生流程整组与完整本地检查通过；保留包、还原、清理及真实 TUN/iCloud 验收继续待办 |
-
 | 0.26 | 2026-12-11 | 增加隔离历史写库与原生覆盖安装验证脚本；早期未修改宿主、三版插桩历史宿主的数据保留通过，旧字段/密文/选择/收藏固定/墓碑/传输历史未变；当前产品源码未改，244 项 Swift 与完整检查沿用 v0.25；完整升级矩阵、真实设备及队列保全/清理继续待办 |
+| 0.27 | 2026-12-11 | 增加运行连接、规则/策略链、会话计数、游标分页、搜索、单条关闭与前台轮询；明确关闭确认的取消入口；250 项 Swift、TCP/UDP 回环与完整本地检查通过，7 个原生场景分批通过；用户新增最终使用说明交付要求，记录为 P8-06；F12 日志/诊断、真实 TUN/iCloud 及 Mac 视觉继续待办 |
 
 ## 16. 官方与上游参考
 

@@ -4,6 +4,7 @@ import Observation
 @MainActor @Observable final class VeluneAppModel {
     let tunnel: TunnelController
     let nodes: NodeController
+    let connections: ConnectionController
     let nodeCollection = NodeCollectionController()
     let offlineCatalog = OfflineCatalogController()
     let preselection = PreselectionController()
@@ -34,9 +35,11 @@ import Observation
             let testDriver = NodeUITestDriver(rootID: rootID)
             nodeTestDriver = testDriver
             nodes = NodeController(driver: testDriver)
-        } else { nodes = NodeController(driver: driver) }
+            connections = ConnectionController(driver: testDriver)
+        } else { nodes = NodeController(driver: driver); connections = ConnectionController(driver: driver) }
         #else
         nodes = NodeController(driver: driver)
+        connections = ConnectionController(driver: driver)
         #endif
     }
 
@@ -51,6 +54,16 @@ import Observation
     @ObservationIgnored private var sharedContainer: URL?
     @ObservationIgnored private var routingContainer: URL?
     @ObservationIgnored private var loaded = false
+
+    var connectionSimulationNotice: String? {
+        #if DEBUG && targetEnvironment(simulator)
+        guard isSyntheticNodeSession else { return nil }
+        return ProcessInfo.processInfo.environment["VELUNE_UI_TEST_CONNECTIONS"] == "1"
+            ? "合成连接测试，不访问 iCloud 或建立系统隧道。" : "本地内核测试，不建立系统隧道。"
+        #else
+        return nil
+        #endif
+    }
 
     var canPreselect: Bool { !tunnel.canDisconnect && nodes.session == nil }
     var nodeProfileID: UUID? { nodes.session?.identity?.profileID ?? tunnel.activeIdentity?.profileID ?? selectedID }

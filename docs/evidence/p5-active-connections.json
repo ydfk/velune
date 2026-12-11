@@ -1,0 +1,190 @@
+{
+  "version": "0.27",
+  "date": "2026-12-11",
+  "baseCommit": "f29da3542e59db9cf8cb33b0037f1abcd748826d",
+  "gitRemoteConfigured": false,
+  "scope": "runtime active connections, target/rule/chain/counters, cursor search/page, captured-session single close, foreground native list/detail",
+  "swiftTests": {
+    "total": 250,
+    "modules": {
+      "VeluneTunnel": 47,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 148
+    },
+    "newFunctions": 6,
+    "lastLog": "/private/tmp/velune-v027-verification-validated.log",
+    "negativeFirstPageCompletenessChecked": true
+  },
+  "goTests": {
+    "racePassed": true,
+    "vetPassed": true,
+    "newFunctions": [
+      "TestLiveConnectionReadAndCloseThroughPacketStack",
+      "TestUDPConnectionReadAndClose",
+      "TestConnectionCursorBudgetPrivacyAndSessionTotals"
+    ],
+    "actualTCPAndUDP": "mips packet stack to controlled local loopback; not system TUN",
+    "cursorFixtureRecords": 70,
+    "excludedFields": [
+      "inbound user",
+      "process path"
+    ],
+    "sessionTotalsResetVerified": true
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "command": "scripts/verify-local.sh",
+    "log": "/private/tmp/velune-v027-verification-validated.log",
+    "products": 6,
+    "archives": 3,
+    "bundleChecksPassed": true,
+    "macCABIProbePassed": true,
+    "macCABIConnectionEmptyAndMissingClosePassed": true,
+    "supplementMacCABILog": "/private/tmp/velune-connections-mac-cabi.log"
+  },
+  "core": {
+    "upstream": {
+      "module": "github.com/metacubex/mihomo",
+      "version": "v1.19.34",
+      "commit": "0455d0d28c4526937380505153e65a843d8612e8"
+    },
+    "existingPatches": {
+      "patches/mihomo/0001-atomic-log-level.patch": "a7075b1a69d74aaf2d7f7da417fee5674caa11215789127149da690989398c1c",
+      "patches/mihomo/0002-atomic-tunnel-mode.patch": "61bf276f1a183c7ab064d6eddc0cf6f566b2bb5b7dfac53f61ae96a6b178a34c",
+      "patches/mihomo/0003-atomic-selector-choice.patch": "28bef0571be1e0f7f2d58615f33009a6a11ed485c8ed432ad1144463afd0e54f",
+      "patches/mihomo/0004-lock-queue-empty-check.patch": "f6260a49e07b9534b791bf9c345ab27b7837003e0f8bfa9106b81a4b40f18dd9"
+    },
+    "newUpstreamPatches": 0,
+    "go": "go version go1.26.5 darwin/arm64",
+    "sdk": "27.2",
+    "archivesSHA256": {
+      "macos": "d58fd40134bc570f486f060515dc6c13ceff6c20cf47c251ec53381cf1e5190e",
+      "ios-simulator": "1968c98702f32cdb6bb268142dba679fd040cf7da1c0982245f1e82375226d7b",
+      "ios": "d5fbfec86e4d43d33f441329a25d5284011ca21eaade7fa134cfe5fb2148b9ce"
+    }
+  },
+  "nativeUI": {
+    "distinctScenariosPassed": 7,
+    "mainBatch": {
+      "path": ".build/connections-final-ui.xcresult",
+      "passedTests": 6,
+      "failedTests": 0,
+      "skippedTests": 0
+    },
+    "nodeRegression": {
+      "path": ".build/connections-node-regression-ui.xcresult",
+      "passedTests": 1,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "actualTest": "ConfigurationJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement"
+    },
+    "currentSourceDarkSupplement": {
+      "path": ".build/connections-dark-visible-ui.xcresult",
+      "passedTests": 1,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "reason": "make closed feedback fully visible, select text instead of same-ID SF image; exercise final first-page wire guard"
+    },
+    "mainAndNodePrecedeFinalWireGuard": true,
+    "wireGuardChangesValidDataAppearance": false,
+    "device": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "system": "iOS 26.5 simulator",
+    "physicalDeviceUsed": false,
+    "actualLocalCoreEmptyReadPassed": true,
+    "richRecordsAreSynthetic": true,
+    "richUIEvidenceDoesNotProveRealConnectionClosure": true,
+    "iCloudAccessed": false,
+    "captureProvenance": "unchanged xcresulttool-exported simulator images; selected captures are scrolled viewports",
+    "screenshots": {
+      "docs/evidence/p5-connections-light.png": "45044aaed60b324a615e7cefd42d46e7089bb2aa5aba14b15b31a5c282360c51",
+      "docs/evidence/p5-connections-page-dark-large.png": "a9af7eb6f0d5f032e3d446588801d62774d5c0a754b989e6dd54fcea9d56467d",
+      "docs/evidence/p5-connection-detail-light.png": "49e00621a75ae6ebffcc4cf2950a18b9ac1363e263ca927dcc2449342fc35b35",
+      "docs/evidence/p5-connection-confirm-dark-large.png": "4c24d02d39b0db82c759887c9a3107516a8cfbad2e4468f0b6df77d2bcd71bcc",
+      "docs/evidence/p5-connection-closed-dark-large.png": "e75bf898e3a9144c65374a836f7d44a7914542892ff45356ca3cd755291fe275",
+      "docs/evidence/p5-connections-core-empty.png": "8531baa6b018b511aa684a3e9ae2203bfcc49ec87838a12afa3524e1bb7985ed",
+      "docs/evidence/p5-connections-read-failure.png": "26f0493966634f10170c74ae05a6c6466276f81d3fe929ef5ef2dae34430b938",
+      "docs/evidence/p5-connections-disconnected.png": "207be6f8d97d9f19549a6e6a03f01a6b503349c7458605193da737dbfaf62f6e"
+    }
+  },
+  "history": [
+    {
+      "path": ".build/connections-initial-ui.xcresult",
+      "passed": 3,
+      "failed": 2,
+      "reason": "synthetic empty-search filter produced no rows; fixed explicitly empty search and retained cumulative fixture counters"
+    },
+    {
+      "path": ".build/connections-confirmed-ui.xcresult",
+      "passed": 3,
+      "failed": 2,
+      "reason": "native popover omitted visible Cancel; replaced by explicit two-action system alert"
+    },
+    {
+      "path": ".build/connections-actions-ui.xcresult",
+      "passed": 1,
+      "failed": 1,
+      "reason": "dark popover outside-click test was still inside enlarged popover; light full flow passed before alert replacement"
+    },
+    {
+      "path": ".build/connections-dark-capture-ui.xcresult",
+      "passed": 0,
+      "failed": 1,
+      "reason": "capture helper selected same-ID SF image rather than feedback static text; explicit text query and visible scroll fixed capture"
+    }
+  ],
+  "buildCorrection": {
+    "initialFullCheckLog": "/private/tmp/velune-v027-verification.log",
+    "reason": "Swift compiler type-check timeout in large synthetic initializer; split into typed helper",
+    "finalFullCheckPassed": true
+  },
+  "regressionSelectionCorrection": {
+    "ignoredFilter": "NodeJourneyTests/testSyntheticCoreNodeChoiceAndModeAcknowledgement",
+    "verifiedCorrectedClass": "ConfigurationJourneyTests",
+    "separateActualPass": true
+  },
+  "visualReview": {
+    "method": "fresh child loaded shipped Impeccable role through generic agent interface",
+    "disposition": "ship",
+    "scope": "bounded iPhone active-connections extension",
+    "capturesReviewed": 13,
+    "materialFixes": [],
+    "macVisualVerified": false,
+    "documenterCompleted": true
+  },
+  "notVerified": [
+    "real NetworkExtension/TUN or Apple provider-message round trip",
+    "Mac visual or physical connection actions",
+    "physical-scale connection CPU/memory",
+    "full VoiceOver and English",
+    "logs and redacted diagnostic export",
+    "whole F12/P5-03 acceptance"
+  ],
+  "finalDeliverableRequirement": "User operations guide after all planned implementation and acceptance, tracked as P8-06",
+  "sourceSHA256": {
+    "CoreBridge/connections.go": "fd93ea5507dffc76af5606c79cacddd0f4de69608b0b9da93c5385d0c7e4b0e8",
+    "CoreBridge/connections_test.go": "c4cc552989b4e98cf57b75e739924522cffb70161eae206b24c82e53ff58f38c",
+    "CoreBridge/control.go": "1df49c18da1f0ccf1320a923a33de82ffd3fbbb5d5cf18f4539d45f27ff6b1f1",
+    "CoreBridge/control_models.go": "6205567de13c6192d625028e201dcc52f7f6cfccd178100cba0eb859be927dc2",
+    "CoreBridge/runtime.go": "fa2b11628ec8df663812b43e3bf5a664dcd157e8f3764e25eb1a09a80896e293",
+    "Sources/VeluneTunnel/CoreConnections.swift": "6c2ff584c0dfb5243338e287013272107f9402448f61e95550f54c7b1fbf580e",
+    "Sources/VeluneTunnel/CoreControls.swift": "8b003c2f7691cedf8b03d1af934b40531bc2093850d8f630a181ed083fde05dd",
+    "Sources/VeluneTunnel/ConnectionController.swift": "a57fe41e0d0b2746a6663cb43bc35ba338fbf144f9dde1885dc033e8c64198a8",
+    "Sources/VeluneTunnel/NodeController.swift": "7317f022e3523f8bf75eda211bba7e1610af0d40324912bd5c7a83f95e0b69bc",
+    "Apple/App/ConnectionListView.swift": "5f6382a042378d149ba0b13f09347c7d6a37ef48ff62d4d64c2e424e8d42534f",
+    "Apple/App/ConnectionDetailView.swift": "1ca090e7a69089073e543dddf79ea6c2412957734a7ec7523a9bd2f563816624",
+    "Apple/App/SyntheticConnections.swift": "8df0f3b9e895888bdc2e095f26d3bd97722a35fc9c282b6fedbc36f31b778379",
+    "Apple/App/NodeUITestSupport.swift": "ff96c30bf30bdc04a4e6f8a39afbc5344af619cd7c5856fba8861b374a4360e3",
+    "Apple/App/VeluneAppModel.swift": "15d4cfeb342334f0dd408b75c2b4f119c45f2a8c28de78c80bb647e0374b9f30",
+    "Apple/App/VeluneRootView.swift": "0bf8577e5712593342208df0ccaf1c657aae41d8f0f8c8c760d5e48761d590b8",
+    "Prototypes/Apple/RuntimeProbe.swift": "78af96278a2e9d2ae3fd4a1f5296f27c1b33e9e51a18f483babefaf898ce3e45",
+    "Tests/VeluneTunnelTests/ConnectionTests.swift": "f3df9c00edfe8662d69e07424a62dc241565b2ac7828713f94819fed5824f5d2",
+    "Tests/VeluneAppUITests/ConnectionJourneyTests.swift": "0d6e5fa518d597bbaf31fa117c91dd5e170c7186174cd999f56244ebcae9ca89",
+    "scripts/generate-prototype-project.py": "5a2d400033478edfd1852a02a973ff79391fce8ba171e6f39bca240a0cbc050a",
+    "scripts/verify-local.sh": "3230a605ccec2df1d42d808b02209ef889412c111638580e51cc088e72f13dc1"
+  },
+  "latestSupplementProductSHA256": {
+    "Velune": "dc16ae389815095ab40c87e8a9a6fdf7d4950c403278969f7743080078d56ede",
+    "Velune.debug.dylib": "29b5b895ab8dc0e4cbd612fad882a91a22638f3ad61554529b7eb422b2a25afa",
+    "__preview.dylib": "7c3e6e20e8c82259cec7bd76a66a447f27310435a9b47c02ee83a67200523eed"
+  }
+}

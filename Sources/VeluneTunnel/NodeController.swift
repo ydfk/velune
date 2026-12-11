@@ -128,6 +128,7 @@ import Observation
     nonisolated public static func message(_ error: any Error) -> String {
         if let error = error as? CoreControlFailure {
             switch error {
+            case .operationFailed: return "操作未完成，请刷新后重试。"
             case .busy: return "测试或切换仍在进行，请稍候。"
             case .timeout: return "延迟测试超时。"
             case .testFailed: return "测试未成功，请检查节点与网络。"

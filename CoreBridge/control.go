@@ -27,6 +27,10 @@ func validControlRequest(request ControlRequest) bool {
 		return false
 	}
 	switch request.Command {
+	case "connections":
+		return request.ConnectionCursor == "" || validConnectionID(request.ConnectionCursor)
+	case "closeConnection":
+		return validConnectionID(request.ConnectionID)
 	case "groups", "mode":
 		return true
 	case "members":
@@ -45,6 +49,9 @@ func (r *Runtime) Command(request ControlRequest) ControlReply {
 	if !validControlRequest(request) {
 		return controlFailure("invalidRequest")
 	}
+	if request.Command == "closeConnection" {
+		return r.closeConnection(request)
+	}
 	if request.Command == "delay" {
 		return r.measure(request)
 	}
@@ -54,6 +61,8 @@ func (r *Runtime) Command(request ControlRequest) ControlReply {
 		return controlFailure("notRunning")
 	}
 	switch request.Command {
+	case "connections":
+		return r.connections(request)
 	case "groups":
 		return r.groups(request)
 	case "members":

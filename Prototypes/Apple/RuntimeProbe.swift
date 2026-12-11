@@ -28,6 +28,14 @@ enum RuntimeProbe {
         let first = try PacketRuntime(configuration: configuration, directory: directory, outboundInterface: "")
         defer { first.stop() }
         guard first.dnsReady else { throw Failure.unavailableDNS }
+        let connections = try first.control(CoreControlRequest(.connections))
+        guard let page = connections.connections, page.items.isEmpty, page.activeTotal == 0,
+              page.upload == 0, page.download == 0 else { throw Failure.unexpectedOutput }
+        do {
+            _ = try first.control(CoreControlRequest(.closeConnection, connectionID: UUID().uuidString.lowercased()))
+            throw Failure.unexpectedOutput
+        } catch CoreControlFailure.notFound {}
+
         guard try first.pull() == nil else { throw Failure.unexpectedOutput }
         first.stop()
         do {
