@@ -1,0 +1,232 @@
+{
+  "version": "0.32",
+  "date": "2026-12-12",
+  "baseCommit": "d5a7906d096736a8b6553108ee586085c82c7307",
+  "gitRemoteConfigured": false,
+  "scope": "native browsing of verified frozen rule resources with serialized reads; not current runtime members",
+  "swiftTests": {
+    "total": 283,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 165
+    },
+    "newFunctions": 8,
+    "fullLog": "/private/tmp/velune-v032-verification.log",
+    "finalTargetedLog": "/private/tmp/velune-prepared-rule-controller-final.log",
+    "laterChange": "search input immediately clears old results; eight controller/queue tests rerun after full batch"
+  },
+  "goTests": {
+    "racePassed": true,
+    "vetPassed": true,
+    "newFunctions": 0,
+    "foundationRecord": "docs/evidence/p5-frozen-rule-reader.json"
+  },
+  "build": {
+    "products": 6,
+    "archives": 3,
+    "fullVerificationPassed": true,
+    "bundleChecksPassed": true,
+    "finalMacBuildPassed": true,
+    "finalMacLog": "/private/tmp/velune-v032-final-mac.log"
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "localChecks": 14,
+    "report": "docs/evidence/v032-local-probe.txt",
+    "signedBuildLog": "/private/tmp/velune-v032-signed-probe.log",
+    "includesSerializedServiceReads": true,
+    "realTUNOrCloudKitVerified": false
+  },
+  "nativeHistory": [
+    {
+      "path": ".build/prepared-rules-first-ui.xcresult",
+      "passedTests": 7,
+      "failedTests": 1,
+      "skippedTests": 0,
+      "reason": "largest-type statistics row virtualized below viewport; waiting without scrolling timed out; scroll/capture helpers corrected only"
+    }
+  ],
+  "core": {
+    "version": "1.19.34",
+    "newUpstreamPatches": 0,
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "dd3823e67a0cd7989a7de30cd2d8cd55c9b89ef2c44ba6d61bc1efdf982c873a",
+      "artifacts/core/ios/libVeluneProbe.a": "aa6dd615bf81c06bed74eb453c93c4ae45a2a1eb085843c5965f20ffdf8d2407",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "ec890305d99a8fb8ad85f906551533625c045c6ec9ed2e4fa635209ec72a76b3"
+    }
+  },
+  "nativeFixtures": {
+    "syntheticDownloaderRealCompilerCacheCABI": true,
+    "replacement": "publish actual new preparation before second member read",
+    "cancellation": "cancellable five-second window before first real read; not proof of interrupting C",
+    "longEntryBytes": 1332,
+    "members": 20,
+    "inlineMembers": 1
+  },
+  "notVerified": [
+    "real TUN/NetworkExtension and live cross-process update",
+    "real CloudKit",
+    "physical memory pressure",
+    "Mac visual",
+    "full English and VoiceOver",
+    "native generic read failure retention and source deletion transition",
+    "MRS/geodata, local attachment input and extra download routes",
+    "whole F09/P3-02/P5-03 acceptance"
+  ],
+  "nativeTests": {
+    "path": ".build/prepared-rules-final-ui.xcresult",
+    "log": "/private/tmp/velune-prepared-rules-final-ui.log",
+    "durableSummary": "docs/evidence/v032-final-native-summary.json",
+    "passedTests": 8,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "memberScenarios": 6,
+    "resourceRegressions": 2,
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "os": "iOS 26.5",
+    "scope": "light + dark maximum type; test scroll/capture correction only after first batch"
+  },
+  "screenshots": [
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-cancelled-before-read.png",
+      "label": "Frozen members cancelled before read",
+      "test": "PreparedRuleJourneyTests/testCancelReadingDoesNotInventPageAndCanRetry()",
+      "sourceAttachment": "376EEEA0-D42B-43C3-AEBD-2BB0294ACCF8.png",
+      "capturedAtUnix": 1797038331.247,
+      "sha256": "5ced5fae81b6de83dde50788a6a37ffbffef44907cd30c4783153d3c2f4f91b8",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-full-text-dark-large-tail-viewport.png",
+      "label": "Frozen full text dark large tail viewport",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersDarkMaximumTypeFullSearchAndText()",
+      "sourceAttachment": "60F0188F-4EB4-4328-8FC7-47F13D8189DC.png",
+      "capturedAtUnix": 1797038396.331,
+      "sha256": "e7c7d5a86c7b9add189775d792ade80c4cd252cfb086ef2f28f59ba48dea6408",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-full-text-dark-large-controls.png",
+      "label": "Frozen full text dark large controls",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersDarkMaximumTypeFullSearchAndText()",
+      "sourceAttachment": "E7A9304D-1778-46CC-9607-F2F54D0435B9.png",
+      "capturedAtUnix": 1797038384.766,
+      "sha256": "e08235c1d9a5aaa83e003ad28fe7b30af6d6a5a9d747efd461f4822d3b84235c",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-dark-large-full-search-match.png",
+      "label": "Frozen members dark large full search match",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersDarkMaximumTypeFullSearchAndText()",
+      "sourceAttachment": "FB14FFBE-8CE8-4687-852A-DFAA5E939C1D.png",
+      "capturedAtUnix": 1797038378.004,
+      "sha256": "5ab14f4ee74e6495ec36c4c97fd43ea2762abae805d0536c10e7ceec83622a3f",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-dark-large-first-viewport.png",
+      "label": "Frozen members dark large first viewport",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersDarkMaximumTypeFullSearchAndText()",
+      "sourceAttachment": "FE5ED86C-B377-4A69-A3A2-EE7CD560CC1D.png",
+      "capturedAtUnix": 1797038353.638,
+      "sha256": "95ad582e27d60598aad4f20b6f3ca1fe9fb8bba38ed9f755064485d938896414",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-light-search-empty.png",
+      "label": "Frozen members light search empty",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersPageSearchCompleteTextAndReturn()",
+      "sourceAttachment": "13942704-2543-4AA6-9BBF-F60DE998D3DC.png",
+      "capturedAtUnix": 1797038428.524,
+      "sha256": "a2afe9393db76c003ca13919ee0f50986c79f7f87015a8d5a4b9635b9ad38189",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-full-text-light-tail-viewport.png",
+      "label": "Frozen full text light tail viewport",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersPageSearchCompleteTextAndReturn()",
+      "sourceAttachment": "921A1758-3B68-421F-9890-AEC1E8C722AA.png",
+      "capturedAtUnix": 1797038414.105,
+      "sha256": "1228b483840f827ff9e180627380990f8458cc5f938945a680e9d6ffcfb07bd9",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-light-second-page.png",
+      "label": "Frozen members light second page",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersPageSearchCompleteTextAndReturn()",
+      "sourceAttachment": "768B3E08-65DC-460F-A73A-704F8252A53D.png",
+      "capturedAtUnix": 1797038410.948,
+      "sha256": "44aca4c63cbab9ca3954af5ef3a75da6cd53bc7433fe5daa11bcf3067a841a97",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-light-first-page.png",
+      "label": "Frozen members light first page",
+      "test": "PreparedRuleJourneyTests/testFrozenMembersPageSearchCompleteTextAndReturn()",
+      "sourceAttachment": "3D267C7A-A737-4899-AE31-FFB51A6C90B8.png",
+      "capturedAtUnix": 1797038408.775,
+      "sha256": "6578c7d55c6b8249bdbb056951ef8a14254976944becc684ac6c8e190c6de201",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-inline-resource-full-entry.png",
+      "label": "Frozen inline resource full entry",
+      "test": "PreparedRuleJourneyTests/testInlineResourceUsesActualFrozenSingleEntry()",
+      "sourceAttachment": "6A9DF347-9A6E-4F29-A186-5CAB0BC323D5.png",
+      "capturedAtUnix": 1797038440.399,
+      "sha256": "8e8be370d2c1de0dde45118598716beef1a6deda2da2b3ea9757c3af918bc68c",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-actual-preparation-replaced.png",
+      "label": "Frozen members actual preparation replaced",
+      "test": "PreparedRuleJourneyTests/testReplacedPreparationClearsPreviouslyReadMembers()",
+      "sourceAttachment": "8CF8F0FB-6978-41C7-B94C-571BFF1DEEB5.png",
+      "capturedAtUnix": 1797038455.097,
+      "sha256": "c7bf30774660952880205e8c6af6c15685face83d20d0268b3f85fea492c6677",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/frozen-members-unprepared-resource.png",
+      "label": "Frozen members unprepared resource",
+      "test": "PreparedRuleJourneyTests/testUnpreparedResourceDoesNotOfferFrozenMemberNavigation()",
+      "sourceAttachment": "AB64DBD3-ED59-4BCC-90EB-BCB67CFBA435.png",
+      "capturedAtUnix": 1797038464.667,
+      "sha256": "8795c27408122f42ad429399bf3ca375c32044876432a317c765cd6534170958",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/resource-failure-retains-last-read.png",
+      "label": "Resource failure retains last read",
+      "test": "ResourceJourneyTests/testResourceFailureRetainsVerifiedCache()",
+      "sourceAttachment": "27213588-F48B-4FD4-A2BB-E27604D52267.png",
+      "capturedAtUnix": 1797038477.684,
+      "sha256": "9cad725e80c17df959bd00de0314270795b559b84bfc0f30767ae7bbd4d26e15",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v032-prepared-rules/prepared-resource-reopened-checksum.png",
+      "label": "Prepared resource reopened checksum",
+      "test": "ResourceJourneyTests/testResourcePrepareAndReopenUsesRealPublishedCache()",
+      "sourceAttachment": "40456A5B-F2F5-4A6A-A1ED-0630B15667BD.png",
+      "capturedAtUnix": 1797038507.28,
+      "sha256": "30748a23ed6f424ad420f7f9c79ae96b73ed4d335b7894cc8e8692e332ef69c9",
+      "unchangedXCTestAttachment": true
+    }
+  ],
+  "finishReview": {
+    "disposition": "ship",
+    "materialFixes": 0,
+    "agent": "prepared_rules_finish_reviewer",
+    "record": "docs/evidence/v032-finish-review.md",
+    "screenshotsInspected": 14,
+    "scope": "iPhone only; native Operate and craft floor; no separate QUALITY BAR card or critique-reference comp"
+  },
+  "designDocumentation": {
+    "completed": true,
+    "agent": "prepared_rules_documenter",
+    "path": "DESIGN.md",
+    "scope": "one additive paragraph; existing text and sidecar preserved"
+  }
+}

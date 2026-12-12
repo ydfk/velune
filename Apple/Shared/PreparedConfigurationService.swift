@@ -4,6 +4,7 @@ import Foundation
 actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResourceProviding, PreparedRuleProviding {
     private let library: ProfileLibrary
     private let preparer: CoreConfigurationPreparer
+    private let ruleReads = PreparedRuleReadQueue()
     private let cache: PreparedProfileCache
     private let directory: URL
     private var generations: [UUID: UUID] = [:]
@@ -98,6 +99,13 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
     func readPreparedRules(_ binding: PreparedRuleBinding, query: ResourceRuleQuery) async throws -> FrozenRuleReply {
         do {
             try query.validate()
+            return try await ruleReads.perform { try await self.readPreparedRuleSnapshot(binding, query: query) }
+        } catch { throw CoreResourceInventory.failure(error) }
+    }
+
+    private func readPreparedRuleSnapshot(_ binding: PreparedRuleBinding, query: ResourceRuleQuery) async throws -> FrozenRuleReply {
+        do {
+            try Task.checkCancellation()
             let (record, source) = try await input(binding.profileID)
             guard record.revisionID == binding.sourceRevisionID else { throw ProfileResourceFailure.sourceChanged }
             guard let prepared = try await cache.load(profileID: record.id, sourceRevisionID: record.revisionID, source: source),

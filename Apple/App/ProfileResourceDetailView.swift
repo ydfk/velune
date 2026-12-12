@@ -4,15 +4,27 @@ private struct ResourceDetailSnapshot {
     let entry: PreparedResourceEntry
     let preparedAt: Date?
     let readAt: Date?
+    let binding: PreparedRuleBinding?
 }
 struct ProfileResourceDetailView: View {
+    let provider: (any PreparedRuleProviding)?
     @State private var snapshot: ResourceDetailSnapshot
-    init(entry: PreparedResourceEntry, preparedAt: Date?, readAt: Date?) {
-        _snapshot = State(initialValue: ResourceDetailSnapshot(entry: entry, preparedAt: preparedAt, readAt: readAt))
+    init(entry: PreparedResourceEntry, preparedAt: Date?, readAt: Date?, provider: (any PreparedRuleProviding)? = nil, binding: PreparedRuleBinding? = nil) {
+        self.provider = provider
+        _snapshot = State(initialValue: ResourceDetailSnapshot(entry: entry, preparedAt: preparedAt, readAt: readAt, binding: binding))
     }
     var body: some View {
         Form {
             Section { Text("显示打开时核对的准备记录，供下次连接使用；不是当前运行资源的证明。返回重新读取可查看最新准备结果。").foregroundStyle(.secondary) }
+            if snapshot.entry.descriptor.kind == .rule {
+                Section {
+                    if let provider, let binding = snapshot.binding, snapshot.preparedAt != nil {
+                        NavigationLink("查看准备的规则条目") {
+                            PreparedRulesView(provider: provider, binding: binding, resource: snapshot.entry.descriptor, preparedAt: snapshot.preparedAt)
+                        }.accessibilityIdentifier("resource-members-link")
+                    } else { Text("准备完成后可查看冻结的规则条目。").foregroundStyle(.secondary).accessibilityIdentifier("resource-members-unprepared") }
+                }
+            }
             Section("资源声明") {
                 LabeledContent("名称", value: snapshot.entry.descriptor.displayName).textSelection(.enabled)
                 LabeledContent("类别", value: snapshot.entry.descriptor.kind.title)
@@ -34,7 +46,7 @@ struct ProfileResourceDetailView: View {
                     Text("SHA-256").font(.caption).foregroundStyle(.secondary)
                     Text(file.digest).font(.body.monospaced()).textSelection(.enabled).accessibilityIdentifier("resource-file-digest")
                 } else if snapshot.entry.descriptor.sourceType == .inline { Text("内容随配置内联保存，没有独立下载文件。").foregroundStyle(.secondary) }
-            } header: { Text("准备内容") } footer: { Text("条目数来自声明或冻结内容，内核可能合并重复项；这不是命中统计或成员展开页面。下载地址、请求头和本地来源路径不在这份清单中。") }
+            } header: { Text("准备内容") } footer: { Text("条目数来自声明或冻结内容，内核可能合并重复项；这不是命中统计；已准备的规则内容可从独立条目页面只读查看。下载地址、请求头和本地来源路径不在这份清单中。") }
         }.formStyle(.grouped).navigationTitle("资源详情")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

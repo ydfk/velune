@@ -47,7 +47,15 @@ import Observation
         #endif
     }
 
-    var resourceProvider: (any ProfileResourceProviding)? { preparationService }
+    #if DEBUG && targetEnvironment(simulator)
+    private var resourceMemberTestProvider: ResourceMemberUITestProvider?
+    #endif
+    var resourceProvider: (any ProfileResourceProviding)? {
+        #if DEBUG && targetEnvironment(simulator)
+        if let resourceMemberTestProvider { return resourceMemberTestProvider }
+        #endif
+        return preparationService
+    }
     func resourcesUpdated(_ profileID: UUID) async {
         if offlineCatalog.profileID == profileID { await offlineCatalog.bind(profileID) }
     }
@@ -194,6 +202,7 @@ import Observation
         if let resourceFixture, let library, let preparationService {
             do {
                 try await ResourceUITestSupport.prepare(library: library, service: preparationService, fetcher: resourceFixture)
+                if ResourceUITestSupport.membersEnabled { resourceMemberTestProvider = ResourceMemberUITestProvider(service: preparationService) }
                 try await reload()
             } catch { errorMessage = "合成资源准备测试未能启动。" }
         }

@@ -36,9 +36,23 @@ enum ResourceUITestSupport {
       nameserver: [127.0.0.1]
     """.utf8)
 
+    private static let memberConfiguration = Data("""
+    mode: rule
+    rule-providers:
+      members:
+        type: http
+        behavior: classical
+        url: https://resources.velune.test/members
+      local:
+        type: inline
+        behavior: domain
+        payload: ['+.static.velune.test']
+    rules: ['RULE-SET,members,DIRECT', 'RULE-SET,local,DIRECT', 'MATCH,DIRECT']
+    """.utf8)
+    static var membersEnabled: Bool { enabled && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_MEMBERS"] == "1" }
     static var configuration: Data {
         if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_EMPTY"] == "1" { return Data("mode: rule\nrules: ['MATCH,DIRECT']\n".utf8) }
-        return resourceConfiguration
+        return membersEnabled ? memberConfiguration : resourceConfiguration
     }
 
     static func prepare(library: ProfileLibrary, service: PreparedConfigurationService, fetcher: ResourceUITestFetcher) async throws {
@@ -58,6 +72,11 @@ actor ResourceUITestFetcher: ResourceFetching {
         if updates {
             if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_FAILURE"] == "1" { throw SubscriptionDownloadError.httpStatus(503) }
             if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_DELAY"] == "1" { try await Task.sleep(for: .seconds(5)) }
+        }
+        if url.path == "/members" {
+            var values = (0..<20).map { "DOMAIN,item-\($0).velune.test" }
+            values[17] = "DOMAIN-REGEX,^" + String(repeating: "[a-z]", count: 260) + "velune-tail-token$"
+            return try JSONSerialization.data(withJSONObject: ["payload": values])
         }
         let text: String
         if url.path == "/nodes" {

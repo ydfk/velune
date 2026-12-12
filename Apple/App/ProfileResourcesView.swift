@@ -1,12 +1,13 @@
 import SwiftUI
 
 struct ProfileResourcesView: View {
+    private let ruleProvider: (any PreparedRuleProviding)?
     let profile: ProfileRecord
     let onPrepared: @MainActor () async -> Void
     @State private var controller: ProfileResourceController
     @State private var query = ""
     init(provider: any ProfileResourceProviding, profile: ProfileRecord, onPrepared: @escaping @MainActor () async -> Void) {
-        self.profile = profile; self.onPrepared = onPrepared; _controller = State(initialValue: ProfileResourceController(provider: provider))
+        self.profile = profile; self.ruleProvider = provider as? any PreparedRuleProviding; self.onPrepared = onPrepared; _controller = State(initialValue: ProfileResourceController(provider: provider))
     }
     var body: some View {
         Form {
@@ -51,7 +52,8 @@ struct ProfileResourcesView: View {
                     Section("资源") {
                         ForEach(inventory.entries.filter { query.isEmpty || $0.descriptor.name.localizedCaseInsensitiveContains(query) }) { entry in
                             NavigationLink {
-                                ProfileResourceDetailView(entry: entry, preparedAt: inventory.preparedAt, readAt: controller.readAt)
+                                ProfileResourceDetailView(entry: entry, preparedAt: inventory.preparedAt, readAt: controller.readAt, provider: ruleProvider,
+                                    binding: inventory.preparedRevisionID.map { PreparedRuleBinding(profileID: inventory.profileID, sourceRevisionID: inventory.sourceRevisionID, preparedRevisionID: $0) })
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(entry.descriptor.displayName)
