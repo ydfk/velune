@@ -106,6 +106,48 @@ struct ProfileLibraryTests {
         }
     }
 
+
+    @Test func subscriptionCopyHasIndependentIdentitySecretsMetadataAndLaterEdits() async throws {
+        try await withRoot { root in
+            let firstSource = Data("mode: rule\nrules: ['MATCH,DIRECT']\n".utf8)
+            let nextSource = firstSource + Data("# remote changed\n".utf8)
+            let usage = SubscriptionUsage.parse("upload=3; download=5; total=100")
+            let secrets = FixtureSecrets()
+            let fetcher = FixtureFetcher([
+                .response(DownloadedSubscription(content: firstSource, etag: "original", usage: usage)),
+                .response(DownloadedSubscription(content: nextSource, etag: "next", usage: usage))
+            ])
+            let library = try ProfileLibrary(root: root, secrets: secrets, fetcher: fetcher, validator: FixtureValidator())
+            let remote = try await library.addSubscription(name: "Remote", url: source)
+            try await library.select(remote.id)
+            let beforeChanges = try await library.pendingSyncChanges()
+            let copy = try await library.duplicateAsLocal(remote.id, name: "Independent")
+            #expect(copy.id != remote.id && copy.revisionID != remote.revisionID)
+            #expect(copy.source == .local && copy.usage == nil)
+            #expect(try await library.content(for: copy.id) == firstSource)
+            #expect(try await library.selectedProfileID() == remote.id)
+            #expect(try await library.records().first(where: { $0.id == remote.id }) == remote)
+            #expect(try secrets.source(for: remote.id) == source)
+            #expect(throws: ProfileLibraryError.credentialsUnavailable) { try secrets.source(for: copy.id) }
+            let remoteChange = try #require(beforeChanges.first(where: { $0.profileID == remote.id }))
+            #expect(try await library.pendingSyncChanges().contains(remoteChange))
+            let localSource = firstSource + Data("# local copy changed\n".utf8)
+            let edited = try await library.editLocal(copy.id, content: localSource)
+            let updated = try await library.updateSubscription(remote.id)
+            #expect(updated.usage == usage)
+            #expect(try await library.content(for: remote.id) == nextSource)
+            #expect(try await library.content(for: copy.id) == localSource)
+            #expect(await fetcher.requestedETags() == [nil, "original"])
+            let reopened = try ProfileLibrary(root: root, secrets: secrets, fetcher: fetcher, validator: FixtureValidator())
+            #expect(try await reopened.selectedProfileID() == remote.id)
+            #expect(try await reopened.records().first(where: { $0.id == copy.id }) == edited)
+            #expect(try await reopened.content(for: copy.id) == localSource)
+            _ = try await reopened.remove(copy.id)
+            #expect(try secrets.source(for: remote.id) == source)
+            #expect(try await reopened.content(for: remote.id) == nextSource)
+        }
+    }
+
     @Test func invalidImportAndFailedCredentialWriteLeaveNoProfile() async throws {
         try await withRoot { root in
             let secrets = FixtureSecrets()

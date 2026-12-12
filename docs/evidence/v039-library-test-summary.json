@@ -1,0 +1,11 @@
+{
+  "passed": 12,
+  "failed": 0,
+  "addedTests": 1,
+  "filter": "ProfileLibraryTests",
+  "productionSourcesChanged": false,
+  "fullRegressionRerun": false,
+  "priorFullRegression": "v0.38 350 passed",
+  "logPath": "/private/tmp/velune-v039-copy-library.log",
+  "logSHA256": "096156ec06ac9cf836596836e369b1f1707c6aaad030a7541a3fa234d881a5a6"
+}

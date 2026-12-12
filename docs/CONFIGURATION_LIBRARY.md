@@ -43,3 +43,5 @@ ProfileLibrary 是单独 actor，ModelContext 禁止自动保存，SwiftData 显
 5. 完成保留策略、迁移、后台更新和真实平台验收。
 
 本地变更已接入同事务的同步日志，删除意图与原文/凭据清理分开保存；导出和确认按 changeID 核对，见 [同步日志](SYNC_JOURNAL.md)。这不代表已上传到 iCloud。
+
+订阅复制为本地的独立身份、来源凭据边界及普通/深色最大字号专项操作验收见[复制记录](SUBSCRIPTION_LOCAL_COPY.md)。该记录使用现有产品逻辑，不代表真实订阅网络或系统隧道已通过。

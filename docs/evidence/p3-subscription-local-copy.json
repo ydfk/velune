@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "version": "0.39",
+  "date": "2026-12-12",
+  "gitBase": "44ba7a7",
+  "scope": "Acceptance of existing subscription-copy-as-local path",
+  "productionSourcesChanged": false,
+  "coreOrDependencyChanged": false,
+  "gitRemoteConfigured": false,
+  "pullPerformed": false,
+  "simulator": {
+    "udid": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "model": "iPhone 15 Pro Max",
+    "os": "26.5"
+  },
+  "physicalDeviceOperated": false,
+  "libraryTests": {
+    "passed": 12,
+    "failed": 0,
+    "added": 1,
+    "summary": "v039-library-test-summary.json"
+  },
+  "priorFullRegression": {
+    "commit": "44ba7a7",
+    "swiftPassed": 350,
+    "goRaceAndVet": "passed",
+    "productBuilds": 6,
+    "actualLocalChecks": 16,
+    "rerunThisStage": false
+  },
+  "native": {
+    "first": {
+      "passed": 1,
+      "failed": 1,
+      "summary": "v039-first-native-summary.json",
+      "resultBundle": ".build/subscription-copy-first-ui.xcresult",
+      "warnings": 2
+    },
+    "confirmation": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "summary": "v039-confirmation-native-summary.json",
+      "resultBundle": ".build/subscription-copy-confirmation-ui.xcresult",
+      "warnings": 1
+    },
+    "firstFailure": "Dark maximum type reopened readback helper demanded entire editor to be hittable; all source-equality and actual earlier interactions passed",
+    "boundedCorrection": "Only reopened readback permits visible intersection without hit testing; complete value equality and earlier real keyboard editing retained; helper throws after reachability failure",
+    "distinctPassingScenarios": 2,
+    "singleAllGreenBatch": false,
+    "warningDisposition": "Unresolved origin remains; no product sizing or framework bug inferred; same generic warning as v0.38"
+  },
+  "fixtureLimitations": [
+    "Synthetic subscription responses only; real profile library/validator/persistence",
+    "Fixture reselects seed subscription at launch; native assertion of selection preservation applies only to immediate copy operation",
+    "Library reopen test independently verifies persisted selected ID without fixture reselect"
+  ],
+  "screenshots": {
+    "manifest": "v039-screenshots.json",
+    "modified": false,
+    "firstBatchOriginals": 4,
+    "failedCaseStepsDoNotConstituteCompleteJourney": true,
+    "totalOriginals": 7
+  },
+  "unverified": [
+    "real network subscription",
+    "system TUN",
+    "Mac visual/system-extension activation",
+    "cross-device CloudKit",
+    "automatic transfer of file resources or prepared snapshots",
+    "complete P3-04"
+  ],
+  "finalManual": "P8-06 remains pending overall implementation and acceptance"
+}
