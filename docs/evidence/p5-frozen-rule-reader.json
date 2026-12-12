@@ -1,0 +1,72 @@
+{
+  "version": "0.31",
+  "date": "2026-12-12",
+  "baseCommit": "310d5873897310f9c96bfc0ea22e624eb9144d0e",
+  "scope": "frozen rule resource read API foundation only; no member interface yet",
+  "gitRemoteConfigured": false,
+  "swiftTests": {
+    "total": 275,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 157
+    },
+    "newFunctions": 4,
+    "targetedLog": "/private/tmp/velune-frozen-rule-swift.log"
+  },
+  "goTests": {
+    "newFunctions": 3,
+    "racePassed": true,
+    "vetPassed": true,
+    "targetedLog": "/private/tmp/velune-frozen-rule-targeted.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "log": "/private/tmp/velune-v031-foundation-verification.log",
+    "products": 6,
+    "archives": 3,
+    "bundleChecksPassed": true,
+    "macCABIProbePassed": true
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "localChecks": 14,
+    "report": "docs/evidence/v031-local-probe.txt",
+    "signedBuildLog": "/private/tmp/velune-frozen-rule-signed-probe-build.log",
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "os": "iOS 26.5",
+    "syntheticFetcherRealCompilerCacheAndCABI": true,
+    "noDownloadDuringRead": true,
+    "oldPreparationAndSourceRejected": true,
+    "noRealTUNOrCloudKitClaim": true
+  },
+  "core": {
+    "version": "1.19.34",
+    "newUpstreamPatches": 0,
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "850f660b3e30433d4e9857f56820bc19dbc1ed429957b2ef603961f5db095313",
+      "artifacts/core/ios/libVeluneProbe.a": "37e36b4bdd15d0a72a600801add6a9a93f766b17893dda1c41abc7679c683b0e",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "98e0f73409ba4b76661bf0a44fed04f24037e85c9793cc5313b09eb70200ed1e"
+    }
+  },
+  "budgets": {
+    "yamlBytes": 4194304,
+    "requestBytes": 2048,
+    "replyBytes": 16384,
+    "pageItems": 32,
+    "defaultPageItems": 16,
+    "queryUTF8Bytes": 256,
+    "previewUTF8Bytes": 256,
+    "fullTextChunkUTF8Bytes": 1024
+  },
+  "remaining": [
+    "member interface and search/text controllers",
+    "single in-flight read/cancellation draining before continuous search activation",
+    "native lifecycle and visual acceptance",
+    "real TUN and CloudKit",
+    "physical memory pressure",
+    "Mac visual, English and VoiceOver",
+    "local attachments, MRS/geodata",
+    "whole F09/P3-02/P5-03 acceptance"
+  ]
+}

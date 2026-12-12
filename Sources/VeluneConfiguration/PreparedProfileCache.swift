@@ -59,6 +59,17 @@ public actor PreparedProfileCache {
                                catalog: catalog, catalogAvailability: entry.catalogAvailability)
     }
 
+    // 只核对发布指针；调用者必须先完整校验所读取的快照，不能用此方法代替文件校验。
+    public func isCurrent(profileID: UUID, sourceRevisionID: UUID, source: Data, snapshotRevisionID: UUID) throws -> Bool {
+        guard !source.isEmpty, source.count <= SnapshotReader.maximumSize else { throw PreparationCacheError.invalidEntry }
+        let file = pointer(profileID)
+        guard FileManager.default.fileExists(atPath: file.path) else { return false }
+        try requireDirectory(root); try requireDirectory(root.appendingPathComponent("pointers"))
+        let entry = try readEntry(file)
+        guard entry.profileID == profileID else { throw PreparationCacheError.invalidEntry }
+        return entry.sourceRevisionID == sourceRevisionID && entry.sourceDigest == SnapshotReader.digest(source) && entry.snapshotRevisionID == snapshotRevisionID
+    }
+
     @discardableResult
     public func save(profileID: UUID, sourceRevisionID: UUID, source: Data, yaml: Data,
                      resources: [SnapshotResource], catalog: OfflineNodeCatalog?,

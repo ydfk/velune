@@ -95,6 +95,15 @@ enum PreparationProbe {
             let inventory = try await service.resourceInventory(profileID: record.id, expectedSourceRevision: record.revisionID)
             guard inventory.entries.count == 3, inventory.entries.filter({ $0.file != nil }).count == 2,
                   inventory.entries.allSatisfy({ $0.descriptor.preparedPayloadCount == 1 }) else { return "资源清单计数不一致" }
+            stage = "冻结规则成员"
+            guard let ruleID = inventory.entries.first(where: { $0.descriptor.name == "remote-domain" })?.id,
+                  let preparedID = inventory.preparedRevisionID else { return "缺少规则准备身份" }
+            let binding = PreparedRuleBinding(profileID: record.id, sourceRevisionID: record.revisionID, preparedRevisionID: preparedID)
+            let beforeRead = await fetcher.requests()
+            let members = try await service.readPreparedRules(binding, query: ResourceRuleQuery(providerID: ruleID, limit: 1))
+            let text = try await service.readPreparedRules(binding, query: ResourceRuleQuery(action: .text, providerID: ruleID, limit: 0, memberIndex: 0))
+            guard members.page?.memberTotal == 1, members.page?.items.first?.index == 0,
+                  text.text?.text == "+.first.velune.test", await fetcher.requests() == beforeRead else { return "冻结成员读取或下载隔离失败" }
             let activeContainer = root.appendingPathComponent("active-runtime")
             let activeStore = SnapshotStore(container: activeContainer)
             try await activeStore.saveCandidate(first.profile.snapshot)
@@ -135,6 +144,16 @@ enum PreparationProbe {
                   updated.entries.first(where: { $0.descriptor.name == "nodes" })?.file?.digest != inventory.entries.first(where: { $0.descriptor.name == "nodes" })?.file?.digest,
                   try await activeStore.active() == first.profile.snapshot,
                   try await library.content(for: record.id) == yaml else { return "资源更新改变了运行快照或原文" }
+            stage = "冻结成员版本隔离"
+            do {
+                _ = try await service.readPreparedRules(binding, query: ResourceRuleQuery(providerID: ruleID))
+                return "旧准备身份仍可读取成员"
+            } catch ProfileResourceFailure.preparationChanged {}
+            guard let nextPreparedID = updated.preparedRevisionID else { return "缺少新准备身份" }
+            let nextBinding = PreparedRuleBinding(profileID: record.id, sourceRevisionID: record.revisionID, preparedRevisionID: nextPreparedID)
+            let nextMembers = try await service.readPreparedRules(nextBinding, query: ResourceRuleQuery(providerID: ruleID, query: "SECOND"))
+            guard nextMembers.page?.total == 1, nextMembers.page?.memberTotal == 2,
+                  nextMembers.page?.items.first?.index == 1 else { return "新准备成员搜索或顺序不一致" }
             stage = "编辑源版本"
             _ = try await library.editLocal(record.id, content: Data("mode: direct\nrules: [\"MATCH,DIRECT\"]\n".utf8))
             guard try await service.cachedProfile(record.id) == nil else { return "旧版本准备结果未失效" }
@@ -142,13 +161,17 @@ enum PreparationProbe {
                 _ = try await service.resourceInventory(profileID: record.id, expectedSourceRevision: record.revisionID)
                 return "旧源版本资源清单仍可读取"
             } catch ProfileResourceFailure.sourceChanged {}
+            do {
+                _ = try await service.readPreparedRules(nextBinding, query: ResourceRuleQuery(providerID: ruleID))
+                return "旧源版本仍可读取成员"
+            } catch ProfileResourceFailure.sourceChanged {}
             stage = "实际核心加载"
             let runtime = try PacketRuntime(configuration: first.profile.snapshot.yaml,
                 directory: root.appendingPathComponent("runtime"), outboundInterface: "")
             defer { runtime.stop() }
             let actual = try runtime.control(CoreControlRequest(.members, group: "Choice"))
             guard actual.members?.items.first?.name == "cached-direct" else { return "冻结缓存无法用于实际核心" }
-            return "准备缓存复用、目录、过期回退、资源更新隔离与版本失效通过"
+            return "准备缓存复用、目录、过期回退、资源更新隔离、冻结规则读取与版本失效通过"
         } catch { return "准备缓存验证失败（\(stage)）" }
     }
 }

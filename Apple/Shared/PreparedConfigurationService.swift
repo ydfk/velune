@@ -1,7 +1,7 @@
 import Foundation
 
 // 长时间下载前记录代次，旧请求不能在较新的准备完成后发布缓存。
-actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResourceProviding {
+actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResourceProviding, PreparedRuleProviding {
     private let library: ProfileLibrary
     private let preparer: CoreConfigurationPreparer
     private let cache: PreparedProfileCache
@@ -92,6 +92,22 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         do {
             _ = try await prepare(profileID, force: true, expectedSourceRevision: expectedSourceRevision)
             return try await inspectResources(profileID: profileID, expectedSourceRevision: expectedSourceRevision)
+        } catch { throw CoreResourceInventory.failure(error) }
+    }
+
+    func readPreparedRules(_ binding: PreparedRuleBinding, query: ResourceRuleQuery) async throws -> FrozenRuleReply {
+        do {
+            try query.validate()
+            let (record, source) = try await input(binding.profileID)
+            guard record.revisionID == binding.sourceRevisionID else { throw ProfileResourceFailure.sourceChanged }
+            guard let prepared = try await cache.load(profileID: record.id, sourceRevisionID: record.revisionID, source: source),
+                  prepared.snapshot.revisionID == binding.preparedRevisionID else { throw ProfileResourceFailure.preparationChanged }
+            let result = try await CoreResourceRules.read(prepared.snapshot.yaml, query: query)
+            try await checkRevision(record)
+            guard try await cache.isCurrent(profileID: record.id, sourceRevisionID: record.revisionID, source: source,
+                                           snapshotRevisionID: binding.preparedRevisionID) else { throw ProfileResourceFailure.preparationChanged }
+            try Task.checkCancellation()
+            return result
         } catch { throw CoreResourceInventory.failure(error) }
     }
 
