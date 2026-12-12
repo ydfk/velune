@@ -1,0 +1,102 @@
+{
+  "version": "0.33",
+  "date": "2026-12-12",
+  "baseCommit": "11c57cf7307f2f91b41e4b65e07bbb26f30e1af2",
+  "gitRemoteConfigured": false,
+  "scope": "source-bound local resource byte-store foundation; no host picker or prepared-cache attachment binding yet",
+  "swiftTests": {
+    "passed": true,
+    "total": 295,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 177
+    },
+    "newFunctions": 12,
+    "newPassingFunctions": [
+      "durableRoundTripUsesFixedIdentifiersAndExactSourceBinding",
+      "replacementRequiresMatchingAttachmentRevisionAndRetainsOldOnFailure",
+      "invalidIdentifiersDuplicatesEmptyAndLimitsDoNotPublish",
+      "globalCapacityNeverSilentlyEvictsOtherProfiles",
+      "corruptBytesAndManifestCannotBecomeValidAttachments",
+      "symlinkResourceAndStorageDirectoriesAreRejected",
+      "cleanupPrunesOnlyExplicitlyStaleBindingsAndUUIDOrphans",
+      "sourceRevisionReplacementAndExplicitPruneNeverReuseOldBytes",
+      "realResourceCountFileAndAggregateBudgetsAreEnforcedBeforeWriting",
+      "concurrentInitialSelectionsPublishExactlyOneCompleteRevision",
+      "failedPointerPublicationRetainsOldAttachmentAndRemovesUnpublishedObject",
+      "cancelledSaveCannotReplaceExistingPointer"
+    ],
+    "finalLog": "/private/tmp/velune-v033-swift-tests-publication-final.log",
+    "history": [
+      "initial eight-test compile corrected test-local root name shadowing before pass",
+      "cross-source replacement compares actual published revision; full294 passed",
+      "permission setup moved before pointer commit with real write-failure preservation test; final295 passed"
+    ]
+  },
+  "build": {
+    "products": 6,
+    "passed": true,
+    "iosLog": "/private/tmp/velune-v033-ios-builds-publication-final.log",
+    "macLog": "/private/tmp/velune-v033-mac-builds-publication-final.log",
+    "bundleChecksPassed": true,
+    "signedSimulatorProbeLog": "/private/tmp/velune-v033-signed-probe-publication-final.log"
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "localChecks": 14,
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "os": "iOS 26.5",
+    "processID": 97390,
+    "report": "docs/evidence/v033-local-probe.txt",
+    "resourceChain": "save source-bound attachment; new store instance read; fixed synthetic path mapping; actual preparer/C ABI/compiler/snapshot/core load",
+    "realTUNOrCloudKitVerified": false
+  },
+  "core": {
+    "version": "1.19.34",
+    "newUpstreamPatches": 0,
+    "goSourceChanged": false,
+    "goTestsRerunThisStage": false,
+    "inheritedRaceVetRecord": "docs/evidence/p5-prepared-rule-browser.json",
+    "archivesRebuiltThisStage": false,
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "dd3823e67a0cd7989a7de30cd2d8cd55c9b89ef2c44ba6d61bc1efdf982c873a",
+      "artifacts/core/ios/libVeluneProbe.a": "aa6dd615bf81c06bed74eb453c93c4ae45a2a1eb085843c5965f20ffdf8d2407",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "ec890305d99a8fb8ad85f906551533625c045c6ec9ed2e4fa635209ec72a76b3"
+    }
+  },
+  "storage": {
+    "schemaVersion": 1,
+    "maximumFilesPerProfile": 64,
+    "maximumFileBytes": 16777216,
+    "maximumProfilePayloadBytes": 67108864,
+    "maximumProfiles": 128,
+    "maximumPublishedPayloadBytes": 268435456,
+    "automaticEviction": false,
+    "filePermissions": "0600",
+    "directoryPermissions": "0700",
+    "excludedFromBackup": true,
+    "singleHostActorWriter": true,
+    "pointerCommit": "metadata content and permissions completed in same-directory staging before POSIX rename; no throwing permissions work after commit",
+    "remoteOrBackupPayloadChanged": false
+  },
+  "sourceSHA256": {
+    "Sources/VeluneConfiguration/LocalResourceAttachments.swift": "9ea9cca04d038127977b790cbab7517f2c78a23160a027dac01a82d0e6ab4dcb",
+    "Tests/VeluneConfigurationTests/LocalResourceAttachmentTests.swift": "679705528025c579160ff44e0bb0e9ccebf35f05e59f0d490f762de143a95189",
+    "Prototypes/Apple/ResourceProbe.swift": "77f1a081b99d62abbeb91f4bb6d8d5f17c29000400e30e29d33aaad4215354e9"
+  },
+  "nativeJourneyTests": {
+    "new": 0,
+    "reason": "no product UI change",
+    "inheritedMemberRecord": "docs/evidence/p5-prepared-rule-browser.json"
+  },
+  "notVerified": [
+    "host file picker and provider declaration matching",
+    "prepared-cache attachment revision binding and all read-path invalidation",
+    "partial-resource configuration import UX",
+    "real iCloud/TUN or cross-process resource update",
+    "physical pressure and power-loss durability",
+    "Mac file interaction and visual",
+    "MRS/geodata and large file runtime resources"
+  ]
+}

@@ -42,9 +42,18 @@ enum ResourceProbe {
               enhanced-mode: redir-host
               nameserver: [127.0.0.1]
             """.utf8)
-            let prepared = try await preparer.prepare(
-                content, localResources: ["rules.yaml": Data("payload:\n  - example.test\n".utf8)]
-            )
+            let binding = try LocalResourceAttachmentBinding(profileID: UUID(), sourceRevisionID: UUID(), source: content)
+            let resourceID = SnapshotReader.digest(Data("rule\0domains".utf8)) + ".dat"
+            let attachmentsRoot = root.appendingPathComponent("attachments")
+            let attachments = LocalResourceAttachmentStore(root: attachmentsRoot)
+            let saved = try await attachments.save([SnapshotResource(filename: resourceID, content: Data("payload:\n  - example.test\n".utf8))],
+                                                   for: binding, replacing: nil)
+            let reopened = LocalResourceAttachmentStore(root: attachmentsRoot)
+            guard let loaded = try await reopened.load(for: binding), loaded == saved,
+                  let rules = loaded.resources.first(where: { $0.filename == resourceID }) else {
+                return "本地附件持久读回不一致"
+            }
+            let prepared = try await preparer.prepare(content, localResources: ["rules.yaml": rules.content])
             guard prepared.resources.count == 2, !String(decoding: prepared.yaml, as: UTF8.self).contains("synthetic-fixture") else {
                 return "资源准备结果不一致"
             }
@@ -57,7 +66,7 @@ enum ResourceProbe {
             let runtime = try PacketRuntime(configuration: restored.yaml, directory: root.appendingPathComponent("runtime"), outboundInterface: "")
             defer { runtime.stop() }
             guard runtime.dnsReady else { return "冻结配置的 DNS 未就绪" }
-            return "合成资源准备、快照读回与实际内核加载通过"
+            return "本地附件持久读回、合成资源准备、快照读回与实际内核加载通过"
         } catch {
             return "资源准备验证失败"
         }

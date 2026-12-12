@@ -1,6 +1,6 @@
 # 微澜 · Velune：产品方案与开发执行计划
 
-> 文档版本：0.32
+> 文档版本：0.33
 > 更新日期：2026-12-12（Asia/Shanghai）
 > 状态：P0/P1 可行性与 P2–P6 本地链路持续实施；真实 TUN、iCloud 与设备验收待办
 > 用途：产品范围、技术决策、实施步骤与验收的持续参考。
@@ -416,7 +416,7 @@ Apple 说明可同步 Keychain 项不能使用 `ThisDeviceOnly` 可访问性，�
 ### P3：配置与协议闭环（1–2 周）
 
 - [ ] P3-01 完成 YAML/订阅导入、多配置和更新。
-- [ ] P3-02 完成引用校验、规则资源、平台能力检查、运行配置说明。已接入[配置资源清单与手动准备](docs/PROFILE_RESOURCES.md)，绑定源版本，显示冻结数量/文件校验值并更新下次连接缓存；已接入[冻结规则成员分页、完整搜索与文本分段](docs/PREPARED_RULE_BROWSER.md)，固定源/准备身份并串行排空取消读取；本地附件、MRS/Geo、更多下载路由及完整平台验收待办。
+- [ ] P3-02 完成引用校验、规则资源、平台能力检查、运行配置说明。已接入[配置资源清单与手动准备](docs/PROFILE_RESOURCES.md)，绑定源版本，显示冻结数量/文件校验值并更新下次连接缓存；已接入[冻结规则成员分页、完整搜索与文本分段](docs/PREPARED_RULE_BROWSER.md)，固定源/准备身份并串行排空取消读取；[本地附件持久存储底座](docs/LOCAL_RESOURCE_ATTACHMENTS.md)已验证，文件选择入口及缓存版本联动待接入；MRS/Geo、更多下载路由及完整平台验收待办。
 - [ ] P3-03 完成快照提交与回滚、节点选择恢复和失效节点处理。
 - [ ] P3-04 完成本地 YAML 编辑、远程复制为本地、错误定位。
 - [ ] P3-05 覆盖主流协议目标矩阵，区分已通过与未验证。
@@ -588,12 +588,12 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 原生界面 | 已有概览、节点、配置、设置；运行中选择、模式与测速已接入，本机选择恢复、收藏、固定、排序、离线目录与启动前预选已接入；活跃连接、命中规则、策略链、会话计数与单条断开已接入；完整本地化与 Mac 视觉待办 |
 | 真机隧道验证 | 未开始 |
 | iCloud/Keychain 验证 | 本地完整文档加密、原子变更日志、账号隔离发件箱与状态保存已实现；CloudKit 事件代理、有界资产和持久候选/回执已实现；空间/密钥引导、资料归属与加密队列协调已实现；认证因果时钟、远端应用、墓碑与冲突恢复已完成本地链路；正式同步设置与会话协调已接通；远端收藏联动、运行版本提示、冲突恢复入口、相同密文上传重放、历史错误阻塞恢复及不同密文碰撞的显式恢复已实现，默认构建保留能力门禁；本机只读队列盘点已接入设置，保全包与清理尚未实现；容器、正式共享组及真实往返待办 |
-| 配置资料库与订阅 | 本地 SwiftData、Keychain 来源、导入/编辑/更新/删除与竞争保护已实现；provider 的 YAML/text 准备、资源快照、版本化准备缓存与离线目录已接入；资源声明/冻结数量、文件校验值和版本绑定的手动更新已接入；已准备规则资源可单页浏览、完整文本搜索及分段查看，固定版本并串行读取；本地附件、大型/二进制资源与后台更新待办 |
-| 功能开发与测试 | 本轮 283 项 Swift、Go race/vet、完整本地检查、最终 Mac 构建及 14 项本地服务探针通过；冻结成员浏览的 6 个新场景和 2 个资源回归原生流程整组通过（8/0/0），覆盖浅色、深色最大字号、完整搜索/文本、取消重试与实际准备版本替换，独立界面完成审阅通过并补齐设计记录；连接/日志/规则、历史升级、备份及队列证据沿用对应阶段；真实系统 VPN、iCloud Drive/第三方提供方和 Mac 视觉待办 |
+| 配置资料库与订阅 | 本地 SwiftData、Keychain 来源、导入/编辑/更新/删除与竞争保护已实现；provider 的 YAML/text 准备、资源快照、版本化准备缓存与离线目录已接入；资源声明/冻结数量、文件校验值和版本绑定的手动更新已接入；已准备规则资源可单页浏览、完整文本搜索及分段查看，固定版本并串行读取；已验证按源绑定的本地附件持久存储，附件入口/缓存联动、大型/二进制资源与后台更新待办 |
+| 功能开发与测试 | 本轮 295 项 Swift、六个产品构建/包结构及含附件重开的 14 项本地服务探针通过；本轮无 Go 或界面变更，Go race/vet 与冻结成员原生 8/0/0、完成审阅沿用 v0.32 证据；附件文件选择及缓存版本联动待接入；连接/日志/规则、历史升级、备份及队列证据沿用对应阶段；真实系统 VPN、iCloud Drive/第三方提供方和 Mac 视觉待办 |
 | 加密备份与恢复 | 已实现选择导出、认证解密预览、原子追加、凭据/原文失败清理、默认不加入同步及取消排空；资源型原文保留并提示连接前准备；系统面板保存、取消、重新导入及空库恢复已通过；逐份编码在追加前检查容量，超量提示已修正，实际导出物独立认证通过；iCloud Drive/第三方提供方、Mac 互导、新设备与容量验收待办 |
 | 签名安装与上架 | 已完成本地模拟器签名安装；真实设备签名安装与上架未开始 |
 
-实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)、[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)、[碰撞显式恢复](docs/UPLOAD_COLLISION_RECOVERY.md)、[加密备份恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)、[系统文件流程](docs/SYSTEM_BACKUP_FILES.md)、[容量与空库恢复](docs/BACKUP_CAPACITY_AND_EMPTY_RESTORE.md)、[本机队列盘点](docs/LOCAL_SYNC_QUEUE_INVENTORY.md)、[历史覆盖安装子集](docs/RETAINED_LIBRARY_UPGRADES.md)、[活跃连接](docs/ACTIVE_CONNECTIONS.md)、[日志与诊断](docs/LOGS_AND_DIAGNOSTICS.md)、[运行规则浏览](docs/RUNTIME_RULE_BROWSER.md)、[配置资源](docs/PROFILE_RESOURCES.md)、[冻结规则读取底座](docs/FROZEN_RULE_READER.md)和[原生成员浏览](docs/PREPARED_RULE_BROWSER.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
+实际执行命令见 [开发说明](docs/DEVELOPMENT.md)，证据和验证边界见 [P1 记录](docs/P1_FEASIBILITY.md)。配置实现与边界见 [配置资料库](docs/CONFIGURATION_LIBRARY.md)、[资源准备](docs/PROVIDER_RESOURCES.md)、[正式宿主](docs/HOST_AND_TUNNEL.md)、[节点控制](docs/NODE_CONTROL.md)、[本机选择恢复](docs/DEVICE_ROUTING.md)、[收藏与排序](docs/NODE_COLLECTIONS.md)、[准备缓存与离线目录](docs/PREPARED_CATALOG.md)、[离线预选](docs/OFFLINE_PRESELECTION.md)、[同步日志](docs/SYNC_JOURNAL.md)、[CloudKit 传输层](docs/CLOUDKIT_TRANSPORT.md)、[空间/密钥引导](docs/SYNC_BOOTSTRAP.md)、[资料库协调器](docs/LIBRARY_SYNC_COORDINATOR.md)、[远端应用](docs/REMOTE_SYNC_APPLICATION.md)、[同步设置](docs/SYNC_SETTINGS_AND_LIFECYCLE.md)、[资料联动与恢复](docs/LIBRARY_FEEDBACK_AND_RECOVERY.md)、[上传重放恢复](docs/UPLOAD_REPLAY_RECOVERY.md)、[碰撞显式恢复](docs/UPLOAD_COLLISION_RECOVERY.md)、[加密备份恢复](docs/BACKUP_RESTORE_IMPLEMENTATION.md)、[系统文件流程](docs/SYSTEM_BACKUP_FILES.md)、[容量与空库恢复](docs/BACKUP_CAPACITY_AND_EMPTY_RESTORE.md)、[本机队列盘点](docs/LOCAL_SYNC_QUEUE_INVENTORY.md)、[历史覆盖安装子集](docs/RETAINED_LIBRARY_UPGRADES.md)、[活跃连接](docs/ACTIVE_CONNECTIONS.md)、[日志与诊断](docs/LOGS_AND_DIAGNOSTICS.md)、[运行规则浏览](docs/RUNTIME_RULE_BROWSER.md)、[配置资源](docs/PROFILE_RESOURCES.md)、[冻结规则读取底座](docs/FROZEN_RULE_READER.md)、[原生成员浏览](docs/PREPARED_RULE_BROWSER.md)和[本地附件存储底座](docs/LOCAL_RESOURCE_ATTACHMENTS.md)。本轮按用户要求先使用模拟器，真机验证保持待办。
 
 ## 15. 变更记录
 
@@ -632,6 +632,7 @@ Apple 的代码下载限制需要在脚本功能与发布设计中复核。[App 
 | 0.30 | 2026-12-12 | 增加 provider 声明、冻结数量、准备/读取时间与文件校验详情；手动重新准备下次连接缓存，隔离源版本、取消和过期请求；271 项 Swift、Go race/vet、完整本地检查、最终 Mac 构建及 14 项服务探针通过，6 个资源与 2 个回归原生流程整组通过；不新增上游补丁，规则成员、本地附件/MRS/Geo、真实 TUN/iCloud 和 Mac 视觉继续待办 |
 | 0.31 | 2026-12-12 | 接通冻结规则资源成员的只读 Go/C/Swift 底座：完整条目搜索、原序分页、UTF-8 完整字段分段、准备/源版本隔离和只读发布指针核对；275 项 Swift、Go race/vet、完整本地检查及 14 项服务探针通过；成员界面及连续读取生命周期仍待接入，未宣称完整 F09、真实 TUN/iCloud 或 Mac 视觉通过 |
 | 0.32 | 2026-12-12 | 接入已准备规则资源的原生单页浏览、完整条目搜索与 UTF-8 文本分段，返回保留页；源/准备变化清空旧内容，串行重型读取、取消排空并拒绝迟到回执；283 项 Swift、Go race/vet、完整本地检查、最终 Mac 构建、14 项实际服务探针及最终 8 项原生场景通过；不新增上游补丁，不宣称运行资源热更新、完整 F09、真实 TUN/iCloud、物理压力或 Mac 视觉通过 |
+| 0.33 | 2026-12-12 | 增加精确源版本/摘要绑定的本地资源附件持久存储，比较实际附件版本拒绝旧选择覆盖；有界长度/摘要与链接校验、原子指针、明确容量失败、显式淘汰、取消和写入失败保全；295 项 Swift、六个产品构建/包结构及含附件重开到实际准备器/核心加载的 14 项模拟器探针通过；尚未接入正式宿主文件选择、声明映射或准备缓存附件身份，不标记完整 file 导入完成；无 Go/产品界面变更 |
 
 ## 16. 官方与上游参考
 
