@@ -14,6 +14,9 @@ actor ProfileRevisionUITestFetcher: SubscriptionFetching {
             // 仅提供合成响应之前的取消窗口；不代表真实网络或内核调用已被中断。
             try await Task.sleep(for: .seconds(5))
         }
+        if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_REVISION_INVALID"] == "1" {
+            return DownloadedSubscription(content: Data("mode: rule\nrules:\n  - MATCH,Missing-candidate\n".utf8), etag: "invalid")
+        }
         if etag == "updated" { return DownloadedSubscription(content: nil, etag: "updated") }
         return DownloadedSubscription(content: ProfileRevisionUITestSupport.updated, etag: "updated",
                                       usage: SubscriptionUsage.parse("upload=3; download=5; total=100"))
@@ -37,7 +40,10 @@ enum ProfileRevisionUITestSupport {
             await fetcher.seedNext()
             profile = try await library.addSubscription(name: name, url: URL(string: "https://example.invalid/synthetic")!,
                                                         allowUnpreparedResources: true)
-        } else { profile = try await library.importLocal(name: name, content: source, allowUnpreparedResources: true) }
+        } else {
+            let content = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_REVISION_SIMPLE"] == "1" ? Data("mode: rule\nrules:\n  - MATCH,DIRECT\n".utf8) : source
+            profile = try await library.importLocal(name: name, content: content, allowUnpreparedResources: true)
+        }
         try await library.select(profile.id)
     }
     static func changeSource(library: ProfileLibrary, id: UUID) async throws {

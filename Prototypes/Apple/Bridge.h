@@ -20,3 +20,5 @@ int32_t VeluneBuildNodeCatalog(const char *content, int32_t length, const char *
 int32_t VeluneDescribeResources(const char *source, int32_t sourceLength, const char *compiled, int32_t compiledLength, char *output, int32_t capacity);
 
 int32_t VeluneReadResourceRules(const char *compiled, int32_t length, const char *request, int32_t requestLength, char *output, int32_t capacity);
+
+int32_t VeluneExplainConfigurationFailure(const char *content, int32_t length, char *output, int32_t capacity);

@@ -3,7 +3,7 @@ import Observation
 
 @MainActor @Observable public final class ProfileRevisionController {
     public private(set) var record: ProfileRecord?
-    public var draft = ""
+    public var draft = "" { didSet { if draft != oldValue || !draft.utf8.elementsEqual(oldValue.utf8) { validationIssue = nil } } }
     public var allowUnpreparedResources = false
     public var forceUpdate = false
     public private(set) var loaded = false
@@ -11,9 +11,10 @@ import Observation
     public private(set) var cancelling = false
     public private(set) var stale = false
     public private(set) var needsRecheck = false
+    public private(set) var validationIssue: ConfigurationIssue?
     public private(set) var failure: String?
     public private(set) var notice: String?
-    public var dirty: Bool { loaded && record?.source == .local && draft != baseline }
+    public var dirty: Bool { loaded && record?.source == .local && !draft.utf8.elementsEqual(baseline.utf8) }
     public var canSubmit: Bool { loaded && !busy && !stale && !needsRecheck && (record?.source == .subscription || dirty) }
     @ObservationIgnored private let library: ProfileLibrary
     @ObservationIgnored private var baseline = ""
@@ -31,7 +32,7 @@ import Observation
         _ = await load(current, requireExpected: true)
     }
     public func invalidateSource(removed: Bool = false) {
-        generation &+= 1; operation?.cancel(); busy = false; cancelling = false; stale = true; notice = nil
+        generation &+= 1; operation?.cancel(); busy = false; cancelling = false; stale = true; notice = nil; validationIssue = nil
         failure = removed ? "配置已移除，尚未保存的文本仍保留，可先复制文本。" : "源版本已变化，尚未保存的文本仍保留。请先复制文本，再重新读取原文。"
     }
     public func close() {
@@ -78,7 +79,7 @@ import Observation
                      _ work: @escaping @Sendable () async throws -> ProfileRevisionDocument) async -> Bool {
         generation &+= 1; let ticket = generation, previousRevision = record?.revisionID
         let previous = operation; previous?.cancel()
-        busy = true; cancelling = false; failure = nil; notice = nil
+        busy = true; cancelling = false; failure = nil; notice = nil; validationIssue = nil
         defer { if generation == ticket { busy = false; cancelling = false; operation = nil } }
         if let previous { _ = await previous.result }
         guard generation == ticket, !Task.isCancelled else { return false }
@@ -100,9 +101,12 @@ import Observation
             return true
         } catch {
             guard generation == ticket else { return false }
-            if error is CancellationError {
+            if cancelling || Task.isCancelled || error is CancellationError {
                 needsRecheck = true
                 failure = "操作已取消，请重新读取原文核对结果；已提交的更改可能仍保留。"
+            } else if let issue = error as? ConfigurationIssue {
+                failure = issue.errorDescription
+                if record?.source == .local, issue.scope == .submitted, issue.matches(Data(draft.utf8)) { validationIssue = issue }
             } else if let error = error as? ProfileLibraryError, [.revisionConflict, .notFound, .remoteReadOnly, .notSubscription].contains(error) {
                 stale = true; failure = "源版本或来源已变化，文本仍保留。请先复制文本，再重新读取原文。"
             } else {

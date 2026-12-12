@@ -5,6 +5,8 @@ struct ProfileRevisionSection: View {
     let current: ProfileRecord
     let externalBusy: Bool
     let onChanged: @MainActor () async -> Void
+    @Binding var selection: TextSelection?
+    let onLocate: @MainActor (Range<String.Index>) -> Void
     @State private var confirmReload = false
     var editingText: FocusState<Bool>.Binding
 
@@ -12,10 +14,13 @@ struct ProfileRevisionSection: View {
         Section {
             if editor.loaded {
                 if editor.record?.source == .local {
-                    TextEditor(text: $editor.draft)
-                        .font(.system(.body, design: .monospaced)).frame(minHeight: 240)
+                    TextEditor(text: $editor.draft, selection: $selection)
+                        .font(.system(.body, design: .monospaced)).frame(height: 280).id("revision-editor")
                         .autocorrectionDisabled().focused(editingText).accessibilityIdentifier("revision-yaml")
                         .disabled(editor.busy || externalBusy)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
                 }
                 Toggle(current.source == .local ? "保存后再准备资源" : "更新后再准备资源", isOn: $editor.allowUnpreparedResources)
                     .accessibilityIdentifier("revision-defer-resources").disabled(editor.busy || editor.stale || externalBusy)
@@ -28,6 +33,7 @@ struct ProfileRevisionSection: View {
                         .accessibilityIdentifier("revision-force-update").disabled(editor.busy || editor.stale || externalBusy)
                 }
                 Button(current.source == .local ? "检查并保存" : "更新订阅") {
+                    selection = nil
                     Task { if await editor.submit() { await onChanged() } }
                 }.accessibilityIdentifier("revision-submit").disabled(!editor.canSubmit || externalBusy)
             }
@@ -39,6 +45,11 @@ struct ProfileRevisionSection: View {
             }
             if let failure = editor.failure {
                 Text(failure).foregroundStyle(.secondary).textSelection(.enabled).accessibilityIdentifier("revision-error")
+            }
+            if let issue = editor.validationIssue, let position = issue.position {
+                Button("定位到第 \(position.line) 行") {
+                    if let range = issue.sourceRange(in: editor.draft) { onLocate(range) }
+                }.accessibilityIdentifier("revision-locate").disabled(editor.busy || editor.stale || externalBusy)
             }
             if let notice = editor.notice {
                 Text(notice).foregroundStyle(.secondary).accessibilityIdentifier("revision-notice")
@@ -52,7 +63,7 @@ struct ProfileRevisionSection: View {
         } footer: {
             Text("保存或更新不切换当前连接。附件按源版本绑定，新原文需要重新核对资源。")
         }
-        .onChange(of: editor.busy) { _, busy in if busy { editingText.wrappedValue = false } }
+        .onChange(of: editor.busy) { _, busy in if busy { editingText.wrappedValue = false; selection = nil } }
         .alert("放弃未保存的文本？", isPresented: $confirmReload) {
             Button("取消", role: .cancel) {}
             Button("重新读取", role: .destructive) { reread() }
@@ -64,5 +75,5 @@ struct ProfileRevisionSection: View {
             }
         }
     }
-    private func reread() { Task { if await editor.reload(current) { await onChanged() } } }
+    private func reread() { selection = nil; Task { if await editor.reload(current) { await onChanged() } } }
 }

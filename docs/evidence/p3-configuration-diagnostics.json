@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "version": "0.38",
+  "date": "2026-12-12",
+  "scope": "Exact-source-bound configuration diagnostics and native line recovery",
+  "gitBase": "83445d6",
+  "remoteConfigured": false,
+  "pullPerformed": false,
+  "environment": {
+    "xcode": "27.2 (27B52)",
+    "go": "1.26.5",
+    "minimumOS": "26",
+    "simulator": {
+      "udid": "98532245-FB05-4C1F-A857-F8C865697A64",
+      "model": "iPhone 15 Pro Max",
+      "os": "26.5"
+    },
+    "physicalDeviceOperated": false
+  },
+  "swift": {
+    "passed": 350,
+    "failed": 0,
+    "tunnel": 63,
+    "sync": 55,
+    "configuration": 232,
+    "added": 12
+  },
+  "go": {
+    "race": "passed",
+    "vet": "passed",
+    "diagnosticTopLevel": 8,
+    "parallelSubcases": 64
+  },
+  "logs": {
+    "swift": {
+      "path": "/private/tmp/velune-v038-swift-confirmation.log",
+      "sha256": "dfa27d2a34ac3c5d64430d430945dc9a7e01160543f95ed86533a6ee721e7e72"
+    },
+    "goRace": {
+      "path": "/private/tmp/velune-v038-go-race-confirmation.jsonl",
+      "sha256": "1d473a884b49284d48dc048d4aabce36e7bca671bdfd37a6d1a9de34965f967b"
+    },
+    "goVet": {
+      "path": "/private/tmp/velune-v038-go-vet-confirmation.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "productBuilds": {
+    "passed": [
+      "Velune-iOS-Probe",
+      "Velune-iOS-Tunnel",
+      "Velune-iOS",
+      "Velune-Mac-Probe",
+      "Velune-Mac-Tunnel",
+      "Velune-Mac"
+    ],
+    "macVisualVerified": false,
+    "systemExtensionActivationVerified": false,
+    "bundleEvidence": [
+      "v038-ios-bundle.json",
+      "v038-macos-bundle.json"
+    ]
+  },
+  "core": {
+    "upstream": "Mihomo1.19.34",
+    "newUpstreamPatches": 0,
+    "existingAuditedPatches": 4,
+    "sourceAndArtifactHashesVerified": true,
+    "manifests": {
+      "macos": {
+        "path": "v038-core-macos-manifest.json",
+        "artifactSHA256": "7d4b3562d23aa244f8ee3f3fe658ebdf8154ed15d74a6f8fb99ee8b7eee62e92"
+      },
+      "ios-simulator": {
+        "path": "v038-core-ios-simulator-manifest.json",
+        "artifactSHA256": "5043054d1f2e49b0848390a17e0e10de6e9b045023fdae2a9102d57b0d508115"
+      },
+      "ios": {
+        "path": "v038-core-ios-manifest.json",
+        "artifactSHA256": "2ae18625ec3b1c56f52f37d63cf73500fe4e03ed12d9d4ec7a7f1730b0c0972c"
+      }
+    }
+  },
+  "actualLocalProbe": {
+    "passed": 16,
+    "failed": 0,
+    "report": "v038-local-probe.txt",
+    "realTUNOrCloudKit": false
+  },
+  "native": {
+    "distinctPassingScenarios": 7,
+    "singleAllGreenBatch": false,
+    "batches": [
+      {
+        "resultBundle": ".build/configuration-issue-first-ui.xcresult",
+        "passed": 5,
+        "failed": 2,
+        "skipped": 0,
+        "summary": "v038-first-native-summary.json",
+        "limitations": "maximum-type native menu lookup; unknown fixture input not proven"
+      },
+      {
+        "resultBundle": ".build/configuration-issue-confirmation-ui.xcresult",
+        "passed": 6,
+        "failed": 1,
+        "skipped": 0,
+        "summary": "v038-confirmation-native-summary.json",
+        "remainingFailure": "Unknown-protocol fixture used YAML sequence of two scalar rules; real diagnosis correctly ruleSyntax",
+        "runtimeFrameWarnings": 6
+      },
+      {
+        "resultBundle": ".build/configuration-issue-reviewed-ui.xcresult",
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "summary": "v038-reviewed-native-summary.json",
+        "reviewerListedCorrection": "Quote MATCH,DIRECT as one YAML scalar; no production diagnostic relaxation",
+        "runtimeFrameWarnings": 1
+      }
+    ],
+    "targetedTest": "ConfigurationIssueJourneyTests/testUnlocatedCoreRejectionHasNoInventedLineAndPreservesOriginal",
+    "warning": {
+      "status": "unresolved-origin",
+      "evidence": "v038-frame-warning.json",
+      "emission": "initial TextEditor focus",
+      "frames": 61,
+      "zeroAddressWithoutSymbols": 60,
+      "onlyApplicationSymbol": "__debug_main_executable_dylib_entry_point",
+      "onlyApplicationLocation": "VeluneApp.swift:0",
+      "applicationSizingCauseDemonstrated": false,
+      "frameworkBugEstablished": false,
+      "warningFreeClaim": false
+    },
+    "reproductionCommand": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -quiet -project VelunePrototype.xcodeproj -scheme Velune-iOS -configuration Debug -destination 'platform=iOS Simulator,id=98532245-FB05-4C1F-A857-F8C865697A64' -derivedDataPath .build/verification-ios -resultBundlePath .build/configuration-issue-confirmation-ui.xcresult -only-testing:Velune-iOS-UITests/ConfigurationIssueJourneyTests -only-testing:Velune-iOS-UITests/ProfileRevisionJourneyTests/testLocalStrictFailureThenExplicitSavePersistsAndNeedsResources -only-testing:Velune-iOS-UITests/ProfileRevisionJourneyTests/testSourceConflictPreservesDraftAndRereadRequiresConfirmation -only-testing:Velune-iOS-UITests/ProfileRevisionJourneyTests/testMaximumTypeLocalKeyboardHasOneReachableCompletionAction test"
+  },
+  "screenshots": {
+    "manifest": "v038-screenshots.json",
+    "originals": 9,
+    "modified": false,
+    "includesLabelledFailedFixture": true,
+    "productRasterAdded": false
+  },
+  "review": {
+    "initialDisposition": "fix",
+    "fixes": {
+      "unknownFixture": "resolved",
+      "warningDisposition": "resolved with origin unverified",
+      "persistence": "resolved"
+    },
+    "record": "v038-finish-review.md",
+    "finalDisposition": "ship for scored fixes only",
+    "documenter": "fresh-role additive paragraph; old 10213 bytes preserved"
+  },
+  "unverified": [
+    "real iPhone TUN",
+    "actual subscription network",
+    "Mac visual and extension activation",
+    "cross-device CloudKit",
+    "complete localization and VoiceOver",
+    "all semantic error positions",
+    "large configuration physical memory pressure"
+  ],
+  "finalUserManual": "P8-06 remains pending overall implementation and platform acceptance"
+}

@@ -125,7 +125,7 @@ actor CoreConfigurationPreparer {
     }
 
     private static func callCore(_ content: Data, workspace: String?) async throws -> Data {
-        let result: (Int32, Data) = await Task.detached {
+        let result: (Int32, Data, ConfigurationIssue?) = await Task.detached {
             var output = Data(repeating: 0, count: workspace == nil ? 1024 * 1024 : SnapshotReader.maximumSize)
             let capacity = Int32(output.count)
             let status = output.withUnsafeMutableBytes { destination in
@@ -140,7 +140,7 @@ actor CoreConfigurationPreparer {
                     return VelunePlanResources(source, Int32(input.count), target, capacity)
                 }
             }
-            return (status, status > 0 ? Data(output.prefix(Int(status))) : Data())
+            return (status, status > 0 ? Data(output.prefix(Int(status))) : Data(), status == -1 ? Self.explainFailure(content) : nil)
         }.value
         switch result.0 {
         case 1...: return result.1
@@ -149,7 +149,23 @@ actor CoreConfigurationPreparer {
         case -8: throw ResourcePreparationError.unsupported
         case -9: throw ResourcePreparationError.invalidResource
         case -10: throw ResourcePreparationError.geodataRequired
-        default: throw CoreProfileValidationError.invalidConfiguration
+        default:
+            if let issue = result.2 { throw issue }
+            throw CoreProfileValidationError.invalidConfiguration
         }
     }
+
+    private static func explainFailure(_ content: Data) -> ConfigurationIssue? {
+        var output = Data(repeating: 0, count: 16 * 1024)
+        let capacity = Int32(output.count)
+        let length = output.withUnsafeMutableBytes { destination in
+            content.withUnsafeBytes { source in
+                VeluneExplainConfigurationFailure(source.baseAddress!.assumingMemoryBound(to: CChar.self),
+                    Int32(source.count), destination.baseAddress!.assumingMemoryBound(to: CChar.self), capacity)
+            }
+        }
+        guard length > 0, length <= capacity else { return nil }
+        return try? ConfigurationIssue.decode(Data(output.prefix(Int(length))), source: content)
+    }
+
 }

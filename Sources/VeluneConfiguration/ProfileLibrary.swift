@@ -98,7 +98,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         let syncBinding = try activeSyncBinding()
         let downloaded = try await fetcher.fetch(url, etag: nil)
         guard let content = downloaded.content else { throw ProfileLibraryError.invalidContent }
-        try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources)
+        try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources, scope: .downloaded)
         return try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage, syncBinding: syncBinding)
     }
 
@@ -117,7 +117,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         try validateSource(source)
         let downloaded = try await fetcher.fetch(source, etag: oldETag)
         try Task.checkCancellation()
-        if let content = downloaded.content { try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources) }
+        if let content = downloaded.content { try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources, scope: .downloaded) }
         let latest = try entity(id)
         // 网络请求期间可能发生编辑或删除，旧响应不能覆盖更新的版本。
         guard latest.revisionID == baseRevision, latest.digest == baseDigest, latest.sourceCredentialID == baseCredential, latest.source == baseKind else { throw ProfileLibraryError.revisionConflict }
@@ -319,13 +319,16 @@ public actor ProfileLibrary: NodeCollectionStoring {
         return true
     }
 
-    private func validateSourceContent(_ content: Data, allowUnpreparedResources: Bool) async throws {
-        guard allowUnpreparedResources else { try await validate(content); return }
-        guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw ProfileLibraryError.invalidContent }
-        guard let offline = validator as? any BackupProfileValidating else { throw ProfileLibraryError.deferredValidationUnavailable }
-        try Task.checkCancellation()
-        _ = try await offline.validateForBackupRestore(content)
-        try Task.checkCancellation()
+    private func validateSourceContent(_ content: Data, allowUnpreparedResources: Bool,
+                                       scope: ConfigurationIssue.SourceScope = .submitted) async throws {
+        do {
+            guard allowUnpreparedResources else { try await validate(content); return }
+            guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw ProfileLibraryError.invalidContent }
+            guard let offline = validator as? any BackupProfileValidating else { throw ProfileLibraryError.deferredValidationUnavailable }
+            try Task.checkCancellation()
+            _ = try await offline.validateForBackupRestore(content)
+            try Task.checkCancellation()
+        } catch let issue as ConfigurationIssue { throw issue.scoped(scope) }
     }
 
     func validate(_ content: Data) async throws {

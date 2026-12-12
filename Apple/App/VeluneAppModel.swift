@@ -364,6 +364,7 @@ private enum AppSetupError: Error, Equatable { case noProfile, sharedContainerMi
 
 enum AppErrorText {
     static func message(_ error: any Error) -> String {
+        if let issue = error as? ConfigurationIssue { return issue.errorDescription ?? "配置未通过检查。" }
         if let error = error as? CoreProfileValidationError { return error.errorDescription ?? "配置未通过检查。" }
         if let error = error as? ResourcePreparationError { return error.errorDescription ?? "资源准备失败。" }
         if let error = error as? SubscriptionDownloadError {

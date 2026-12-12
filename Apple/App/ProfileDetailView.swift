@@ -6,6 +6,7 @@ struct ProfileDetailView: View {
     @State private var name = ""
     @FocusState private var editingText: Bool
     @State private var editor: ProfileRevisionController?
+    @State private var selection: TextSelection?
     @Environment(\.scenePhase) private var scenePhase
     private var current: ProfileRecord { model.profiles.first(where: { $0.id == profile.id }) ?? profile }
     private var sourceKey: String {
@@ -13,6 +14,7 @@ struct ProfileDetailView: View {
         return value.revisionID.uuidString + value.source.rawValue
     }
     var body: some View {
+        ScrollViewReader { scroll in
         Form {
             #if DEBUG && targetEnvironment(simulator)
             if ProfileRevisionUITestSupport.enabled {
@@ -54,6 +56,9 @@ struct ProfileDetailView: View {
             if let editor {
                 ProfileRevisionSection(editor: editor, current: current, externalBusy: model.isBusy, onChanged: {
                     await model.profileRevisionChanged(profile.id)
+                }, selection: $selection, onLocate: { range in
+                    scroll.scrollTo("revision-editor", anchor: .top)
+                    selection = TextSelection(range: range); editingText = true
                 }, editingText: $editingText)
             }
         }
@@ -64,6 +69,9 @@ struct ProfileDetailView: View {
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 if editingText {
+                    Button("全选") {
+                        if let editor { selection = TextSelection(range: editor.draft.startIndex..<editor.draft.endIndex) }
+                    }.accessibilityIdentifier("revision-select-all")
                     Spacer()
                     Button("完成编辑") { editingText = false }.accessibilityIdentifier("revision-keyboard-done")
                 }
@@ -80,5 +88,6 @@ struct ProfileDetailView: View {
         }
         .onDisappear { editor?.close() }
         .onChange(of: scenePhase) { _, phase in if phase == .background { editor?.cancel() } }
+        }
     }
 }

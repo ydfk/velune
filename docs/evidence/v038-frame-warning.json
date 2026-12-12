@@ -1,0 +1,786 @@
+{
+  "_type": {
+    "_name": "ActionTestIssueSummary"
+  },
+  "attachments": {
+    "_type": {
+      "_name": "Array"
+    }
+  },
+  "fileName": {
+    "_type": {
+      "_name": "String"
+    },
+    "_value": "/Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+  },
+  "issueType": {
+    "_type": {
+      "_name": "String"
+    },
+    "_value": "Runtime Issue"
+  },
+  "isTopLevel": {
+    "_type": {
+      "_name": "Bool"
+    },
+    "_value": "false"
+  },
+  "lineNumber": {
+    "_type": {
+      "_name": "Int"
+    },
+    "_value": "0"
+  },
+  "message": {
+    "_type": {
+      "_name": "String"
+    },
+    "_value": "Invalid frame dimension (negative or non-finite)."
+  },
+  "sourceCodeContext": {
+    "_type": {
+      "_name": "SourceCodeContext"
+    },
+    "callStack": {
+      "_type": {
+        "_name": "Array"
+      },
+      "_values": [
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "2633576"
+          },
+          "symbolInfo": {
+            "_type": {
+              "_name": "SourceCodeSymbolInfo"
+            },
+            "imageName": {
+              "_type": {
+                "_name": "String"
+              },
+              "_value": "Velune.debug.dylib"
+            },
+            "location": {
+              "_type": {
+                "_name": "SourceCodeLocation"
+              },
+              "filePath": {
+                "_type": {
+                  "_name": "String"
+                },
+                "_value": "/Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+              },
+              "lineNumber": {
+                "_type": {
+                  "_name": "Int"
+                },
+                "_value": "0"
+              }
+            },
+            "symbolName": {
+              "_type": {
+                "_name": "String"
+              },
+              "_value": "__debug_main_executable_dylib_entry_point"
+            }
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        },
+        {
+          "_type": {
+            "_name": "SourceCodeFrame"
+          },
+          "addressString": {
+            "_type": {
+              "_name": "String"
+            },
+            "_value": "0"
+          }
+        }
+      ]
+    },
+    "location": {
+      "_type": {
+        "_name": "SourceCodeLocation"
+      },
+      "filePath": {
+        "_type": {
+          "_name": "String"
+        },
+        "_value": "/Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+      },
+      "lineNumber": {
+        "_type": {
+          "_name": "Int"
+        },
+        "_value": "0"
+      }
+    }
+  },
+  "timestamp": {
+    "_type": {
+      "_name": "Date"
+    },
+    "_value": "2026-12-12T23:27:15.631+0800"
+  },
+  "uuid": {
+    "_type": {
+      "_name": "String"
+    },
+    "_value": "5E28CE62-8598-4100-BEC9-D4A7BD4C104C"
+  }
+}
