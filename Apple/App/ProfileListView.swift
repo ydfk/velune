@@ -96,6 +96,14 @@ struct ProfileDetailView: View {
                     if let expiry = usage.expiresAt { LabeledContent("到期时间") { Text(expiry, style: .date) } }
                 }
             }
+            if let provider = model.resourceProvider {
+                Section("资源准备") {
+                    NavigationLink {
+                        ProfileResourcesView(provider: provider, profile: current) { await model.resourcesUpdated(profile.id) }
+                    } label: { Label("配置资源", systemImage: "shippingbox") }
+                    .accessibilityIdentifier("profile-resources-link")
+                }
+            }
             Section(profile.source == .local ? "本地 YAML" : "原始 YAML") {
                 if profile.source == .local {
                     TextEditor(text: $yaml)

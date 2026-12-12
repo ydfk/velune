@@ -16,3 +16,5 @@ int32_t VeluneCompileResources(const char *content, int32_t length, const char *
 int32_t VeluneRuntimeCommand(uint64_t handle, const char *content, int32_t length, char *output, int32_t capacity);
 
 int32_t VeluneBuildNodeCatalog(const char *content, int32_t length, const char *directory, char *output, int32_t capacity);
+
+int32_t VeluneDescribeResources(const char *source, int32_t sourceLength, const char *compiled, int32_t compiledLength, char *output, int32_t capacity);

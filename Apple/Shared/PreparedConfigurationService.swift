@@ -1,7 +1,7 @@
 import Foundation
 
 // 长时间下载前记录代次，旧请求不能在较新的准备完成后发布缓存。
-actor PreparedConfigurationService: ProfilePreparationProviding {
+actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResourceProviding {
     private let library: ProfileLibrary
     private let preparer: CoreConfigurationPreparer
     private let cache: PreparedProfileCache
@@ -23,10 +23,25 @@ actor PreparedConfigurationService: ProfilePreparationProviding {
     }
 
     func prepareProfile(_ profileID: UUID, force: Bool = false) async throws -> PreparationOutcome {
+        try await prepare(profileID, force: force, expectedSourceRevision: nil)
+    }
+
+    private func prepare(_ profileID: UUID, force: Bool, expectedSourceRevision: UUID?) async throws -> PreparationOutcome {
+        var checkedInput: (ProfileRecord, Data)?
+        if let expectedSourceRevision {
+            let previousGeneration = generations[profileID]
+            let candidate = try await input(profileID)
+            guard candidate.0.revisionID == expectedSourceRevision else { throw ProfileLibraryError.revisionConflict }
+            // 旧版本请求不能先抢代次再失败，也不能覆盖其校验期间启动的新任务。
+            guard generations[profileID] == previousGeneration else { throw CancellationError() }
+            checkedInput = candidate
+        }
         let ticket = UUID()
         generations[profileID] = ticket
         defer { if generations[profileID] == ticket { generations.removeValue(forKey: profileID) } }
-        let (record, source) = try await input(profileID)
+        let record: ProfileRecord, source: Data
+        if let checkedInput { (record, source) = checkedInput }
+        else { (record, source) = try await input(profileID) }
         let previous: PreparedProfile?
         do { previous = try await cache.load(profileID: profileID, sourceRevisionID: record.revisionID, source: source) }
         catch { previous = nil }
@@ -53,6 +68,31 @@ actor PreparedConfigurationService: ProfilePreparationProviding {
             if !force, let previous { return PreparationOutcome(profile: previous, usingPreviousAfterFailure: true) }
             throw error
         }
+    }
+
+    func resourceInventory(profileID: UUID, expectedSourceRevision: UUID) async throws -> ProfileResourceInventory {
+        do { return try await inspectResources(profileID: profileID, expectedSourceRevision: expectedSourceRevision) }
+        catch { throw CoreResourceInventory.failure(error) }
+    }
+
+    private func inspectResources(profileID: UUID, expectedSourceRevision: UUID) async throws -> ProfileResourceInventory {
+        let (record, source) = try await input(profileID)
+        guard record.revisionID == expectedSourceRevision else { throw ProfileLibraryError.revisionConflict }
+        let prepared = try await cache.load(profileID: profileID, sourceRevisionID: record.revisionID, source: source)
+        let entries = try await CoreResourceInventory.describe(source: source, prepared: prepared)
+        try await checkRevision(record)
+        let inventory = ProfileResourceInventory(profileID: profileID, sourceRevisionID: record.revisionID,
+            preparedRevisionID: prepared?.snapshot.revisionID, preparedAt: prepared?.preparedAt,
+            preparedYAMLDigest: prepared.map { SnapshotReader.digest($0.snapshot.yaml) }, entries: entries)
+        try inventory.validate()
+        return inventory
+    }
+
+    func refreshResources(profileID: UUID, expectedSourceRevision: UUID) async throws -> ProfileResourceInventory {
+        do {
+            _ = try await prepare(profileID, force: true, expectedSourceRevision: expectedSourceRevision)
+            return try await inspectResources(profileID: profileID, expectedSourceRevision: expectedSourceRevision)
+        } catch { throw CoreResourceInventory.failure(error) }
     }
 
     func remove(_ id: UUID) async throws {

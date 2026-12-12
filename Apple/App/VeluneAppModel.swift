@@ -47,6 +47,11 @@ import Observation
         #endif
     }
 
+    var resourceProvider: (any ProfileResourceProviding)? { preparationService }
+    func resourcesUpdated(_ profileID: UUID) async {
+        if offlineCatalog.profileID == profileID { await offlineCatalog.bind(profileID) }
+    }
+
     var profiles: [ProfileRecord] = []
     var selectedID: UUID?
     var isBusy = false
@@ -92,6 +97,9 @@ import Observation
         guard !loaded else { return }
         loaded = true
         var queueRoot: URL?
+        #if DEBUG && targetEnvironment(simulator)
+        var resourceFixture: ResourceUITestFetcher?
+        #endif
         do {
             var support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                      appropriateFor: nil, create: true).appendingPathComponent("Velune")
@@ -103,14 +111,19 @@ import Observation
             #if DEBUG && targetEnvironment(simulator)
             feedbackRoot = support
             #endif
-            let validator = try CoreProfileValidator(directory: support.appendingPathComponent("validation"))
+            var resourceFetcher: any ResourceFetching = SubscriptionDownloader()
+            #if DEBUG && targetEnvironment(simulator)
+            resourceFixture = ResourceUITestSupport.enabled ? ResourceUITestFetcher() : nil
+            if let resourceFixture { resourceFetcher = resourceFixture }
+            #endif
+            let validator = try CoreProfileValidator(directory: support.appendingPathComponent("validation"), fetcher: resourceFetcher)
             library = try ProfileLibrary(
                 root: support.appendingPathComponent("library"), secrets: KeychainProfileSecrets(),
                 fetcher: SubscriptionDownloader(), validator: validator
             )
             if let library { nodeCollection.attach(library) }
             if let library {
-                let service = try PreparedConfigurationService(library: library, directory: support.appendingPathComponent("preparation"))
+                let service = try PreparedConfigurationService(library: library, directory: support.appendingPathComponent("preparation"), fetcher: resourceFetcher)
                 preparationService = service
                 offlineCatalog.attach(service)
                 do { try await service.cleanup() } catch { preparationNotice = "部分准备缓存尚待清理，原始配置不受影响。" }
@@ -175,6 +188,14 @@ import Observation
         if SyntheticQueueSetup.enabled, let library, let queueRoot {
             do { try await SyntheticQueueSetup.prepare(library: library, root: queueRoot); try await reload() }
             catch { errorMessage = "本机同步记录测试未能准备。" }
+        }
+        #endif
+        #if DEBUG && targetEnvironment(simulator)
+        if let resourceFixture, let library, let preparationService {
+            do {
+                try await ResourceUITestSupport.prepare(library: library, service: preparationService, fetcher: resourceFixture)
+                try await reload()
+            } catch { errorMessage = "合成资源准备测试未能启动。" }
         }
         #endif
         if let library {

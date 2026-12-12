@@ -1,0 +1,388 @@
+{
+  "version": "0.30",
+  "date": "2026-12-12",
+  "baseCommit": "97ef8f6dee2d80f7767775864aa8165da61e34a5",
+  "gitRemoteConfigured": false,
+  "scope": "source-version-bound provider inventory and validated next-connection preparation; no running-provider hot reload",
+  "swiftTests": {
+    "total": 271,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 153
+    },
+    "newFunctions": 5,
+    "targetedLog": "/private/tmp/velune-resource-swift-tests.log",
+    "fullLog": "/private/tmp/velune-v030-verification.log"
+  },
+  "goTests": {
+    "racePassed": true,
+    "vetPassed": true,
+    "newFunctions": [
+      "TestResourceInventoryIncludesInlineAndExternalWithoutSensitiveFields",
+      "TestResourceInventoryFrozenCountsRequireMatchingInlineProviders"
+    ],
+    "targetedLog": "/private/tmp/velune-resource-inventory-go.log"
+  },
+  "fullLocalVerification": {
+    "passed": true,
+    "products": 6,
+    "archives": 3,
+    "bundleChecksPassed": true,
+    "laterGuard": "reject stale expected revisions before taking preparation generation; final actual service probe and Mac host build pass",
+    "finalMacLog": "/private/tmp/velune-resource-mac-final.log"
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "reportLog": "/private/tmp/velune-resource-probe-final-result.txt",
+    "localChecks": 14,
+    "preparationLine": "Preparation: 准备缓存复用、目录、过期回退、资源更新隔离与版本失效通过",
+    "activeSnapshotFilesUnchanged": true,
+    "rawSourceUnchanged": true,
+    "staleRequestCannotCancelValidUpdate": true,
+    "oldFrozenConfigurationStillLoadsActualCore": true,
+    "noRealCloudKitRoundTripClaim": true,
+    "probeBuildLog": "/private/tmp/velune-resource-probe-final-build.log",
+    "durableReport": "docs/evidence/v030-local-probe.txt"
+  },
+  "core": {
+    "version": "1.19.34",
+    "newUpstreamPatches": 0,
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "8abb70812b8393f2b2ca5e4adb9bd68b3aa7863b960606f894c03ab71146d880",
+      "artifacts/core/ios/libVeluneProbe.a": "90c52c0376cda62f1acad5af96653894de6e42d7be15773f7b423440c9466e07",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "1af803cfb0553f77b453e5d53be9db9596f9bc7b2c927e58caccae28b6e262a8"
+    }
+  },
+  "budgets": {
+    "providerCount": 64,
+    "metadataBytes": 262144,
+    "nameUTF8Bytes": 512,
+    "externalFileBytes": 16777216,
+    "resourceTotalBytes": 67108864,
+    "compiledYAMLBytes": 4194304
+  },
+  "history": [
+    {
+      "path": ".build/resources-initial-ui.xcresult",
+      "passedTests": 5,
+      "failedTests": 1,
+      "reason": "maximum-type update helper scrolled toward top while button was below prepared timestamp; fixed test to find introduction then scroll down"
+    },
+    {
+      "path": ".build/resources-dark-confirmed-ui.xcresult",
+      "passedTests": 1,
+      "failedTests": 0,
+      "scope": "corrected dark maximum-type helper, prior to final stale-request service guard"
+    },
+    {
+      "path": ".build/resources-final-ui.xcresult",
+      "passedTests": 8,
+      "failedTests": 0,
+      "scope": "final service guard; resource six + two regressions, early light checksum captures obscured by tab bar"
+    }
+  ],
+  "notVerified": [
+    "real TUN/NetworkExtension provider round trip",
+    "live cross-process resource update while tunnel runs",
+    "physical network and resource-scale memory pressure",
+    "real CloudKit",
+    "Mac visual and actual system file interactions",
+    "full English and VoiceOver",
+    "resource-member expansion",
+    "local attachment input",
+    "MRS/geodata/additional download routes",
+    "whole F09/P3-02/P5-03 acceptance"
+  ],
+  "nativeTests": {
+    "path": ".build/resources-final-ui.xcresult",
+    "log": "/private/tmp/velune-resources-final-ui.log",
+    "passedTests": 8,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "resourceScenarios": 6,
+    "regressions": 2,
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "model": "iPhone 15 Pro Max",
+    "os": "iOS 26.5",
+    "finalServiceGuardIncluded": true,
+    "syntheticDownloaderRealCompilerAndCache": true,
+    "durableSummary": "docs/evidence/v030-native-summary.json"
+  },
+  "screenshots": [
+    {
+      "path": "docs/evidence/screenshots/v030-resources/iphone-configuration-imported.png",
+      "label": "iPhone configuration imported",
+      "test": "ConfigurationJourneyTests/testImportPersistsAcrossRelaunchAndCanBeDeleted()",
+      "sourceAttachment": "9DA430C6-D9AD-4D48-A382-9A27417E0671.png",
+      "capturedAtUnix": 1797036033.856,
+      "sha256": "a6bb7c41af7912c75530cbdf5a3a4443f6fc9d03bb565e5fcfe17650516195e6",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-final-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/queued-b-acknowledged-by-synthetic-core-startup.png",
+      "label": "Queued B acknowledged by synthetic core startup",
+      "test": "ConfigurationJourneyTests/testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting()",
+      "sourceAttachment": "E07835D9-768C-4FF0-A1E9-58F1C8E739E6.png",
+      "capturedAtUnix": 1797036075.453,
+      "sha256": "41840c1f7280ee885083f224d0c94905b36e04188d9889ec8d77c44923479bb7",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-final-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/offline-favorite-and-next-connection-choice-b.png",
+      "label": "Offline favorite and next-connection choice B",
+      "test": "ConfigurationJourneyTests/testOfflineCatalogAndFavoriteSurviveRelaunchWithoutConnecting()",
+      "sourceAttachment": "1369D15D-9477-4B1E-9E47-B536F2B30D4B.png",
+      "capturedAtUnix": 1797036057.086,
+      "sha256": "1a04b9bca7b614121592f8ad7f9e2170156683cd2ce9049dfe9e303f3fc9b3e4",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-final-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resources-empty-inventory.png",
+      "label": "Resources empty inventory",
+      "test": "ResourceJourneyTests/testConfigurationWithoutProviderShowsExplicitEmptyInventory()",
+      "sourceAttachment": "65C6A7FA-E8EB-4C2E-9AA1-2B3577EBFDCE.png",
+      "capturedAtUnix": 1797036352.682,
+      "sha256": "24753e4378540340535d816916974aac3a0718e1e2eda2c39385f415882a7c53",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-initial-preparation-failure.png",
+      "label": "Resource initial preparation failure",
+      "test": "ResourceJourneyTests/testFailedInitialResourcePreparationDoesNotInventCache()",
+      "sourceAttachment": "BA94D8A5-6557-41D3-B3BE-358684E724CD.png",
+      "capturedAtUnix": 1797036362.251,
+      "sha256": "4e5bbc2090b885f6c57c0add3794135ad667759068780c7a5440c39957a17675",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-cache-after-cancellation-checksum.png",
+      "label": "Resource cache after cancellation checksum",
+      "test": "ResourceJourneyTests/testResourceCancellationPreservesPreparedCache()",
+      "sourceAttachment": "BB36A931-66E4-4CA0-BD49-F971771672BE.png",
+      "capturedAtUnix": 1797036376.108,
+      "sha256": "5818a1258988bb9251cb7bbc7a831724398216f92aacebf298b763b6df9afdfa",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-cache-after-cancellation-count.png",
+      "label": "Resource cache after cancellation count",
+      "test": "ResourceJourneyTests/testResourceCancellationPreservesPreparedCache()",
+      "sourceAttachment": "1B6D7018-B392-470A-8BB8-A1C4E622374E.png",
+      "capturedAtUnix": 1797036374.839,
+      "sha256": "3d289c6c335fe6b1cea00bb91d7efc6b7ee0d49e28b09c15b325a112a0b184ac",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-preparation-cancelled.png",
+      "label": "Resource preparation cancelled",
+      "test": "ResourceJourneyTests/testResourceCancellationPreservesPreparedCache()",
+      "sourceAttachment": "CBF91B0F-0C81-48C8-B43A-3C15DCB91AE3.png",
+      "capturedAtUnix": 1797036372.61,
+      "sha256": "b8b1e7a7e8586da2def3c1e983162cadb6516d2be944d8f30f05290cd61744e9",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-detail-dark-large-checksum.png",
+      "label": "Resource detail dark large checksum",
+      "test": "ResourceJourneyTests/testResourceDarkMaximumTypeUpdateAndDetails()",
+      "sourceAttachment": "17295B27-EDF2-431F-BB56-79D8C9C1BC6D.png",
+      "capturedAtUnix": 1797036139.936,
+      "sha256": "b615cf496278be3d1f3327235c3bab053cede7cf3a5bfb5ca0fc1b57fda960dc",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-final-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-detail-dark-large-count.png",
+      "label": "Resource detail dark large count",
+      "test": "ResourceJourneyTests/testResourceDarkMaximumTypeUpdateAndDetails()",
+      "sourceAttachment": "4A331FE9-D826-4B25-82BC-C44A4161E5FA.png",
+      "capturedAtUnix": 1797036401.49,
+      "sha256": "c995ec04ddde8d8b144c28f20d47f0db3132bc8ef628c44db96ddfe61fedf4d4",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-update-feedback-dark-large.png",
+      "label": "Resource update feedback dark large",
+      "test": "ResourceJourneyTests/testResourceDarkMaximumTypeUpdateAndDetails()",
+      "sourceAttachment": "D8A456AF-D1DF-4CF2-AFBB-3A08695685EA.png",
+      "capturedAtUnix": 1797036394.989,
+      "sha256": "b13d158d0692a9118f0bb5cedc7e15e429ab0b4ccb7666a698e99c0646caaa44",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resources-actions-dark-large.png",
+      "label": "Resources actions dark large",
+      "test": "ResourceJourneyTests/testResourceDarkMaximumTypeUpdateAndDetails()",
+      "sourceAttachment": "2C1E9AEA-A38B-4239-8346-5B0F63C04FAD.png",
+      "capturedAtUnix": 1797036390.956,
+      "sha256": "5b43728e34e307ce3d634d08c8a25b7fb457d464800046e64481d381ee197f1a",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resources-controls-dark-large.png",
+      "label": "Resources controls dark large",
+      "test": "ResourceJourneyTests/testResourceDarkMaximumTypeUpdateAndDetails()",
+      "sourceAttachment": "47F9D4B9-32D0-43ED-A3AD-BD26C2EBA672.png",
+      "capturedAtUnix": 1797036387.732,
+      "sha256": "8827832aad8d18e5ffd0adab3e998f76dff56710e236fdb93dba0c14802f27f4",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resources-first-viewport-dark-large.png",
+      "label": "Resources first viewport dark large",
+      "test": "ResourceJourneyTests/testResourceDarkMaximumTypeUpdateAndDetails()",
+      "sourceAttachment": "4E931D05-DD30-44EF-A423-B6CAECE9E1A0.png",
+      "capturedAtUnix": 1797036384.821,
+      "sha256": "ef986d0b451316bb3e5128d431d04ae6cd0b51f0b7df25a43807dad90d4fd4f7",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-retained-after-failed-update-checksum.png",
+      "label": "Resource retained after failed update checksum",
+      "test": "ResourceJourneyTests/testResourceFailureRetainsVerifiedCache()",
+      "sourceAttachment": "7E952643-8FD4-4535-BDCB-F7DA84609A94.png",
+      "capturedAtUnix": 1797036424.345,
+      "sha256": "06616e7b2afd701d3b9eab0bb7515a6315f2429574742c48b30ac9d6b7822c7d",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-retained-after-failed-update-count.png",
+      "label": "Resource retained after failed update count",
+      "test": "ResourceJourneyTests/testResourceFailureRetainsVerifiedCache()",
+      "sourceAttachment": "2450AB27-7DDB-4A68-919F-A107E2EF1A81.png",
+      "capturedAtUnix": 1797036423.056,
+      "sha256": "278350f6f496cb6c50288a007506901d9c1b2c8222694f903f126c6e4c6cc234",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resource-failure-retains-last-read.png",
+      "label": "Resource failure retains last read",
+      "test": "ResourceJourneyTests/testResourceFailureRetainsVerifiedCache()",
+      "sourceAttachment": "497737AC-9F43-4D7A-9202-CAB1A273451F.png",
+      "capturedAtUnix": 1797036420.107,
+      "sha256": "b207a5eda7aeb9a08c38ec5a3f9ef98eeeea0166e36bbdea928bf7b4fbed9a7c",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/original-prepared-resource-checksum.png",
+      "label": "Original prepared resource checksum",
+      "test": "ResourceJourneyTests/testResourceFailureRetainsVerifiedCache()",
+      "sourceAttachment": "DFD21C84-B538-43D0-B183-5BF03AD78D1D.png",
+      "capturedAtUnix": 1797036418.018,
+      "sha256": "7c5331c565beda12b49b4636b47998b029bc42c927513ac0faee840807a2fb9e",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/original-prepared-resource-count.png",
+      "label": "Original prepared resource count",
+      "test": "ResourceJourneyTests/testResourceFailureRetainsVerifiedCache()",
+      "sourceAttachment": "ED6B70F3-D40F-41E2-8BE4-0BC2B28C98B8.png",
+      "capturedAtUnix": 1797036416.621,
+      "sha256": "e3fce32520dab208e6c7a0a7ade9364b4216949ce6103ef0445bc59483832880",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/prepared-resource-reopened-checksum.png",
+      "label": "Prepared resource reopened checksum",
+      "test": "ResourceJourneyTests/testResourcePrepareAndReopenUsesRealPublishedCache()",
+      "sourceAttachment": "EA56F254-62D7-4206-ABE7-D8DCEF002703.png",
+      "capturedAtUnix": 1797036449.519,
+      "sha256": "93b82d2caef07830a98e8968b45fbca555c6b4317d784c15db216f4341260e9c",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/prepared-resource-reopened-count.png",
+      "label": "Prepared resource reopened count",
+      "test": "ResourceJourneyTests/testResourcePrepareAndReopenUsesRealPublishedCache()",
+      "sourceAttachment": "4B7C4C43-6C33-44C4-8A27-44A11C3A0EA1.png",
+      "capturedAtUnix": 1797036448.188,
+      "sha256": "8ae5c3eafaac1a6a7c11c79b2b26637b28dc7e15f1e1d667fa51e8b01ef1c2b5",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/prepared-resource-file-light-checksum.png",
+      "label": "Prepared resource file light checksum",
+      "test": "ResourceJourneyTests/testResourcePrepareAndReopenUsesRealPublishedCache()",
+      "sourceAttachment": "F10F263A-01E1-48B1-BDCD-88BE0263E281.png",
+      "capturedAtUnix": 1797036437.595,
+      "sha256": "f9c6bf1cb1e3d77943f15b2179d5451a751a81e9bebe5aaca49f1d03a5430b5e",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/prepared-resource-file-light-count.png",
+      "label": "Prepared resource file light count",
+      "test": "ResourceJourneyTests/testResourcePrepareAndReopenUsesRealPublishedCache()",
+      "sourceAttachment": "F85D114D-0C02-4AF5-9BF8-B9D7B9ED5B6F.png",
+      "capturedAtUnix": 1797036435.51,
+      "sha256": "129ac8c093392d82ec3b527eb85c3d6c4ce3e3527d7f2a2e3cb9b59647ae164f",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resources-prepared-light.png",
+      "label": "Resources prepared light",
+      "test": "ResourceJourneyTests/testResourcePrepareAndReopenUsesRealPublishedCache()",
+      "sourceAttachment": "8AD92462-8EE9-47DE-99C4-C45F3AFE2ADC.png",
+      "capturedAtUnix": 1797036434.182,
+      "sha256": "74c819df57cf572e98f7779dba6a01f1a1390643b646d11badacea227234fd4b",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    },
+    {
+      "path": "docs/evidence/screenshots/v030-resources/resources-not-prepared-light.png",
+      "label": "Resources not prepared light",
+      "test": "ResourceJourneyTests/testResourcePrepareAndReopenUsesRealPublishedCache()",
+      "sourceAttachment": "5866B716-3197-47E1-8909-0854735B54E1.png",
+      "capturedAtUnix": 1797036433.168,
+      "sha256": "99d3a328d202c98c2285bcecc1baffe1318ccb756f7fe91491baf3a75895ccc8",
+      "unchangedXCTestAttachment": true,
+      "resultBundle": ".build/resources-visible-evidence-ui.xcresult"
+    }
+  ],
+  "screenshotConfirmation": {
+    "path": ".build/resources-visible-evidence-ui.xcresult",
+    "passedTests": 6,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "scope": "same six resource scenarios, complete digest frame above tab bar asserted; no production changes",
+    "log": "/private/tmp/velune-resources-visible-evidence-ui.log",
+    "durableSummary": "docs/evidence/v030-visible-summary.json",
+    "note": "Use unobscured dark full checksum viewport from 8-test final run; six-test helper scroll placed its first lines under navigation. Other resource captures are from six-test confirmation. No image editing."
+  },
+  "finishReview": {
+    "agent": "resources_finish_reviewer",
+    "freshContext": true,
+    "disposition": "ship",
+    "scope": "bounded iPhone resource preparation interface; 25 native viewports",
+    "materialFixes": 0,
+    "record": "docs/evidence/v030-finish-review.md"
+  },
+  "designDocumentation": {
+    "agent": "resources_documenter",
+    "path": "DESIGN.md",
+    "boundary": "one additive paragraph; existing identity and sidecar unchanged",
+    "completed": true
+  }
+}
