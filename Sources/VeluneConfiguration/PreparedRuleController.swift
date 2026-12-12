@@ -86,7 +86,7 @@ import Observation
         } catch {
             guard generation == ticket else { return }
             let reason = error as? ProfileResourceFailure ?? (error is CancellationError ? .cancelled : .invalidResource)
-            if [.sourceChanged, .preparationChanged, .notFound].contains(reason) { reset(); stale = true }
+            if [.sourceChanged, .preparationChanged, .attachmentChanged, .notFound].contains(reason) { reset(); stale = true }
             failure = reason.message
         }
     }

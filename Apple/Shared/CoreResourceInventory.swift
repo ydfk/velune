@@ -47,6 +47,13 @@ extension CoreResourceInventory {
             case .invalidResource: return .invalidResource
             }
         }
+        if let attachment = error as? LocalResourceAttachmentError {
+            switch attachment {
+            case .revisionConflict: return .attachmentChanged
+            case .exceedsLimit: return .limitExceeded
+            case .invalidContent: return .invalidResource
+            }
+        }
         if let cache = error as? PreparationCacheError {
             switch cache { case .busy: return .busy; case .exceedsLimit: return .limitExceeded; case .invalidEntry: return .invalidResource }
         }

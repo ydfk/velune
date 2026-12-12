@@ -1,10 +1,11 @@
 import Foundation
 
 // 长时间下载前记录代次，旧请求不能在较新的准备完成后发布缓存。
-actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResourceProviding, PreparedRuleProviding {
+actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResourceProviding, PreparedRuleProviding, LocalResourceProviding {
     private let library: ProfileLibrary
     private let preparer: CoreConfigurationPreparer
     private let ruleReads = PreparedRuleReadQueue()
+    private let attachments: LocalResourceAttachmentStore
     private let cache: PreparedProfileCache
     private let directory: URL
     private var generations: [UUID: UUID] = [:]
@@ -14,13 +15,13 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         self.library = library; self.directory = directory; self.now = now
         preparer = try CoreConfigurationPreparer(directory: directory.appendingPathComponent("work"), fetcher: fetcher)
         cache = PreparedProfileCache(root: directory.appendingPathComponent("cache"))
+        attachments = LocalResourceAttachmentStore(root: directory.appendingPathComponent("attachments"))
     }
 
     func cachedProfile(_ profileID: UUID) async throws -> PreparedProfile? {
         let (record, source) = try await input(profileID)
-        let loaded = try await cache.load(profileID: profileID, sourceRevisionID: record.revisionID, source: source)
-        try await checkRevision(record)
-        return loaded
+        let context = try await localContext(record, source: source)
+        return try await prepared(record, source: source, context: context)
     }
 
     func prepareProfile(_ profileID: UUID, force: Bool = false) async throws -> PreparationOutcome {
@@ -43,29 +44,36 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         let record: ProfileRecord, source: Data
         if let checkedInput { (record, source) = checkedInput }
         else { (record, source) = try await input(profileID) }
+        let context = try await localContext(record, source: source)
+        try await requireCurrent(record, ticket: ticket, context: context)
         let previous: PreparedProfile?
-        do { previous = try await cache.load(profileID: profileID, sourceRevisionID: record.revisionID, source: source) }
+        do { previous = try await prepared(record, source: source, context: context) }
         catch { previous = nil }
         if !force, let previous {
             let age = now().timeIntervalSince(previous.preparedAt)
             if age >= 0 && age <= 3600 {
-                try await requireCurrent(record, ticket: ticket)
+                try await requireCurrent(record, ticket: ticket, context: context)
                 return PreparationOutcome(profile: previous)
             }
         }
         do {
-            let compiled = try await preparer.prepare(source)
-            try await requireCurrent(record, ticket: ticket)
+            let stored = try await attachments.load(for: context.state.binding)
+            guard stored?.revisionID == context.state.matchingRevisionID else { throw ProfileResourceFailure.attachmentChanged }
+            let files = try LocalResourceRequirement.matching(stored?.resources ?? [], requirements: context.requirements, requireComplete: true)
+            let compiled = try await preparer.prepare(source, localResources: files)
+            try await requireCurrent(record, ticket: ticket, context: context)
             let catalogResult = await buildCatalog(compiled.yaml)
-            try await requireCurrent(record, ticket: ticket)
+            try await requireCurrent(record, ticket: ticket, context: context)
             let saved = try await cache.save(profileID: profileID, sourceRevisionID: record.revisionID,
                                             source: source, yaml: compiled.yaml, resources: compiled.resources,
-                                            catalog: catalogResult.0, catalogAvailability: catalogResult.1, preparedAt: now())
-            try await requireCurrent(record, ticket: ticket)
+                                            catalog: catalogResult.0, catalogAvailability: catalogResult.1, preparedAt: now(),
+                                            localAttachmentRevisionID: context.state.matchingRevisionID,
+                                            validatePublication: { try await self.requireCurrent(record, ticket: ticket, context: context) })
+            try await requireCurrent(record, ticket: ticket, context: context)
             return PreparationOutcome(profile: saved)
         } catch is CancellationError { throw CancellationError() }
         catch {
-            try await requireCurrent(record, ticket: ticket)
+            try await requireCurrent(record, ticket: ticket, context: context)
             if !force, let previous { return PreparationOutcome(profile: previous, usingPreviousAfterFailure: true) }
             throw error
         }
@@ -79,9 +87,11 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
     private func inspectResources(profileID: UUID, expectedSourceRevision: UUID) async throws -> ProfileResourceInventory {
         let (record, source) = try await input(profileID)
         guard record.revisionID == expectedSourceRevision else { throw ProfileLibraryError.revisionConflict }
-        let prepared = try await cache.load(profileID: profileID, sourceRevisionID: record.revisionID, source: source)
+        let context = try await localContext(record, source: source)
+        let prepared = try await prepared(record, source: source, context: context)
         let entries = try await CoreResourceInventory.describe(source: source, prepared: prepared)
         try await checkRevision(record)
+        try await checkAttachments(context)
         let inventory = ProfileResourceInventory(profileID: profileID, sourceRevisionID: record.revisionID,
             preparedRevisionID: prepared?.snapshot.revisionID, preparedAt: prepared?.preparedAt,
             preparedYAMLDigest: prepared.map { SnapshotReader.digest($0.snapshot.yaml) }, entries: entries)
@@ -108,12 +118,14 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             try Task.checkCancellation()
             let (record, source) = try await input(binding.profileID)
             guard record.revisionID == binding.sourceRevisionID else { throw ProfileResourceFailure.sourceChanged }
-            guard let prepared = try await cache.load(profileID: record.id, sourceRevisionID: record.revisionID, source: source),
+            let context = try await localContext(record, source: source)
+            guard let prepared = try await prepared(record, source: source, context: context),
                   prepared.snapshot.revisionID == binding.preparedRevisionID else { throw ProfileResourceFailure.preparationChanged }
             let result = try await CoreResourceRules.read(prepared.snapshot.yaml, query: query)
             try await checkRevision(record)
+            try await checkAttachments(context)
             guard try await cache.isCurrent(profileID: record.id, sourceRevisionID: record.revisionID, source: source,
-                                           snapshotRevisionID: binding.preparedRevisionID) else { throw ProfileResourceFailure.preparationChanged }
+                                           snapshotRevisionID: binding.preparedRevisionID, localAttachmentRevisionID: context.state.matchingRevisionID) else { throw ProfileResourceFailure.preparationChanged }
             try Task.checkCancellation()
             return result
         } catch { throw CoreResourceInventory.failure(error) }
@@ -122,11 +134,100 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
     func remove(_ id: UUID) async throws {
         generations.removeValue(forKey: id)
         try await cache.remove(profileID: id)
+        try await attachments.remove(profileID: id)
     }
 
     func cleanup() async throws {
         let valid = Set(try await library.records().map(\.id))
         try await cache.prune(validProfileIDs: valid)
+        try await attachments.cleanup()
+    }
+
+    private struct LocalContext: Sendable {
+        let state: LocalResourceAttachmentState
+        let requirements: [LocalResourceRequirement]
+    }
+
+    func localResourceInventory(profileID: UUID, expectedSourceRevision: UUID) async throws -> LocalResourceInventory {
+        do {
+            let (record, source) = try await input(profileID)
+            guard record.revisionID == expectedSourceRevision else { throw ProfileLibraryError.revisionConflict }
+            let context = try await localContext(record, source: source)
+            try await checkAttachments(context)
+            return LocalResourceInventory(state: context.state, requirements: context.requirements)
+        } catch { throw CoreResourceInventory.failure(error) }
+    }
+
+    // 保存的是待准备的明确字节输入；不下载、热替换会话或宣称资源已经通过内核校验。
+    func saveLocalResources(_ resources: [SnapshotResource], binding: LocalResourceAttachmentBinding,
+                            replacing expectedRevisionID: UUID?) async throws -> LocalResourceInventory {
+        do {
+            let previousGeneration = generations[binding.profileID]
+            let (record, source) = try await input(binding.profileID)
+            let actual = try LocalResourceAttachmentBinding(profileID: record.id, sourceRevisionID: record.revisionID, source: source)
+            guard actual == binding else { throw ProfileLibraryError.revisionConflict }
+            let context = try await localContext(record, source: source)
+            _ = try LocalResourceRequirement.matching(resources, requirements: context.requirements, requireComplete: false)
+            guard context.state.storedRevisionID == expectedRevisionID else { throw LocalResourceAttachmentError.revisionConflict }
+            guard generations[record.id] == previousGeneration else { throw CancellationError() }
+            let ticket = UUID(); generations[record.id] = ticket
+            defer { if generations[record.id] == ticket { generations.removeValue(forKey: record.id) } }
+            try await requireCurrent(record, ticket: ticket)
+            let saved = try await attachments.save(resources, for: binding, replacing: expectedRevisionID)
+            try await requireCurrent(record, ticket: ticket)
+            let state = try await attachments.inspect(for: binding)
+            guard state.matchingRevisionID == saved.revisionID else { throw LocalResourceAttachmentError.revisionConflict }
+            return LocalResourceInventory(state: state, requirements: context.requirements)
+        } catch { throw CoreResourceInventory.failure(error) }
+    }
+
+    func removeLocalResources(binding: LocalResourceAttachmentBinding, expectedRevisionID: UUID) async throws -> LocalResourceInventory {
+        do {
+            let previousGeneration = generations[binding.profileID]
+            let (record, source) = try await input(binding.profileID)
+            let actual = try LocalResourceAttachmentBinding(profileID: record.id, sourceRevisionID: record.revisionID, source: source)
+            guard actual == binding else { throw ProfileLibraryError.revisionConflict }
+            let context = try await localContext(record, source: source)
+            guard context.state.matchingRevisionID == expectedRevisionID else { throw LocalResourceAttachmentError.revisionConflict }
+            guard generations[record.id] == previousGeneration else { throw CancellationError() }
+            let ticket = UUID(); generations[record.id] = ticket
+            defer { if generations[record.id] == ticket { generations.removeValue(forKey: record.id) } }
+            try await requireCurrent(record, ticket: ticket)
+            try await attachments.remove(binding: binding, expectedRevisionID: expectedRevisionID)
+            try await requireCurrent(record, ticket: ticket)
+            let state = try await attachments.inspect(for: binding)
+            guard state.matchingRevisionID == nil else { throw LocalResourceAttachmentError.revisionConflict }
+            return LocalResourceInventory(state: state, requirements: context.requirements)
+        } catch { throw CoreResourceInventory.failure(error) }
+    }
+
+    private func localContext(_ record: ProfileRecord, source: Data) async throws -> LocalContext {
+        let binding = try LocalResourceAttachmentBinding(profileID: record.id, sourceRevisionID: record.revisionID, source: source)
+        let requirements = try await preparer.localResourceRequirements(source)
+        let state = try await attachments.inspect(for: binding)
+        let allowed = Set(requirements.map(\.id))
+        guard state.files.allSatisfy({ allowed.contains($0.resourceID) }) else { throw LocalResourceAttachmentError.invalidContent }
+        try await checkRevision(record)
+        return LocalContext(state: state, requirements: requirements)
+    }
+
+    private func prepared(_ record: ProfileRecord, source: Data, context: LocalContext) async throws -> PreparedProfile? {
+        // 首次缺附件不能拿旧版无附件身份的 file 缓存充当成功。
+        guard context.requirements.isEmpty || context.state.matchingRevisionID != nil else { return nil }
+        let value = try await cache.load(profileID: record.id, sourceRevisionID: record.revisionID, source: source,
+                                        localAttachmentRevisionID: context.state.matchingRevisionID)
+        try await checkRevision(record); try await checkAttachments(context)
+        return value
+    }
+    private func checkAttachments(_ context: LocalContext) async throws {
+        guard try await attachments.isCurrent(context.state.binding, revisionID: context.state.matchingRevisionID) else {
+            throw ProfileResourceFailure.attachmentChanged
+        }
+        try Task.checkCancellation()
+    }
+    private func requireCurrent(_ record: ProfileRecord, ticket: UUID, context: LocalContext) async throws {
+        try await requireCurrent(record, ticket: ticket); try await checkAttachments(context)
+        guard generations[record.id] == ticket else { throw CancellationError() }
     }
 
     private func input(_ id: UUID) async throws -> (ProfileRecord, Data) {

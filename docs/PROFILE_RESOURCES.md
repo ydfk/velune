@@ -26,7 +26,7 @@ v0.30，2026-12-12。对应 F09 / P3-02、P5-03 的 provider 资源清单与手�
 
 ## 支持边界
 
-当前使用既有准备器支持的 YAML 节点资源和 YAML/text 规则资源，依配置的安全传输、容量与下载路由限制执行。只更新准备缓存，不是运行内核的 provider 热更新接口。v0.32 已接入[已准备规则资源成员的单页浏览、完整搜索与文本分段](PREPARED_RULE_BROWSER.md)，不将冻结内容当作运行成员；节点仍通过离线目录查看。本地附件补齐入口、MRS、Geo 数据库、更多下载路由及完整 F09/P3-02 验收仍待后续完成。未声明 provider 不等于配置没有其他地理数据库依赖，空状态明确说明清单范围。
+当前使用既有准备器支持的 YAML 节点资源和 YAML/text 规则资源，依配置的安全传输、容量与下载路由限制执行。只更新准备缓存，不是运行内核的 provider 热更新接口。v0.32 已接入[已准备规则资源成员的单页浏览、完整搜索与文本分段](PREPARED_RULE_BROWSER.md)，不将冻结内容当作运行成员；节点仍通过离线目录查看。v0.34 已接通[本地附件声明匹配与准备版本联动](LOCAL_RESOURCE_PREPARATION.md)，文件选择与缺附件导入界面、MRS、Geo 数据库、更多下载路由及完整 F09/P3-02 验收仍待后续完成。未声明 provider 不等于配置没有其他地理数据库依赖，空状态明确说明清单范围。
 
 ## 验证
 
@@ -53,6 +53,6 @@ v0.30，2026-12-12。对应 F09 / P3-02、P5-03 的 provider 资源清单与手�
 | 无 provider 与首次失败 | [空状态范围](evidence/screenshots/v030-resources/resources-empty-inventory.png)、[首次失败](evidence/screenshots/v030-resources/resource-initial-preparation-failure.png) |
 | 深色最大字号 | [首屏](evidence/screenshots/v030-resources/resources-first-viewport-dark-large.png)、[操作](evidence/screenshots/v030-resources/resources-actions-dark-large.png)、[数量](evidence/screenshots/v030-resources/resource-detail-dark-large-count.png)、[完整校验值](evidence/screenshots/v030-resources/resource-detail-dark-large-checksum.png) |
 
-本轮没有新增产品位图；截图只是未修改的 XCTest 验证附件，来源见机器记录。规则成员展开、本地附件/MRS/Geo 和真实设备验收保持后续事项。
+v0.30 没有新增产品位图；该阶段截图只是未修改的 XCTest 验证附件，来源见机器记录。后续规则成员与附件服务进度见上文链接；文件选择、MRS/Geo 和真实设备验收继续待办。
 
 独立完成审阅结论为 [ship](evidence/v030-finish-review.md)，仅覆盖上述 iPhone 原生资源界面；不扩展为全平台、完整辅助功能或真实隧道验收。

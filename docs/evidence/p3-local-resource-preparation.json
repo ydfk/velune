@@ -1,0 +1,114 @@
+{
+  "version": "0.34",
+  "date": "2026-12-12",
+  "baseCommit": "f962398205bda7264217aaf4d1ed290be9306a1c",
+  "gitRemoteConfigured": false,
+  "scope": "actual file requirement mapping; source/attachment-bound preparation service, cache and frozen reads; host file picker and pending-resource import UX remain unimplemented",
+  "swiftTests": {
+    "passed": true,
+    "total": 308,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 190
+    },
+    "newFunctions": 13,
+    "newPassingFunctions": [
+      "legacyCacheRemainsReadableOnlyWithNoAttachmentIdentity",
+      "attachmentCacheRequiresExactRevisionAndUsesVersionTwo",
+      "failedPublicationGuardPreservesPreviousPreparedVersion",
+      "delayedPublicationCannotOverwriteNewerCompleteCache",
+      "cancelledPublicationLeavesPreviousPointerUntouched",
+      "pointerWriteFailureLeavesOldCacheReadable",
+      "interruptedMetadataIsCleanedWithoutRemovingCurrentCache",
+      "onlyNormalizedRelativePathsAndBoundedNamesAreAccepted",
+      "duplicateDeclarationsAndPlatformSizeLimitsAreRejected",
+      "explicitIdentifiersMatchRequiredPathsAndMissingOrExtraInputFails",
+      "sharedNormalizedPathHasOneExplicitByteValue",
+      "boundedMetadataIdentityDoesNotReplaceFullByteVerification",
+      "compareAndRemoveRejectsOldOrForeignIdentity"
+    ],
+    "existingTestExtended": "PreparedRuleControllerTests/versionFailuresClearDataAndDoNotAutomaticallySwitchPreparation includes attachmentChanged",
+    "log": "/private/tmp/velune-v034-swift-tests-final.log"
+  },
+  "build": {
+    "passed": true,
+    "products": 6,
+    "iosLog": "/private/tmp/velune-v034-ios-builds-final.log",
+    "macLog": "/private/tmp/velune-v034-mac-builds-final.log",
+    "finalIOSProbeLog": "/private/tmp/velune-v034-signed-probe-legacy-final.log",
+    "finalMacProbeLog": "/private/tmp/velune-v034-mac-probe-legacy-final.log",
+    "bundleChecksPassed": true,
+    "fullVerifyScriptRerun": false
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "localChecks": 15,
+    "report": "docs/evidence/v034-local-probe.txt",
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "os": "iOS 26.5",
+    "finalProcessID": 6903,
+    "newAttachmentChain": "actual backup offline restore and CoreProfileValidator; canonical file plan, partial/full inputs, no save-time download, real preparation/cache/reopen, member read invalidation, stale save isolation, replacement during held download, retained validated cache after same-input failure/corrupt input, repair/remove/source edit/profile deletion, actual core load",
+    "legacyFileCacheSeedVerified": true,
+    "noRealTUNOrCloudKit": true
+  },
+  "nativeRegression": {
+    "passedTests": 8,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "newAttachmentPickerTests": 0,
+    "memberScenarios": 6,
+    "resourceScenarios": 2,
+    "resultBundle": ".build/attachments-cache-regression-ui.xcresult",
+    "summary": "docs/evidence/v034-native-regression-summary.json",
+    "log": "/private/tmp/velune-v034-native-regression.log",
+    "scope": "existing member/resource light/dark maximum-type flows; no new product UI or picker acceptance"
+  },
+  "cache": {
+    "noAttachmentSchema": 1,
+    "attachmentBoundSchema": 2,
+    "unknownOrInconsistentSchemaRejected": true,
+    "identityFields": [
+      "profileID",
+      "sourceRevisionID",
+      "sourceDigest",
+      "localAttachmentRevisionID"
+    ],
+    "publicationGuard": "recheck service source/attachment/ticket, then cache generation after guard await; stage metadata and permissions before atomic rename",
+    "inputCorruptionBehavior": "re-preparation rejects altered input bytes; already verified copied frozen resources remain readable under unchanged metadata identity"
+  },
+  "core": {
+    "version": "1.19.34",
+    "newUpstreamPatches": 0,
+    "goCodeChanged": false,
+    "goRaceVetRerun": false,
+    "inheritedRecord": "docs/evidence/p5-prepared-rule-browser.json",
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "dd3823e67a0cd7989a7de30cd2d8cd55c9b89ef2c44ba6d61bc1efdf982c873a",
+      "artifacts/core/ios/libVeluneProbe.a": "aa6dd615bf81c06bed74eb453c93c4ae45a2a1eb085843c5965f20ffdf8d2407",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "ec890305d99a8fb8ad85f906551533625c045c6ec9ed2e4fa635209ec72a76b3"
+    }
+  },
+  "sourceSHA256": {
+    "Apple/Shared/CoreConfigurationPreparer.swift": "87632316ed7ad0a2a3d812b78dec0eed36f753a94ea987060304b2ade05b97aa",
+    "Apple/Shared/PreparedConfigurationService.swift": "013c1744e825edf8ae481fc3462ca321abf8bd41ecd21048e141ee176043116f",
+    "Apple/Shared/CoreResourceInventory.swift": "26017c89f9cec968695ee45242d05405f60116ee957338309ae0ac736758a4b9",
+    "Sources/VeluneConfiguration/LocalResourceRequirements.swift": "44ba9abb819dee15e3d4ddadfb6acd8fecaf06e2358b55f7597572c335f56924",
+    "Sources/VeluneConfiguration/LocalResourceAttachments.swift": "a9b59dd1376ba0091a4ea87cede78e7a30b9e133f88e073d030e620eebe19db0",
+    "Sources/VeluneConfiguration/PreparedProfileCache.swift": "6b8a5aea0f9053276bffd79bcef492e53b702fbf7e5b1e5c759274307b13223a",
+    "Sources/VeluneConfiguration/PreparedRuleController.swift": "e365cb62202bf4abd988187ea85f99608dae53d606043cd154c5a7ec8cd0429d",
+    "Sources/VeluneConfiguration/OfflineNodeCatalog.swift": "eab5a6f62faee5df0eae84cc802a1597efe3ba098d9fea98a38ebd75ae365602",
+    "Prototypes/Apple/LocalAttachmentPreparationProbe.swift": "a8a71aee4908b55ecf26a9f13d0d97baa426f474ed43681de5c8f9d9964c94f0"
+  },
+  "notVerified": [
+    "host file picker, cancellation, declaration assignment UX and pending-resource import route",
+    "full attachment recovery/retired private reference collection UI",
+    "cross-process resource mutation",
+    "real TUN/CloudKit and physical pressure",
+    "Mac file interaction and visual",
+    "English/VoiceOver",
+    "power-loss durability",
+    "MRS/geodata/large file runtime resources",
+    "whole F09/P3-02/P5-03"
+  ]
+}

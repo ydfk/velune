@@ -54,7 +54,7 @@ private func frozenBinding() -> PreparedRuleBinding { PreparedRuleBinding(profil
         await actual.back(); #expect(actual.offset == 1024)
     }
     @Test func versionFailuresClearDataAndDoNotAutomaticallySwitchPreparation() async {
-        for reason in [ProfileResourceFailure.preparationChanged, .sourceChanged, .notFound] {
+        for reason in [ProfileResourceFailure.preparationChanged, .attachmentChanged, .sourceChanged, .notFound] {
             let reader = FrozenReaderFixture(), binding = frozenBinding()
             let model = PreparedRuleController(provider: reader, binding: binding, providerID: frozenProviderID)
             await model.reload(); reader.failure = reason; await model.next()

@@ -46,6 +46,28 @@ public actor LocalResourceAttachmentStore {
         self.maximumProfiles = min(max(maximumProfiles, 1), 128)
     }
 
+    // 仅核对有界元数据身份；冻结缓存已校验自己的资源副本，重新准备才读取输入附件字节。
+    public func inspect(for binding: LocalResourceAttachmentBinding) throws -> LocalResourceAttachmentState {
+        try binding.validate()
+        let stored = try entry(for: binding.profileID)
+        let matching = stored?.binding == binding ? stored : nil
+        return LocalResourceAttachmentState(binding: binding, storedRevisionID: stored?.revisionID,
+            matchingRevisionID: matching?.revisionID, files: matching?.resources.map {
+                LocalResourceAttachmentFile(resourceID: $0.filename, byteCount: $0.byteCount, digest: $0.digest)
+            } ?? [])
+    }
+    public func isCurrent(_ binding: LocalResourceAttachmentBinding, revisionID: UUID?) throws -> Bool {
+        try inspect(for: binding).matchingRevisionID == revisionID
+    }
+    public func remove(binding: LocalResourceAttachmentBinding, expectedRevisionID: UUID) throws {
+        try binding.validate()
+        guard let stored = try entry(for: binding.profileID), stored.binding == binding,
+              stored.revisionID == expectedRevisionID else { throw LocalResourceAttachmentError.revisionConflict }
+        try Task.checkCancellation()
+        try FileManager.default.removeItem(at: pointer(binding.profileID))
+        try cleanup()
+    }
+
     public func load(for binding: LocalResourceAttachmentBinding) throws -> LocalResourceAttachments? {
         try binding.validate()
         guard let entry = try entry(for: binding.profileID), entry.binding == binding else { return nil }

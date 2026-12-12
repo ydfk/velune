@@ -2,9 +2,10 @@ import Foundation
 import Observation
 
 public enum ProfileResourceFailure: String, Error, Sendable {
-    case sourceChanged, preparationChanged, notFound, missingAttachment, unsupported, limitExceeded, invalidResource, downloadFailed, busy, cancelled, unavailable
+    case sourceChanged, preparationChanged, attachmentChanged, notFound, missingAttachment, unsupported, limitExceeded, invalidResource, downloadFailed, busy, cancelled, unavailable
     public var message: String {
         switch self {
+        case .attachmentChanged: "本地附件已变化，请重新读取后再操作。"
         case .sourceChanged: "配置在操作期间已变化，请重新打开资源页面。"
         case .preparationChanged: "准备结果已更新或不再可用，请返回重新读取资源记录。"
         case .notFound: "这份配置已被删除。"

@@ -62,6 +62,12 @@ public struct PreparedProfile: Sendable {
     public let preparedAt: Date
     public let catalog: OfflineNodeCatalog?
     public let catalogAvailability: CatalogAvailability
+    public let localAttachmentRevisionID: UUID?
+    public init(snapshot: RuntimeSnapshot, sourceRevisionID: UUID, preparedAt: Date, catalog: OfflineNodeCatalog?,
+                catalogAvailability: CatalogAvailability, localAttachmentRevisionID: UUID? = nil) {
+        self.snapshot = snapshot; self.sourceRevisionID = sourceRevisionID; self.preparedAt = preparedAt
+        self.catalog = catalog; self.catalogAvailability = catalogAvailability; self.localAttachmentRevisionID = localAttachmentRevisionID
+    }
 }
 
 public enum PreparationCacheError: Error { case invalidEntry, exceedsLimit, busy }
