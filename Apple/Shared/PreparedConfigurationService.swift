@@ -153,8 +153,30 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             let (record, source) = try await input(profileID)
             guard record.revisionID == expectedSourceRevision else { throw ProfileLibraryError.revisionConflict }
             let context = try await localContext(record, source: source)
+            let cached = try await prepared(record, source: source, context: context)
             try await checkAttachments(context)
-            return LocalResourceInventory(state: context.state, requirements: context.requirements)
+            return LocalResourceInventory(state: context.state, requirements: context.requirements,
+                preparedRevisionID: cached?.snapshot.revisionID, preparedAt: cached?.preparedAt)
+        } catch { throw CoreResourceInventory.failure(error) }
+    }
+
+    func saveLocalResource(_ resource: SnapshotResource, binding: LocalResourceAttachmentBinding,
+                           replacing expectedRevisionID: UUID?) async throws -> LocalResourceInventory {
+        do {
+            let previousGeneration = generations[binding.profileID]
+            let (record, source) = try await input(binding.profileID)
+            guard try LocalResourceAttachmentBinding(profileID: record.id, sourceRevisionID: record.revisionID, source: source) == binding else { throw ProfileLibraryError.revisionConflict }
+            let context = try await localContext(record, source: source)
+            guard context.state.storedRevisionID == expectedRevisionID else { throw LocalResourceAttachmentError.revisionConflict }
+            guard let selected = context.requirements.first(where: { $0.id == resource.filename }) else { throw LocalResourceAttachmentError.invalidContent }
+            let replaced = Set(context.requirements.filter { $0.relativePath == selected.relativePath }.map(\.id))
+            // 被替换的损坏输入不用重读；其他路径仍逐份验证，且不把整组私有字节交给界面。
+            let previous = try await attachments.load(for: binding, excluding: replaced)
+            guard previous?.revisionID == context.state.matchingRevisionID else { throw LocalResourceAttachmentError.revisionConflict }
+            let merged = try LocalResourceRequirement.replacing(resource, in: previous?.resources ?? [], requirements: context.requirements)
+            try await checkRevision(record)
+            guard generations[record.id] == previousGeneration else { throw CancellationError() }
+            return try await saveLocalResources(merged, binding: binding, replacing: expectedRevisionID)
         } catch { throw CoreResourceInventory.failure(error) }
     }
 
@@ -205,8 +227,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         let binding = try LocalResourceAttachmentBinding(profileID: record.id, sourceRevisionID: record.revisionID, source: source)
         let requirements = try await preparer.localResourceRequirements(source)
         let state = try await attachments.inspect(for: binding)
-        let allowed = Set(requirements.map(\.id))
-        guard state.files.allSatisfy({ allowed.contains($0.resourceID) }) else { throw LocalResourceAttachmentError.invalidContent }
+        try LocalResourceInventory(state: state, requirements: requirements).validate()
         try await checkRevision(record)
         return LocalContext(state: state, requirements: requirements)
     }

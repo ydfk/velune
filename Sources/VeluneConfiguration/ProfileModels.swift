@@ -69,6 +69,7 @@ public enum ProfileLibraryError: Error, Equatable {
     case invalidSource
     case invalidContent
     case fileUnavailable
+    case deferredValidationUnavailable
     case notFound
     case notSubscription
     case remoteReadOnly

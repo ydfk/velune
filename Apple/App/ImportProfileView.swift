@@ -5,6 +5,7 @@ struct ImportProfileView: View {
     @Bindable var model: VeluneAppModel
     @Environment(\.dismiss) private var dismiss
     @State private var method = 0
+    @State private var allowUnpreparedResources = false
     @State private var name = ""
     @State private var source = ""
     @State private var yaml = ""
@@ -37,6 +38,12 @@ struct ImportProfileView: View {
                         Button(file?.lastPathComponent ?? "选择 YAML 文件") { choosingFile = true }
                     default:
                         TextEditor(text: $yaml).accessibilityIdentifier("import-yaml").autocorrectionDisabled().font(.system(.body, design: .monospaced)).frame(minHeight: 220)
+                    }
+                }
+                Section {
+                    Toggle("导入后再准备资源", isOn: $allowUnpreparedResources).accessibilityIdentifier("import-defer-resources")
+                    if allowUnpreparedResources {
+                        Text("只检查可离线核对的配置结构，保存原文后再到“配置资源”补齐附件并完整准备。此时不代表配置已可连接。").foregroundStyle(.secondary)
                     }
                 }
                 if let error = model.errorMessage { Section { Text(error).foregroundStyle(.secondary) } }
@@ -79,12 +86,12 @@ struct ImportProfileView: View {
             switch method {
             case 0:
                 guard let url = URL(string: source) else { throw ProfileLibraryError.invalidSource }
-                profile = try await library.addSubscription(name: name, url: url)
+                profile = try await library.addSubscription(name: name, url: url, allowUnpreparedResources: allowUnpreparedResources)
             case 1:
                 guard let file else { throw ProfileLibraryError.fileUnavailable }
-                profile = try await library.importFile(file, name: name.isEmpty ? nil : name)
+                profile = try await library.importFile(file, name: name.isEmpty ? nil : name, allowUnpreparedResources: allowUnpreparedResources)
             default:
-                profile = try await library.importLocal(name: name, content: Data(yaml.utf8))
+                profile = try await library.importLocal(name: name, content: Data(yaml.utf8), allowUnpreparedResources: allowUnpreparedResources)
             }
             if try await library.selectedProfileID() == nil { try await library.select(profile.id) }
         }

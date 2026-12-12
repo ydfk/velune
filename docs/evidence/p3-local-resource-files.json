@@ -1,0 +1,276 @@
+{
+  "version": "0.35",
+  "date": "2026-12-12",
+  "status": "validated-local-stage",
+  "baseCommit": "d7f48ef894ea8ef05341492abacec991f6d9a6d7",
+  "gitRemoteConfigured": false,
+  "scope": "native explicit pending-resource import and per-path local attachment selection/preparation; not full F09 or platform acceptance",
+  "swiftTests": {
+    "passed": true,
+    "total": 323,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 205
+    },
+    "newFunctions": 15,
+    "newPassingFunctions": [
+      "savePrepareRemoveHaveSeparateVerifiedStates",
+      "staleFileSelectionNeverReadsOrWritesAfterReload",
+      "sourceAndAttachmentChangesClearDataWithDifferentRecovery",
+      "genericFailureRetainsLastReadAndInvalidReadyReplyCannotPublish",
+      "closedPageCannotPublishLateUncooperativeRead",
+      "cancelledFileReadDrainsAndCannotSaveSelectedBytes",
+      "readsOnlyChosenBoundedRegularFileAndRejectsEmptyOversizeLinkAndFIFO",
+      "cancelledReadCannotReturnSelectedBytes",
+      "singleReplacementPreservesOtherPathsAndReplacesAliasesTogether",
+      "sharedPathUsesStrictestDeclaredLimitAndInvalidMetadataCannotClaimPrepared",
+      "replacingCorruptChosenInputCanReadOtherPathsWithoutDiscardingThem",
+      "defaultImportStillRequiresResourcesAndExplicitDeferralPersistsOriginalOnly",
+      "fileAndSubscriptionDeferralAreExplicitAndKeepSourceKinds",
+      "cancelledDeferredValidationCannotAppendProfile",
+      "deferredModeDoesNotBypassOfflineFailureOrMissingCapability"
+    ],
+    "log": "/private/tmp/velune-v035-swift-final.log"
+  },
+  "build": {
+    "passed": true,
+    "products": 6,
+    "bundleChecksPassed": true,
+    "iosLog": "/private/tmp/velune-v035-ios-builds.log",
+    "macLog": "/private/tmp/velune-v035-mac-builds.log",
+    "signedProbeLog": "/private/tmp/velune-v035-signed-probe.log"
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "checks": 15,
+    "report": "docs/evidence/v035-local-probe.txt",
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "os": "iOS 26.5",
+    "processID": 10856,
+    "newCoverage": [
+      "actual default strict versus explicit deferred import",
+      "single shared-path alias replacement preserving other inputs",
+      "single corrupt-input repair preserving other paths"
+    ],
+    "realTUNOrCloudKit": false
+  },
+  "nativeHistory": [
+    {
+      "summary": "docs/evidence/v035-first-native-summary.json",
+      "resultBundle": ".build/local-resources-first-ui.xcresult",
+      "passed": 4,
+      "failed": 3,
+      "changesAfter": "test lazy exporter status/Toggle thumb targeting; DEBUG exporter page ownership; file-read parent cancellation checks"
+    },
+    {
+      "summary": "docs/evidence/v035-confirmation-native-summary.json",
+      "resultBundle": ".build/local-resources-confirmation-ui.xcresult",
+      "passed": 5,
+      "failed": 2,
+      "changesAfter": "independent finish-review finding: bounded bidirectional Form traversal; picker-scoped safe File View cell"
+    },
+    {
+      "summary": "docs/evidence/v035-reviewed-native-summary.json",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "passed": 6,
+      "failed": 1,
+      "changesAfter": "same-reviewer verdict: reveal retained node-byte row before asserting46 bytes; test only"
+    }
+  ],
+  "nativeFinal": {
+    "pending": false,
+    "mainPassed": 1,
+    "mainFailed": 0,
+    "mainSummary": "docs/evidence/v035-main-final-native-summary.json",
+    "resultBundle": ".build/local-resources-main-final-ui.xcresult",
+    "log": "/private/tmp/velune-v035-main-final-native.log",
+    "distinctPassedScenarios": 7,
+    "scope": "six passing cases in reviewed batch plus complete main journey final1/0; not a single all-green seven-test batch",
+    "testSourceSHA256": {
+      "Tests/VeluneAppUITests/LocalResourceJourneyTests.swift": "e638e968e6aa64aaf718acede42c3263c63fff32f87b8df606665df2d69fc4fa"
+    }
+  },
+  "finishReview": {
+    "agent": "local_resources_finish_reviewer",
+    "record": "docs/evidence/v035-finish-review.md",
+    "initialDisposition": "fix",
+    "materialFixes": 2,
+    "verdict1": {
+      "formTraversal": "partial; node-byte assertion was still offscreen",
+      "pickerScoping": "resolved; actual cancellation/retry passed"
+    },
+    "verdict2": {
+      "formTraversal": "resolved; visible node46bytes preserved and complete main1/0/0",
+      "pickerScoping": "resolved"
+    },
+    "finalDisposition": "ship",
+    "scope": "scored material fixes only; not whole-surface or project-wide approval",
+    "finalPending": false
+  },
+  "core": {
+    "version": "1.19.34",
+    "goCodeChanged": false,
+    "goRaceVetRerun": false,
+    "newUpstreamPatches": 0,
+    "inheritedRecord": "docs/evidence/p3-local-resource-preparation.json",
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "dd3823e67a0cd7989a7de30cd2d8cd55c9b89ef2c44ba6d61bc1efdf982c873a",
+      "artifacts/core/ios/libVeluneProbe.a": "aa6dd615bf81c06bed74eb453c93c4ae45a2a1eb085843c5965f20ffdf8d2407",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "ec890305d99a8fb8ad85f906551533625c045c6ec9ed2e4fa635209ec72a76b3"
+    }
+  },
+  "sourceSHA256": {
+    "Apple/App/LocalResourceView.swift": "d34f3908aabc2f0640c220564f9a1e735ca4651e799c6a2acac78b40f6baa0e4",
+    "Apple/App/ImportProfileView.swift": "49bed7ee0a673a8819005bd735f157ab1e7cfcf213224e4e0b20964cef682126",
+    "Apple/App/ProfileResourcesView.swift": "6000ff5b87baf7f5e61f29b299efd35b9d955cdd7999b6ebbed51adcb4d517b3",
+    "Apple/App/LocalResourceUITestSupport.swift": "6319c7647c0e28651c26e8ab4917ac612ab9dd4b4c6f58708bc69ba914c92030",
+    "Apple/Shared/PreparedConfigurationService.swift": "3f19329b8a73756a23cffca30b840e5480dc42248cbbbe5e6c2ec680306d56ee",
+    "Sources/VeluneConfiguration/LocalResourceController.swift": "5824f6b1654fcafcc677711890fe5a832a15c6a20067eab816d8b5f9cfdd15c6",
+    "Sources/VeluneConfiguration/LocalResourceFileReader.swift": "9d7b41ed8d1cc693c71152be0cc137a2fbc72093d7dbfb938b523d155f5617f0",
+    "Sources/VeluneConfiguration/LocalResourceRequirements.swift": "d52878ac2670698423d3812d5b3d9c70e7e36ee06c0c567b7947afaa576cb71c",
+    "Sources/VeluneConfiguration/LocalResourceAttachments.swift": "1be4012e9119ea5125db441d07d1ec193267de483a12f415c78537a54cb0dd71",
+    "Sources/VeluneConfiguration/ProfileLibrary.swift": "2d970492ec25a34ae04b5bc3a9f8f9e419bebad23c0e88c6a4346b1ac02bccc0",
+    "Prototypes/Apple/LocalAttachmentPreparationProbe.swift": "28f5a31f67de7880160cfc3f7675132e6c37ed0380a78d61981783a2ac624807"
+  },
+  "notVerified": [
+    "real TUN/CloudKit or physical I/O pressure",
+    "Mac file interaction and visual",
+    "complete English/VoiceOver",
+    "cloud and third-party file providers",
+    "native source edit during picker; unit/service identity guards covered",
+    "resource-profile editing/subscription-update deferred option",
+    "individual-path removal and complete retired-input reference recovery",
+    "MRS/geodata/large file runtime resources",
+    "whole F09/P3-02/P5-03",
+    "native deferred config-file/subscription import variants; text mode native, API variants unit covered"
+  ],
+  "screenshots": [
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-attachments-removed.png",
+      "label": "Local attachments removed",
+      "test": "LocalResourceJourneyTests/testActualFileSelectionPrepareReplacePersistAndRemove()",
+      "resultBundle": ".build/local-resources-main-final-ui.xcresult",
+      "sourceAttachment": "9F4FBB1A-6709-43B6-BAE1-075FEF60D2E7.png",
+      "capturedAtUnix": 1797051389.786,
+      "sha256": "3f3dc2e298040288808a54a719604feaeafe336fa629c940307c0f583bc9e7b5",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-single-file-replaced-retains-other-input.png",
+      "label": "Local single file replaced retains other input",
+      "test": "LocalResourceJourneyTests/testActualFileSelectionPrepareReplacePersistAndRemove()",
+      "resultBundle": ".build/local-resources-main-final-ui.xcresult",
+      "sourceAttachment": "B51DE02F-9BE8-46F5-B344-3022C41A8D16.png",
+      "capturedAtUnix": 1797051372.954,
+      "sha256": "8fdc31056c9df6008dfa49d6e761557b81f468fb6aa1e70ad0ae60fe3e04d8de",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-attachment-replacement-needs-new-preparation.png",
+      "label": "Local attachment replacement needs new preparation",
+      "test": "LocalResourceJourneyTests/testActualFileSelectionPrepareReplacePersistAndRemove()",
+      "resultBundle": ".build/local-resources-main-final-ui.xcresult",
+      "sourceAttachment": "FA7E7113-1B26-47FE-9697-58CE48D21D1F.png",
+      "capturedAtUnix": 1797051368.95,
+      "sha256": "47316d41e10909e773f7ab35a76f411ad366e73dd93b4b1dba25edce2fa3977e",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-attachments-prepared-light.png",
+      "label": "Local attachments prepared light",
+      "test": "LocalResourceJourneyTests/testActualFileSelectionPrepareReplacePersistAndRemove()",
+      "resultBundle": ".build/local-resources-main-final-ui.xcresult",
+      "sourceAttachment": "5BE8A6CD-F525-44E3-B780-5711C527674E.png",
+      "capturedAtUnix": 1797051336.528,
+      "sha256": "b449b79cdac9aaccf8c912064e1b3d6e9972397989d31279d503fb0f14fb811a",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-input-saved-but-invalid-provider.png",
+      "label": "Local input saved but invalid provider",
+      "test": "LocalResourceJourneyTests/testActualFileSelectionPrepareReplacePersistAndRemove()",
+      "resultBundle": ".build/local-resources-main-final-ui.xcresult",
+      "sourceAttachment": "A2F560CA-7185-4D34-9B01-9E21B645293E.png",
+      "capturedAtUnix": 1797051315.694,
+      "sha256": "da094d2097779e0fd8797fed22020ed4de5e095633a9b54e1451bbb80853b7dc",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-file-read-cancellation-before-access.png",
+      "label": "Local file read cancellation before access",
+      "test": "LocalResourceJourneyTests/testCancelOwnedReadBeforeActualFileAccessAndRetry()",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "sourceAttachment": "1812D125-08E9-47ED-9B24-A63F6C533FA9.png",
+      "capturedAtUnix": 1797050905.56,
+      "sha256": "00e870e41fa51e8374781b40798da065ebf2c3952c9f61500220784ca0c76da8",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/explicit-deferred-resource-import.png",
+      "label": "Explicit deferred resource import",
+      "test": "LocalResourceJourneyTests/testExplicitDeferredImportIsDefaultOffAndUsesRealLibrary()",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "sourceAttachment": "9C859A6F-9513-48A0-B155-48CE8BCC761F.png",
+      "capturedAtUnix": 1797050951.1,
+      "sha256": "2f6a5b207a6f05a2532d4dd26d77faf3dc96a9b3386186935fa7225775dfc6fc",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/explicit-deferred-import-option-enabled.png",
+      "label": "Explicit deferred import option enabled",
+      "test": "LocalResourceJourneyTests/testExplicitDeferredImportIsDefaultOffAndUsesRealLibrary()",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "sourceAttachment": "E4BC037E-FC52-4C50-A139-FB7B060A2985.png",
+      "capturedAtUnix": 1797050942.851,
+      "sha256": "74a1b2d61c7d7c67ec5fbc6b65b0822162796ca1ee44737d6ad1aafde77b0b37",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-attachment-removal-confirmation-dark-large.png",
+      "label": "Local attachment removal confirmation dark large",
+      "test": "LocalResourceJourneyTests/testMaximumTypeDarkPreparedInputsAndRemovalCancel()",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "sourceAttachment": "053EA059-1DBF-4FA6-8EBC-7D2F5C63F45C.png",
+      "capturedAtUnix": 1797050991.304,
+      "sha256": "068d3257c631123836b77004731b70b53d2781b25c681169093d1092e15ad577",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-attachments-dark-large-file-action.png",
+      "label": "Local attachments dark large file action",
+      "test": "LocalResourceJourneyTests/testMaximumTypeDarkPreparedInputsAndRemovalCancel()",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "sourceAttachment": "7C6D0A33-F9FE-45EE-8DE7-BEF0F87D44DC.png",
+      "capturedAtUnix": 1797050982.727,
+      "sha256": "cd915c1ae6434185c4817a62c694a92be50f57f72f0a75c31985979e60c3a15e",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-attachments-dark-large-first-viewport.png",
+      "label": "Local attachments dark large first viewport",
+      "test": "LocalResourceJourneyTests/testMaximumTypeDarkPreparedInputsAndRemovalCancel()",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "sourceAttachment": "673126AE-C780-4DE6-B2F7-F570C89F714E.png",
+      "capturedAtUnix": 1797050962.928,
+      "sha256": "d7619074bb462f8197fade06588256ddbfe791f291200924a18beac66315d10a",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v035-local-resources/local-system-picker-cancellation.png",
+      "label": "Local system picker cancellation",
+      "test": "LocalResourceJourneyTests/testSystemPickerCancellationKeepsPreparedInputs()",
+      "resultBundle": ".build/local-resources-reviewed-ui.xcresult",
+      "sourceAttachment": "3BF01270-2566-4C24-B6FA-3C52162C0BFC.png",
+      "capturedAtUnix": 1797051020.979,
+      "sha256": "d7d86a949bbe6fd62c0ee924a6c24405cbe343d79ee152401059853c47357e65",
+      "unchangedXCTestAttachment": true
+    }
+  ],
+  "designDocumentation": {
+    "completed": true,
+    "agent": "local_resources_documenter",
+    "path": "DESIGN.md",
+    "scope": "one additive paragraph; existing text and sidecar preserved"
+  }
+}

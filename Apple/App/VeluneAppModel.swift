@@ -207,6 +207,12 @@ import Observation
             } catch { errorMessage = "合成资源准备测试未能启动。" }
         }
         #endif
+        #if DEBUG && targetEnvironment(simulator)
+        if LocalResourceUITestSupport.enabled, let library, let preparationService {
+            do { try await LocalResourceUITestSupport.prepare(library: library, service: preparationService); try await reload() }
+            catch { errorMessage = "本地附件合成测试未能准备。" }
+        }
+        #endif
         if let library {
             backupService = BackupService(library: library)
             if let queueRoot { localQueueService = LocalSyncQueueService(library: library, root: queueRoot) }
@@ -358,6 +364,7 @@ enum AppErrorText {
             case .invalidName: return "请输入不超过 120 字的配置名称。"
             case .revisionConflict: return "配置在操作期间已变化，请重新打开后重试。"
             case .remoteReadOnly: return "请先复制为本地配置，再进行编辑。"
+            case .deferredValidationUnavailable: return "当前校验器不支持稍后准备资源，请使用默认导入检查。"
             case .credentialsUnavailable: return "无法访问本机钥匙串，请检查系统解锁与签名状态。"
             case .notFound: return "这份配置已被删除。"
             default: return "无法保存配置，请检查文件或稍后重试。"

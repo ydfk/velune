@@ -68,13 +68,14 @@ public actor LocalResourceAttachmentStore {
         try cleanup()
     }
 
-    public func load(for binding: LocalResourceAttachmentBinding) throws -> LocalResourceAttachments? {
+    public func load(for binding: LocalResourceAttachmentBinding, excluding resourceIDs: Set<String> = []) throws -> LocalResourceAttachments? {
         try binding.validate()
+        guard resourceIDs.count <= 64, resourceIDs.allSatisfy(SnapshotResources.accepts) else { throw LocalResourceAttachmentError.invalidContent }
         guard let entry = try entry(for: binding.profileID), entry.binding == binding else { return nil }
         let directory = object(entry.revisionID)
         try requireDirectory(root.appendingPathComponent("objects")); try requireDirectory(directory)
         var resources: [SnapshotResource] = []
-        for resource in entry.resources {
+        for resource in entry.resources where !resourceIDs.contains(resource.filename) {
             try Task.checkCancellation()
             let content = try read(directory.appendingPathComponent(resource.filename), maximum: resource.byteCount)
             guard content.count == resource.byteCount, SnapshotReader.digest(content) == resource.digest else {

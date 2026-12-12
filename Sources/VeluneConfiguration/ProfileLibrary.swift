@@ -76,37 +76,29 @@ public actor ProfileLibrary: NodeCollectionStoring {
     }
 
     @discardableResult
-    public func importLocal(name: String, content: Data) async throws -> ProfileRecord {
+    public func importLocal(name: String, content: Data, allowUnpreparedResources: Bool = false) async throws -> ProfileRecord {
         let name = try validatedName(name)
         let syncBinding = try activeSyncBinding()
-        try await validate(content)
+        try await validateImport(content, allowUnpreparedResources: allowUnpreparedResources)
         return try insert(name: name, content: content, source: nil, etag: nil, usage: nil, syncBinding: syncBinding)
     }
 
     @discardableResult
-    public func importFile(_ url: URL, name: String? = nil) async throws -> ProfileRecord {
-        guard url.isFileURL else { throw ProfileLibraryError.invalidSource }
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
+    public func importFile(_ url: URL, name: String? = nil, allowUnpreparedResources: Bool = false) async throws -> ProfileRecord {
         let content: Data
-        do {
-            let file = try FileHandle(forReadingFrom: url)
-            defer { try? file.close() }
-            content = try file.read(upToCount: SnapshotReader.maximumSize + 1) ?? Data()
-        } catch {
-            throw ProfileLibraryError.fileUnavailable
-        }
-        return try await importLocal(name: name ?? url.deletingPathExtension().lastPathComponent, content: content)
+        do { content = try await LocalResourceFileReader.readCancellable(url, maximumBytes: SnapshotReader.maximumSize) }
+        catch is CancellationError { throw CancellationError() }
+        catch { throw ProfileLibraryError.fileUnavailable }
+        return try await importLocal(name: name ?? url.deletingPathExtension().lastPathComponent, content: content, allowUnpreparedResources: allowUnpreparedResources)
     }
 
-    @discardableResult
-    public func addSubscription(name: String, url: URL) async throws -> ProfileRecord {
+    public func addSubscription(name: String, url: URL, allowUnpreparedResources: Bool = false) async throws -> ProfileRecord {
         let name = try validatedName(name)
         try validateSource(url)
         let syncBinding = try activeSyncBinding()
         let downloaded = try await fetcher.fetch(url, etag: nil)
         guard let content = downloaded.content else { throw ProfileLibraryError.invalidContent }
-        try await validate(content)
+        try await validateImport(content, allowUnpreparedResources: allowUnpreparedResources)
         return try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage, syncBinding: syncBinding)
     }
 
@@ -319,6 +311,15 @@ public actor ProfileLibrary: NodeCollectionStoring {
         context.delete(stored)
         try save()
         return true
+    }
+
+    private func validateImport(_ content: Data, allowUnpreparedResources: Bool) async throws {
+        guard allowUnpreparedResources else { try await validate(content); return }
+        guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw ProfileLibraryError.invalidContent }
+        guard let offline = validator as? any BackupProfileValidating else { throw ProfileLibraryError.deferredValidationUnavailable }
+        try Task.checkCancellation()
+        _ = try await offline.validateForBackupRestore(content)
+        try Task.checkCancellation()
     }
 
     func validate(_ content: Data) async throws {

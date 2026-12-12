@@ -1,12 +1,15 @@
 import SwiftUI
 
 struct ProfileResourcesView: View {
+    private let preparation: any ProfileResourceProviding
+    private let localProvider: (any LocalResourceProviding)?
     private let ruleProvider: (any PreparedRuleProviding)?
     let profile: ProfileRecord
     let onPrepared: @MainActor () async -> Void
     @State private var controller: ProfileResourceController
     @State private var query = ""
     init(provider: any ProfileResourceProviding, profile: ProfileRecord, onPrepared: @escaping @MainActor () async -> Void) {
+        self.preparation = provider; self.localProvider = provider as? any LocalResourceProviding
         self.profile = profile; self.ruleProvider = provider as? any PreparedRuleProviding; self.onPrepared = onPrepared; _controller = State(initialValue: ProfileResourceController(provider: provider))
     }
     var body: some View {
@@ -17,6 +20,13 @@ struct ProfileResourcesView: View {
                 #if DEBUG && targetEnvironment(simulator)
                 if ResourceUITestSupport.enabled { Text("合成资源下载测试，使用实际编译与缓存，不访问公网或 iCloud，不建立系统隧道。").foregroundStyle(.secondary) }
                 #endif
+            }
+            if let localProvider, controller.inventory?.entries.contains(where: { $0.descriptor.sourceType == .file }) == true {
+                Section {
+                    NavigationLink("本地资源附件") {
+                        LocalResourceView(profile: profile, provider: localProvider, preparation: preparation, onChanged: onPrepared)
+                    }.accessibilityIdentifier("local-resource-link")
+                }
             }
             Section {
                 if let inventory = controller.inventory {

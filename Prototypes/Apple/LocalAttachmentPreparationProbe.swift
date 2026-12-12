@@ -47,6 +47,12 @@ enum LocalAttachmentPreparationProbe {
               enhanced-mode: redir-host
               nameserver: [127.0.0.1]
             """.utf8)
+            stage = "显式延后准备导入"
+            do { _ = try await library.importLocal(name: "Strict pending", content: source); throw LocalAttachmentProbeError(stage: stage) }
+            catch ResourcePreparationError.missingAttachment {}
+            let deferred = try await library.importLocal(name: "Explicit deferred", content: source, allowUnpreparedResources: true)
+            guard try await library.content(for: deferred.id) == source else { throw LocalAttachmentProbeError(stage: stage) }
+            _ = try await library.remove(deferred.id)
             stage = "实际离线恢复"
             let originalID = UUID()
             let document = LibrarySyncDocument(schemaVersion: 1, profileID: originalID, name: "File resources", source: .local,
@@ -78,7 +84,15 @@ enum LocalAttachmentPreparationProbe {
             let nodeFile = SnapshotResource(filename: nodes.id, content: Data("proxies: [{name: Local-A, type: direct}]\n".utf8))
             let textFile = SnapshotResource(filename: text.id, content: Data("# synthetic\n+.text.velune.test\n".utf8))
             let files = [nodeFile,rules,textFile]
-            let complete = try await service.saveLocalResources(files, binding: binding, replacing: partial.state.storedRevisionID)
+            var complete = try await service.saveLocalResources(files, binding: binding, replacing: partial.state.storedRevisionID)
+            stage = "单项替换共享路径并保留其他输入"
+            guard let alias = inventory.requirements.first(where: { $0.name == "alias" }) else { throw LocalAttachmentProbeError(stage: stage) }
+            complete = try await service.saveLocalResource(SnapshotResource(filename: alias.id, content: rules.content),
+                binding: binding, replacing: complete.state.storedRevisionID)
+            guard complete.state.files.count == 3, complete.state.files.contains(where: { $0.resourceID == nodes.id }),
+                  complete.state.files.contains(where: { $0.resourceID == text.id }),
+                  complete.state.files.contains(where: { $0.resourceID == alias.id }),
+                  !complete.state.files.contains(where: { $0.resourceID == local.id }) else { throw LocalAttachmentProbeError(stage: stage) }
             guard complete.missing.isEmpty, await fetcher.calls == 0 else { throw LocalAttachmentProbeError(stage: stage) }
             let first = try await service.prepareProfile(profileID)
             guard first.profile.localAttachmentRevisionID == complete.state.matchingRevisionID,
@@ -137,7 +151,8 @@ enum LocalAttachmentPreparationProbe {
             catch ProfileResourceFailure.invalidResource {}
             guard try await service.cachedProfile(profileID)?.snapshot == latest.profile.snapshot else { throw LocalAttachmentProbeError(stage: stage) }
             stage = "修复与受控移除"
-            let repaired = try await service.saveLocalResources(files, binding: binding, replacing: third.state.storedRevisionID)
+            let repaired = try await service.saveLocalResource(nodeFile, binding: binding, replacing: third.state.storedRevisionID)
+            guard repaired.state.files.count == 3 else { throw LocalAttachmentProbeError(stage: stage) }
             guard let repairID = repaired.state.matchingRevisionID else { throw LocalAttachmentProbeError(stage: stage) }
             _ = try await service.prepareProfile(profileID)
             do { _ = try await service.removeLocalResources(binding: binding, expectedRevisionID: inputID); throw LocalAttachmentProbeError(stage: stage) }
