@@ -5,7 +5,7 @@ import Testing
 @testable import VeluneConfiguration
 @testable import VeluneSync
 
-private actor InboundSuspension: ProfileValidating {
+private actor InboundSuspension: ProfileValidating, BackupProfileValidating {
     private var suspended = false
     private var pending: CheckedContinuation<Void, Never>?
     private var entered: CheckedContinuation<Void, Never>?
@@ -15,6 +15,7 @@ private actor InboundSuspension: ProfileValidating {
         suspended = false
         await withCheckedContinuation { pending = $0; entered?.resume(); entered = nil }
     }
+    func validateForBackupRestore(_ content: Data) async -> BackupValidationResult { await validate(content); return .needsResources }
     func wait() async { if pending != nil { return }; await withCheckedContinuation { entered = $0 } }
     func answer() { pending?.resume(); pending = nil }
 }
@@ -145,6 +146,29 @@ struct LibraryInboundRecoveryTests {
         #expect(current.yaml == f.yaml)
         #expect(current.subscriptionURL == source)
         #expect(current.sourceRevisionID == profile.revisionID)
+    }
+
+    @Test func heldEditCannotOverwriteRemoteSourceKindWithSameRawRevision() async throws {
+        for deferred in [false, true] {
+            let validator = InboundSuspension(), f = try InboundFixture(bValidator: validator); defer { f.remove() }
+            let (profile, first) = try await f.seed()
+            await validator.arm()
+            let editing = Task {
+                try await f.b.editLocal(profile.id, content: f.yaml + Data("# local edit\n".utf8),
+                                        expectedRevisionID: profile.revisionID, allowUnpreparedResources: deferred)
+            }
+            await validator.wait()
+            let source = URL(string: "https://fixture.invalid/synthetic-source")!
+            try await f.receive(f.head(from: first, url: source), store: f.bStore, inbound: f.bInbound)
+            #expect(try await f.bInbound.applyPending().appliedProfiles == 1)
+            let changes = try await f.b.pendingSyncChanges()
+            await validator.answer()
+            await #expect(throws: ProfileLibraryError.revisionConflict) { try await editing.value }
+            let current = try await f.b.currentSyncDocument(for: profile.id)
+            #expect(current.source == .subscription && current.sourceRevisionID == profile.revisionID)
+            #expect(current.yaml == f.yaml && current.subscriptionURL == source)
+            #expect(try await f.b.pendingSyncChanges() == changes)
+        }
     }
 
     @Test func legacyRemoteRequiresExplicitMigrationAndCannotReplaceCurrentProfile() async throws {

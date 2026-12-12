@@ -79,7 +79,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
     public func importLocal(name: String, content: Data, allowUnpreparedResources: Bool = false) async throws -> ProfileRecord {
         let name = try validatedName(name)
         let syncBinding = try activeSyncBinding()
-        try await validateImport(content, allowUnpreparedResources: allowUnpreparedResources)
+        try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources)
         return try insert(name: name, content: content, source: nil, etag: nil, usage: nil, syncBinding: syncBinding)
     }
 
@@ -98,15 +98,18 @@ public actor ProfileLibrary: NodeCollectionStoring {
         let syncBinding = try activeSyncBinding()
         let downloaded = try await fetcher.fetch(url, etag: nil)
         guard let content = downloaded.content else { throw ProfileLibraryError.invalidContent }
-        try await validateImport(content, allowUnpreparedResources: allowUnpreparedResources)
+        try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources)
         return try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage, syncBinding: syncBinding)
     }
 
     @discardableResult
-    public func updateSubscription(_ id: UUID, force: Bool = false) async throws -> ProfileRecord {
+    public func updateSubscription(_ id: UUID, force: Bool = false, expectedRevisionID: UUID? = nil,
+                                   allowUnpreparedResources: Bool = false) async throws -> ProfileRecord {
         let original = try entity(id)
         guard original.source == ProfileSourceKind.subscription.rawValue else { throw ProfileLibraryError.notSubscription }
-        let baseRevision = original.revisionID
+        let baseRevision = original.revisionID, baseDigest = original.digest
+        guard expectedRevisionID == nil || expectedRevisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }
+        try Task.checkCancellation()
         let baseCredential = original.sourceCredentialID, baseKind = original.source
         let cachedIsValid = (try? files.read(profile: id, revision: baseRevision, expectedDigest: original.digest)) != nil
         let oldETag = force || !cachedIsValid ? nil : original.etag
@@ -114,10 +117,10 @@ public actor ProfileLibrary: NodeCollectionStoring {
         try validateSource(source)
         let downloaded = try await fetcher.fetch(source, etag: oldETag)
         try Task.checkCancellation()
-        if let content = downloaded.content { try await validate(content) }
+        if let content = downloaded.content { try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources) }
         let latest = try entity(id)
         // 网络请求期间可能发生编辑或删除，旧响应不能覆盖更新的版本。
-        guard latest.revisionID == baseRevision, latest.sourceCredentialID == baseCredential, latest.source == baseKind else { throw ProfileLibraryError.revisionConflict }
+        guard latest.revisionID == baseRevision, latest.digest == baseDigest, latest.sourceCredentialID == baseCredential, latest.source == baseKind else { throw ProfileLibraryError.revisionConflict }
         if let content = downloaded.content {
             let revision = UUID()
             let digest = try files.write(content, profile: id, revision: revision)
@@ -174,14 +177,17 @@ public actor ProfileLibrary: NodeCollectionStoring {
     }
 
     @discardableResult
-    public func editLocal(_ id: UUID, content: Data, expectedRevisionID: UUID? = nil) async throws -> ProfileRecord {
+    public func editLocal(_ id: UUID, content: Data, expectedRevisionID: UUID? = nil,
+                          allowUnpreparedResources: Bool = false) async throws -> ProfileRecord {
         let original = try entity(id)
         guard original.source == ProfileSourceKind.local.rawValue else { throw ProfileLibraryError.remoteReadOnly }
-        let baseRevision = original.revisionID
+        let baseRevision = original.revisionID, baseDigest = original.digest
+        let baseKind = original.source, baseCredential = original.sourceCredentialID
         guard expectedRevisionID == nil || expectedRevisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }
-        try await validate(content)
+        try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources)
         let latest = try entity(id)
-        guard latest.revisionID == baseRevision else { throw ProfileLibraryError.revisionConflict }
+        guard latest.revisionID == baseRevision, latest.digest == baseDigest, latest.source == baseKind,
+              latest.sourceCredentialID == baseCredential else { throw ProfileLibraryError.revisionConflict }
         let revision = UUID()
         let digest = try files.write(content, profile: id, revision: revision)
         latest.revisionID = revision
@@ -313,7 +319,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         return true
     }
 
-    private func validateImport(_ content: Data, allowUnpreparedResources: Bool) async throws {
+    private func validateSourceContent(_ content: Data, allowUnpreparedResources: Bool) async throws {
         guard allowUnpreparedResources else { try await validate(content); return }
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw ProfileLibraryError.invalidContent }
         guard let offline = validator as? any BackupProfileValidating else { throw ProfileLibraryError.deferredValidationUnavailable }

@@ -1,0 +1,108 @@
+{
+  "version": "0.36",
+  "date": "2026-12-12",
+  "status": "validated-local-foundation",
+  "baseCommit": "85eaad4",
+  "gitRemoteConfigured": false,
+  "scope": "explicit deferred resource validation for edit/update API and source identity guards; native edit/update opt-in not implemented",
+  "swiftTests": {
+    "passed": true,
+    "total": 332,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 214
+    },
+    "newFunctions": 9,
+    "newPassingFunctions": [
+      "explicitLocalEditPersistsNewOriginalAndPreservesSelection",
+      "explicitSubscriptionUpdateKeepsSourceAndConditionalFetchMetadata",
+      "offlineFailureOrUnavailableCapabilityNeverChangesExistingProfiles",
+      "cancellingHeldOfflineValidationPreservesContentAndSyncChanges",
+      "lateValidatedEditOrDownloadCannotOverwriteNewerRevision",
+      "deletionDuringOfflineValidationCannotReviveLocalOrSubscription",
+      "staleExpectedRevisionStopsBeforeDownloadAndNotModifiedNeverClaimsReadiness",
+      "cancelledUncooperativeDownloadCannotReachValidationOrPublish",
+      "heldEditCannotOverwriteRemoteSourceKindWithSameRawRevision"
+    ],
+    "finalLog": "/private/tmp/velune-v036-swift-final.log",
+    "earlierFullRunTotal": 331,
+    "targetedUpdateTests": 8,
+    "targetedInboundTests": 10
+  },
+  "build": {
+    "passed": true,
+    "products": [
+      "Velune-iOS-Probe",
+      "Velune-iOS-Tunnel",
+      "Velune-iOS",
+      "Velune-Mac-Probe",
+      "Velune-Mac-Tunnel",
+      "Velune-Mac"
+    ],
+    "bundleChecksPassed": true,
+    "signingAndActivationVerified": false,
+    "probeLogs": [
+      "/private/tmp/velune-v036-ios-probe-build.log",
+      "/private/tmp/velune-v036-mac-builds.log"
+    ],
+    "hostAndTunnelCommandSessions": {
+      "ios": 25463,
+      "mac": 11260
+    },
+    "initialProbeCompilation": "failed on incorrect input type/field; fixed to existing SnapshotResource/kind; final six products passed"
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "checks": 15,
+    "report": "docs/evidence/v036-local-probe.txt",
+    "reportSHA256": "4e2dd576d6bb204334885eebe101cbab7f29e4e61a63596b87d59c0c5a1cb4b6",
+    "processID": 13535,
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "os": "iOS 26.5",
+    "actualCoreValidator": true,
+    "newChecks": [
+      "strict local edit failure preserves original and matching prepared cache",
+      "deferred local edit invalidates old file inputs and prepared cache; old binding rejected",
+      "strict subscription update failure preserves original",
+      "explicit subscription update retains source and usage",
+      "conditional response preserves source revision; provider fetch calls remain zero"
+    ],
+    "realTUNOrCloudKit": false
+  },
+  "native": {
+    "productViewsChanged": false,
+    "rerun": false,
+    "inheritedRecord": "docs/evidence/p3-local-resource-files.json",
+    "scope": "v0.35 file/import flows only; not native deferred edit/update"
+  },
+  "core": {
+    "goCodeChanged": false,
+    "goRaceVetRerun": false,
+    "newUpstreamPatches": 0,
+    "inheritedRecord": "docs/evidence/p3-local-resource-preparation.json",
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "dd3823e67a0cd7989a7de30cd2d8cd55c9b89ef2c44ba6d61bc1efdf982c873a",
+      "artifacts/core/ios/libVeluneProbe.a": "aa6dd615bf81c06bed74eb453c93c4ae45a2a1eb085843c5965f20ffdf8d2407",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "ec890305d99a8fb8ad85f906551533625c045c6ec9ed2e4fa635209ec72a76b3"
+    }
+  },
+  "sourceSHA256": {
+    "Sources/VeluneConfiguration/ProfileLibrary.swift": "f409548be87cc37095b4356957b5bcc100a010e729940df93ebee7180e0ec2e7",
+    "Tests/VeluneConfigurationTests/DeferredProfileUpdateTests.swift": "24efa733c549b527fa456b10d72b83dbb86ccb644e754ed1ff66aaf7eeb3f704",
+    "Tests/VeluneConfigurationTests/LibraryInboundRecoveryTests.swift": "de959e3f904eb9ab2f7bc983227741f0282ed7595439712be8a7085c2d55308d",
+    "Prototypes/Apple/DeferredResourceUpdateProbe.swift": "08ef392f619b4ac602f3bc2a8168cceb30c095272f93373ca923c4345a858f66",
+    "Prototypes/Apple/LocalAttachmentPreparationProbe.swift": "670fc59a4cf309ef68e2ca8a80e9622a1a96bda8bf0f78b559e46393c7f6abbb",
+    "scripts/generate-prototype-project.py": "debb51c7896b603c178a4f767193745f5ffbc8bfd533ac6248490ae7db51c198",
+    "VelunePrototype.xcodeproj/project.pbxproj": "fd09d7668e3415e6a33ed273a6c84946d82c3b42be426865a625314e0486d414"
+  },
+  "notVerified": [
+    "native explicit deferred edit/subscription-update option",
+    "real TUN or CloudKit across devices",
+    "Mac visual/extension activation",
+    "cloud/third-party file providers",
+    "MRS/geodata and complete F09/P3-02/P5-03",
+    "all retired private input cleanup",
+    "physical I/O pressure"
+  ]
+}

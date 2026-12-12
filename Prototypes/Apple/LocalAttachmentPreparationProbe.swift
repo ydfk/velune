@@ -53,6 +53,8 @@ enum LocalAttachmentPreparationProbe {
             let deferred = try await library.importLocal(name: "Explicit deferred", content: source, allowUnpreparedResources: true)
             guard try await library.content(for: deferred.id) == source else { throw LocalAttachmentProbeError(stage: stage) }
             _ = try await library.remove(deferred.id)
+            stage = "资源型编辑与订阅更新"
+            try await DeferredResourceUpdateProbe.verify(root: root.appendingPathComponent("deferred-updates"))
             stage = "实际离线恢复"
             let originalID = UUID()
             let document = LibrarySyncDocument(schemaVersion: 1, profileID: originalID, name: "File resources", source: .local,
@@ -191,7 +193,7 @@ enum LocalAttachmentPreparationProbe {
         catch { throw LocalAttachmentProbeError(stage: stage) }
     }
     static func run() async -> String {
-        do { try await verify(); return "本地附件声明匹配、版本缓存、替换移除及迟到隔离通过" }
+        do { try await verify(); return "本地附件、资源型更新、版本缓存、替换移除及迟到隔离通过" }
         catch let error as LocalAttachmentProbeError { return "本地附件准备验证失败（\(error.stage)）" }
         catch { return "本地附件准备验证失败" }
     }
