@@ -60,6 +60,11 @@ import Observation
         if offlineCatalog.profileID == profileID { await offlineCatalog.bind(profileID) }
     }
 
+    func profileRevisionChanged(_ profileID: UUID) async {
+        do { try await reload(); await sync.refresh(); await resourcesUpdated(profileID) }
+        catch { errorMessage = AppErrorText.message(error) }
+    }
+
     var profiles: [ProfileRecord] = []
     var selectedID: UUID?
     var isBusy = false
@@ -107,6 +112,7 @@ import Observation
         var queueRoot: URL?
         #if DEBUG && targetEnvironment(simulator)
         var resourceFixture: ResourceUITestFetcher?
+        let revisionFixture = ProfileRevisionUITestSupport.enabled ? ProfileRevisionUITestFetcher() : nil
         #endif
         do {
             var support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -124,10 +130,14 @@ import Observation
             resourceFixture = ResourceUITestSupport.enabled ? ResourceUITestFetcher() : nil
             if let resourceFixture { resourceFetcher = resourceFixture }
             #endif
+            var subscriptionFetcher: any SubscriptionFetching = SubscriptionDownloader()
+            #if DEBUG && targetEnvironment(simulator)
+            if let revisionFixture { subscriptionFetcher = revisionFixture }
+            #endif
             let validator = try CoreProfileValidator(directory: support.appendingPathComponent("validation"), fetcher: resourceFetcher)
             library = try ProfileLibrary(
                 root: support.appendingPathComponent("library"), secrets: KeychainProfileSecrets(),
-                fetcher: SubscriptionDownloader(), validator: validator
+                fetcher: subscriptionFetcher, validator: validator
             )
             if let library { nodeCollection.attach(library) }
             if let library {
@@ -211,6 +221,12 @@ import Observation
         if LocalResourceUITestSupport.enabled, let library, let preparationService {
             do { try await LocalResourceUITestSupport.prepare(library: library, service: preparationService); try await reload() }
             catch { errorMessage = "本地附件合成测试未能准备。" }
+        }
+        #endif
+        #if DEBUG && targetEnvironment(simulator)
+        if let revisionFixture, let library {
+            do { try await ProfileRevisionUITestSupport.prepare(library: library, fetcher: revisionFixture); try await reload() }
+            catch { errorMessage = "配置编辑合成测试未能准备。" }
         }
         #endif
         if let library {

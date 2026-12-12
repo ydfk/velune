@@ -26,7 +26,7 @@ v0.30，2026-12-12。对应 F09 / P3-02、P5-03 的 provider 资源清单与手�
 
 ## 支持边界
 
-当前使用既有准备器支持的 YAML 节点资源和 YAML/text 规则资源，依配置的安全传输、容量与下载路由限制执行。只更新准备缓存，不是运行内核的 provider 热更新接口。v0.32 已接入[已准备规则资源成员的单页浏览、完整搜索与文本分段](PREPARED_RULE_BROWSER.md)，不将冻结内容当作运行成员；节点仍通过离线目录查看。v0.34 已接通[本地附件声明匹配与准备版本联动](LOCAL_RESOURCE_PREPARATION.md)，v0.35 已接入[原生文件选择、逐项替换、准备/移除和显式缺附件首次导入](LOCAL_RESOURCE_FILES.md)；v0.36 已补齐[编辑/订阅更新的显式延后校验底座](DEFERRED_RESOURCE_UPDATES.md)，原生选项、MRS、Geo 数据库、更多下载路由及完整 F09/P3-02 验收仍待后续完成。未声明 provider 不等于配置没有其他地理数据库依赖，空状态明确说明清单范围。
+当前使用既有准备器支持的 YAML 节点资源和 YAML/text 规则资源，依配置的安全传输、容量与下载路由限制执行。只更新准备缓存，不是运行内核的 provider 热更新接口。v0.32 已接入[已准备规则资源成员的单页浏览、完整搜索与文本分段](PREPARED_RULE_BROWSER.md)，不将冻结内容当作运行成员；节点仍通过离线目录查看。v0.34 已接通[本地附件声明匹配与准备版本联动](LOCAL_RESOURCE_PREPARATION.md)，v0.35 已接入[原生文件选择、逐项替换、准备/移除和显式缺附件首次导入](LOCAL_RESOURCE_FILES.md)；v0.36 已补齐[编辑/订阅更新的显式延后校验底座](DEFERRED_RESOURCE_UPDATES.md)，v0.37 已接入[原生编辑/更新选项与草稿冲突恢复](PROFILE_REVISION_OPERATIONS.md)；MRS、Geo 数据库、更多下载路由及完整 F09/P3-02 验收仍待后续完成。未声明 provider 不等于配置没有其他地理数据库依赖，空状态明确说明清单范围。
 
 ## 验证
 

@@ -1,6 +1,6 @@
 # Provider 资源准备与运行快照
 
-日期：2026-12-08（基础实现记录）。进展补记：2026-12-12，正式宿主已接入版本化准备缓存、离线目录，以及[配置资源清单、详情和手动准备更新](PROFILE_RESOURCES.md)。以下基础记录中的“待集成/后续步骤”保留当时状态；当前范围与验收以该更新记录和主计划为准，完整资源格式和真实系统隧道仍待办。v0.33 已验证[本地附件存储底座](LOCAL_RESOURCE_ATTACHMENTS.md)，v0.34 已接通[真实声明匹配及附件准备/缓存版本联动](LOCAL_RESOURCE_PREPARATION.md)；v0.35 已接入[宿主文件选择、逐项替换、独立准备/移除和显式缺附件首次导入](LOCAL_RESOURCE_FILES.md)，v0.36 已补齐[编辑/订阅更新的显式延后校验接口](DEFERRED_RESOURCE_UPDATES.md)，原生选项仍待办。
+日期：2026-12-08（基础实现记录）。进展补记：2026-12-12，正式宿主已接入版本化准备缓存、离线目录，以及[配置资源清单、详情和手动准备更新](PROFILE_RESOURCES.md)。以下基础记录中的“待集成/后续步骤”保留当时状态；当前范围与验收以该更新记录和主计划为准，完整资源格式和真实系统隧道仍待办。v0.33 已验证[本地附件存储底座](LOCAL_RESOURCE_ATTACHMENTS.md)，v0.34 已接通[真实声明匹配及附件准备/缓存版本联动](LOCAL_RESOURCE_PREPARATION.md)；v0.35 已接入[宿主文件选择、逐项替换、独立准备/移除和显式缺附件首次导入](LOCAL_RESOURCE_FILES.md)，v0.36 已补齐[编辑/订阅更新的显式延后校验接口](DEFERRED_RESOURCE_UPDATES.md)，v0.37 已接入[原生编辑/更新选项与草稿冲突恢复](PROFILE_REVISION_OPERATIONS.md)，完整平台验收仍待办。
 
 ## 当前流程
 

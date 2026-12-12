@@ -1,0 +1,288 @@
+{
+  "version": "0.37",
+  "date": "2026-12-12",
+  "status": "validated-local-stage",
+  "baseCommit": "15969d7",
+  "gitRemoteConfigured": false,
+  "scope": "native local edit/subscription update opt-in, owned cancellation/reread and source conflicts; not full P3-04 or platform acceptance",
+  "swiftTests": {
+    "passed": true,
+    "total": 338,
+    "modules": {
+      "VeluneTunnel": 63,
+      "VeluneSync": 55,
+      "VeluneConfiguration": 220
+    },
+    "newFunctions": 6,
+    "newPassingFunctions": [
+      "strictFailurePreservesDraftAndExplicitSaveAdoptsVerifiedNewSource",
+      "unmodifiedSubscriptionReportsPreparationUnchangedAndFailureKeepsLastSource",
+      "cancelKeepsBusyUntilActualValidationDrainsAndRequiresExplicitReread",
+      "closeAndNewReadDrainOldWorkAndRejectLatePublication",
+      "externalRevisionPreservesDraftUntilExplicitLatestRead",
+      "sourceChangeDuringSaveAndDeletionCannotRestoreStaleEditorState"
+    ],
+    "log": "/private/tmp/velune-v037-swift-full.log"
+  },
+  "build": {
+    "passed": true,
+    "products": [
+      "Velune-iOS-Probe",
+      "Velune-iOS-Tunnel",
+      "Velune-iOS",
+      "Velune-Mac-Probe",
+      "Velune-Mac-Tunnel",
+      "Velune-Mac"
+    ],
+    "bundleChecksPassed": true,
+    "bundleRecords": [
+      "docs/evidence/v037-ios-bundle.json",
+      "docs/evidence/v037-mac-bundle.json"
+    ],
+    "iosHost": "built in final reviewed native run",
+    "iosProbeLog": "/private/tmp/velune-v037-ios-probe-build.log",
+    "iosTunnelLog": "/private/tmp/velune-v037-ios-tunnel-build.log",
+    "macProbeAndTunnelCommandSession": 32929,
+    "macFinalHostLog": "/private/tmp/velune-v037-mac-reviewed-build.log",
+    "systemSigningAndActivationVerified": false
+  },
+  "actualServiceProbe": {
+    "passed": true,
+    "checks": 15,
+    "report": "docs/evidence/v037-local-probe.txt",
+    "reportSHA256": "4e2dd576d6bb204334885eebe101cbab7f29e4e61a63596b87d59c0c5a1cb4b6",
+    "processID": 15687,
+    "simulator": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "os": "iOS 26.5",
+    "realTUNOrCloudKit": false
+  },
+  "nativeSetupFailures": [
+    {
+      "log": "/private/tmp/velune-v037-first-native.log",
+      "reason": "wrong only-testing target VeluneAppUITests; actual scheme target is Velune-iOS-UITests; no native scenarios ran"
+    }
+  ],
+  "nativeHistory": [
+    {
+      "summary": "docs/evidence/v037-first-native-summary.json",
+      "resultBundle": ".build/revision-first-runnable-ui.xcresult",
+      "passed": 5,
+      "failed": 2,
+      "log": "/private/tmp/velune-v037-first-runnable-native.log",
+      "changesAfter": "native keyboard completion/focus, interactive dismissal and outer Form margin gestures"
+    },
+    {
+      "summary": "docs/evidence/v037-confirmation-native-summary.json",
+      "resultBundle": ".build/revision-confirmation-ui.xcresult",
+      "passed": 5,
+      "failed": 2,
+      "log": "/private/tmp/velune-v037-confirmation-native.log",
+      "changesAfter": "independent reviewer required single root Form owner for keyboard toolbar and complete local/max-type acceptance"
+    }
+  ],
+  "nativeFinal": {
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "summary": "docs/evidence/v037-reviewed-native-summary.json",
+    "resultBundle": ".build/revision-reviewed-ui.xcresult",
+    "log": "/private/tmp/velune-v037-reviewed-native.log",
+    "newMaximumTypeLocalKeyboardScenario": true,
+    "distinctPassedScenarios": 8,
+    "scope": "five passing cases in confirmation plus three final targeted cases; not one final all-green eight-test batch"
+  },
+  "finishReview": {
+    "agent": "profile_revision_finish_reviewer",
+    "record": "docs/evidence/v037-finish-review.md",
+    "initialDisposition": "fix",
+    "materialFixes": 2,
+    "finalDisposition": "ship",
+    "verdict": {
+      "singleKeyboardOwner": "resolved; one visible/hittable Done at normal and maximum type",
+      "completeLocalJourneys": "resolved; local persistence/resource missing and source conflict/cancel/confirmed reread passed"
+    },
+    "scope": "scored fixes only; not whole-surface/project-wide approval"
+  },
+  "designDocumentation": {
+    "agent": "profile_revision_documenter",
+    "completed": true,
+    "path": "DESIGN.md",
+    "scope": "one additive paragraph; preexisting text and sidecar preserved"
+  },
+  "core": {
+    "goCodeChanged": false,
+    "goRaceVetRerun": false,
+    "newUpstreamPatches": 0,
+    "inheritedRecord": "docs/evidence/p3-local-resource-preparation.json",
+    "archivesSHA256": {
+      "artifacts/core/macos/libVeluneProbe.a": "dd3823e67a0cd7989a7de30cd2d8cd55c9b89ef2c44ba6d61bc1efdf982c873a",
+      "artifacts/core/ios/libVeluneProbe.a": "aa6dd615bf81c06bed74eb453c93c4ae45a2a1eb085843c5965f20ffdf8d2407",
+      "artifacts/core/ios-simulator/libVeluneProbe.a": "ec890305d99a8fb8ad85f906551533625c045c6ec9ed2e4fa635209ec72a76b3"
+    }
+  },
+  "sourceSHA256": {
+    "Apple/App/ProfileListView.swift": "e3773bc3f6a2364587ffb1a3c67d198e12887fed81a3a68bd2dd16c5ecc0ccc2",
+    "Apple/App/ProfileDetailView.swift": "b78a35c88c983f27c3cfd6efb48cff6229a6a047e5b610b6ccdad47d144e9388",
+    "Apple/App/ProfileRevisionSection.swift": "c112e8403dcf948f3d31fb855f43a69b8acd0f5ab18a19b43d378adb0a806aa7",
+    "Apple/App/ProfileRevisionUITestSupport.swift": "1249103744ce58fc10c2dab94a3b886c38dc591d8974ba78d5bfa13faca6093c",
+    "Apple/App/VeluneAppModel.swift": "163a8f2991dcc35d3e610029582611a6c82728c45480754a82dbee3994863134",
+    "Sources/VeluneConfiguration/ProfileRevisionController.swift": "8e5ac9f6f25102eb303b6fd705039065f2df8e2759cd9ed6c7743b0d45134e85",
+    "Sources/VeluneConfiguration/ProfileRevisionDocument.swift": "defe016f02e4f9cc68538ca3d3de5e633079beb53ec9879104f1104eecf6e9bf",
+    "Tests/VeluneConfigurationTests/ProfileRevisionControllerTests.swift": "22d32f7f88947b7fb1ea4c4511e31c59f076f534bf9ab4b87bae89a5e2789083",
+    "Tests/VeluneAppUITests/ProfileRevisionJourneyTests.swift": "a866db4e0dfe089ca6b67c19a949282455cdf57af75cd661d8c6068a022442c5",
+    "VelunePrototype.xcodeproj/project.pbxproj": "f744ca020df96f5d111340e2b9595c4c22161d536dce45d4defe46934a78d076"
+  },
+  "screenshots": [
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/local-keyboard-single.png",
+      "label": "Revision local single keyboard completion",
+      "test": "ProfileRevisionJourneyTests/testLocalStrictFailureThenExplicitSavePersistsAndNeedsResources()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "E92E91D1-AB26-4946-8D05-C98FE25898ED.png",
+      "capturedAtUnix": 1797053900.618,
+      "sha256": "c7358611580fd8d4f456ab2b6b7a8c67e36be3e7e82df8387afad4934a53d26b",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/local-keyboard-single-dark-large.png",
+      "label": "Revision local single keyboard completion",
+      "test": "ProfileRevisionJourneyTests/testMaximumTypeLocalKeyboardHasOneReachableCompletionAction()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "CB3B54DD-BBC6-4018-BCA2-64FBA135683D.png",
+      "capturedAtUnix": 1797053956.213,
+      "sha256": "7e5b56e7c7d3eed80da3c72070a0a79ac7264d2c79a4ff410f62d82e4d8a8448",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/local-keyboard-dismissed-dark-large.png",
+      "label": "Revision maximum type keyboard dismissed",
+      "test": "ProfileRevisionJourneyTests/testMaximumTypeLocalKeyboardHasOneReachableCompletionAction()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "3B5BE445-4ACB-444F-829F-84E547D0D627.png",
+      "capturedAtUnix": 1797053958.628,
+      "sha256": "588c8f9351a863f580c3bb65193895990df6670595ad9f8511e12b3944fa378a",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/local-strict-failure.png",
+      "label": "Revision strict local failure preserves draft",
+      "test": "ProfileRevisionJourneyTests/testLocalStrictFailureThenExplicitSavePersistsAndNeedsResources()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "B6855C16-C18A-48D5-A4E6-F84D1F1E2B96.png",
+      "capturedAtUnix": 1797053904.192,
+      "sha256": "4d42e9091e8d5c514d98bd9cf3fada2dfa19236f235d1bc4cdf05a2d1c072c12",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/local-source-saved.png",
+      "label": "Revision explicit local source saved",
+      "test": "ProfileRevisionJourneyTests/testLocalStrictFailureThenExplicitSavePersistsAndNeedsResources()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "FCBD783C-FBA0-4C17-ACAF-1FEEEB60A16D.png",
+      "capturedAtUnix": 1797053911.906,
+      "sha256": "2dd7c59c765b10e926709191ffe67d1a3fba85098eda3807e4df6294a68d79c9",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/local-saved-source-missing-inputs.png",
+      "label": "Revision saved source still requires local inputs",
+      "test": "ProfileRevisionJourneyTests/testLocalStrictFailureThenExplicitSavePersistsAndNeedsResources()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "28AB9D25-CF2A-458C-BC30-ADE656BD8B58.png",
+      "capturedAtUnix": 1797053929.469,
+      "sha256": "d1b1c079307af4803a81838b87fc3911ba73e5dfafbba120667c9f864876be57",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/source-conflict-preserves-draft.png",
+      "label": "Revision external source conflict retains draft",
+      "test": "ProfileRevisionJourneyTests/testSourceConflictPreservesDraftAndRereadRequiresConfirmation()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "ADE61CBF-3B00-4DEF-9B24-B34937A9D3A3.png",
+      "capturedAtUnix": 1797054027.543,
+      "sha256": "4f65b83d37956632ce18ff2fcd07f952b8c8838ad3d2ba5dbd03915aa32d7faa",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/discard-draft-confirmation.png",
+      "label": "Revision discard draft confirmation",
+      "test": "ProfileRevisionJourneyTests/testSourceConflictPreservesDraftAndRereadRequiresConfirmation()",
+      "resultBundle": ".build/revision-reviewed-ui.xcresult",
+      "sourceAttachment": "3BF1BE2D-3030-449F-94A7-549AEEF35BF5.png",
+      "capturedAtUnix": 1797054029.536,
+      "sha256": "8567f47e6cc523b2f96342fd520ef652ded47d4247dcea63d9379546a900a742",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/subscription-source-saved.png",
+      "label": "Revision explicit subscription saved",
+      "test": "ProfileRevisionJourneyTests/testSubscriptionStrictFailureThenDeferredUpdateAndConditionalNoChange()",
+      "resultBundle": ".build/revision-confirmation-ui.xcresult",
+      "sourceAttachment": "55049DC8-3177-4F6E-B7F2-3E823E3F0B8F.png",
+      "capturedAtUnix": 1797053601.936,
+      "sha256": "a0e606c1a1a511f50dd23656b6606602f46d3df0ca2923ce8d20bc08ea2eef7d",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/subscription-conditional-unchanged.png",
+      "label": "Revision conditional response preparation unchanged",
+      "test": "ProfileRevisionJourneyTests/testSubscriptionStrictFailureThenDeferredUpdateAndConditionalNoChange()",
+      "resultBundle": ".build/revision-confirmation-ui.xcresult",
+      "sourceAttachment": "A3C49A22-6575-4FB2-8AA4-8260ECC05437.png",
+      "capturedAtUnix": 1797053607.145,
+      "sha256": "28a9418018acd3c0d00adbd369841e86831c34a5fb6901ccb6756b3d4b36fea3",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/subscription-cancel-requires-reread.png",
+      "label": "Revision cancellation requires reread",
+      "test": "ProfileRevisionJourneyTests/testCancelSubscriptionResponseAndRereadBeforeRetry()",
+      "resultBundle": ".build/revision-confirmation-ui.xcresult",
+      "sourceAttachment": "8D7F31D8-261B-4DE5-9CF3-0D73B88D05AA.png",
+      "capturedAtUnix": 1797053503.568,
+      "sha256": "5aa47d10c4da97b839c384bd92f69c8fdd71617a376d0db6ee6418c5585bf0d7",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/subscription-dark-large-first-viewport.png",
+      "label": "Revision dark large first viewport",
+      "test": "ProfileRevisionJourneyTests/testDarkMaximumTypeSubscriptionOptionsAndSavedResult()",
+      "resultBundle": ".build/revision-confirmation-ui.xcresult",
+      "sourceAttachment": "462C5EAD-844F-4F03-BA5E-6F95FAF0AD6B.png",
+      "capturedAtUnix": 1797053525.191,
+      "sha256": "f970ab4f7de33067b6c04fecceeff2b2fbe1d01cfe2ae73d0b440249f90059fc",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/subscription-dark-large-explicit-option.png",
+      "label": "Revision dark large explicit preparation option",
+      "test": "ProfileRevisionJourneyTests/testDarkMaximumTypeSubscriptionOptionsAndSavedResult()",
+      "resultBundle": ".build/revision-confirmation-ui.xcresult",
+      "sourceAttachment": "43E13B5C-593D-4668-BD65-2E22ED3F8249.png",
+      "capturedAtUnix": 1797053528.244,
+      "sha256": "82c9f0a9bda59736ecc6d63f555d01992a336bdde76c4f15e7b82865e93ea846",
+      "unchangedXCTestAttachment": true
+    },
+    {
+      "path": "docs/evidence/screenshots/v037-profile-revisions/subscription-dark-large-saved.png",
+      "label": "Revision dark large saved result",
+      "test": "ProfileRevisionJourneyTests/testDarkMaximumTypeSubscriptionOptionsAndSavedResult()",
+      "resultBundle": ".build/revision-confirmation-ui.xcresult",
+      "sourceAttachment": "A80DE448-BAE7-4D03-9A34-9A4C04F57B64.png",
+      "capturedAtUnix": 1797053533.095,
+      "sha256": "f65a4451756683a090bc8c4930ec621540f1f99b8fd7c8c3b5a791a67cd8c735",
+      "unchangedXCTestAttachment": true
+    }
+  ],
+  "notVerified": [
+    "real subscription network/TUN/cross-device CloudKit",
+    "Mac visual/extension signing or activation",
+    "complete English/VoiceOver",
+    "physical/cloud/third-party file providers",
+    "MRS/geodata/large resources and complete F09/P3-02/P3-04/P5-03",
+    "force-update control native E2E; shown default-off, underlying conditional/force API tests retained",
+    "native cancellation after commit; controller/read-latest recovery covered",
+    "full source editing pressure/4MiB UI performance",
+    "native source-kind change while editing; library/controller identity guards covered"
+  ]
+}
