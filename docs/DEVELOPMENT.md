@@ -61,6 +61,8 @@ VeluneConfiguration 提供 SnapshotStore 和 SnapshotReader：
 
 模拟器 Keychain 探针需要本地签名，可在构建参数使用 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-；项目的 ProbeHost.entitlements 指定候选访问组。已完成合成条目保存、读取与删除，不代表真实证书或 CloudKit 能力开通。默认不放宽 ATS；明文 HTTP 可能被系统拒绝。
 
+显式加密 DNS 探针使用仅调试环境开关 VELUNE_PROBE_ENCRYPTED_DNS=1，需先启动独立回环夹具并传入绑定 runID 的合成清单；普通启动不加载它。iOS 模拟器已实际经过 Swift/C/Go 完成 DoT、DoH2、DoH3、DoQ 的 IPv4 UDP A 查询。宿主标签、运行顺序、双端证据确认和取消方法见[加密 DNS 复现步骤](ENCRYPTED_DNS_AND_DOT_DRAIN.md)。不要在原生 UI 测试运行时安装或启动另一个 App。
+
 ## 签名与 iCloud
 
 Team ID：B6AA23TY3H。正式 Bundle ID dev.velune / dev.velune.tunnel，探针 dev.velune.prototype；App Group group.dev.velune.shared、容器 iCloud.dev.velune.prototype 均为候选，注册和能力未验证。

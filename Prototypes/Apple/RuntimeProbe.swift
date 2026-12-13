@@ -6,6 +6,12 @@ enum RuntimeProbe {
     static func run() -> String {
         do {
             try verify()
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["VELUNE_PROBE_ENCRYPTED_DNS"] == "1" {
+                try EncryptedDNSProbe.verify()
+                return "配置加载、超时、停止与重启通过；受控 DoT/DoH2/DoH3/DoQ 数据包通过"
+            }
+            #endif
             return "配置加载、超时、停止与重启通过"
         } catch {
             return "运行时验证失败"

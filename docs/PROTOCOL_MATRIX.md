@@ -1,6 +1,6 @@
 # 协议与平台验证矩阵
 
-更新：2026-12-13，v0.40。基线：Mihomo v1.19.34 + 六份已记录必要补丁；原四份补丁字节保持不变，新增 TUIC 关闭同步和会话排空，见[补丁 ADR](CORE_PATCH.md)。
+更新：2026-12-13，v0.41。基线：Mihomo v1.19.34 + 六份已记录必要补丁；原四份补丁字节保持不变，新增 TUIC 关闭同步和会话排空，见[补丁 ADR](CORE_PATCH.md)。
 
 ## 当前本机受控测试
 
@@ -30,6 +30,19 @@ Mac arm64 实际运行 CoreBridge/protocol_test.go 和 protocol_modern_test.go�
 新增 7 个拒绝组合、14 个虚拟 IPv4 TCP/UDP 负向流量子场景。直接出站先确认错误服务器名、不可信证书、Hysteria2 HTTP 认证拒绝、TUIC AuthenticationFailed 和 SS 错误密钥后的 TCP 关闭，再断言后端没有收到错误候选的数据。SS UDP 没有认证错误回执，不能单凭超时证明认证拒绝。
 
 挂起 QUIC/DNS、自动健康检查、旧包栈回调、DNS 64 并发容量释放及源间证书池重置均有专项检查。停止后立即加载不同 hosts/IPv6 配置，完整 race/vet 通过；新协议和停止相关检查五轮重复确认通过。完整过程、早期失败和范围见[实现记录](MODERN_PROTOCOLS_AND_LIFECYCLE.md)与[机器证据](evidence/p3-modern-protocols-and-lifecycle.json)。
+
+## 加密 DNS
+
+以下 Go 流量使用 Mac arm64 虚拟 IPv4 UDP/TCP 查询，分别检查 A/AAAA 答案和重复查询缓存。外层上游均为 IPv4 回环，证书校验开启。
+
+| 上游 | UDP/TCP 查询、A/AAAA 和缓存 | 不可信根/错误服务器名 | 响应挂起/握手挂起后的停止重启 | iOS 模拟器 Swift/C/Go |
+| --- | --- | --- | --- | --- |
+| DoT | 通过 | 明确 x509 错误 | 两种虚拟传输均通过 | IPv4 UDP A 通过 |
+| DoH HTTP/2 | 通过，服务端核对 HTTP/2 | 明确 x509 错误 | 两种虚拟传输均通过 | IPv4 UDP A 通过 |
+| DoH HTTP/3 | 通过，显式强制并核对 HTTP/3 | 明确 x509 错误 | 两种虚拟传输均通过 | IPv4 UDP A 通过 |
+| DoQ | 通过，核对 ALPN/帧/零 ID | 明确 x509 错误 | 两种虚拟传输均通过 | IPv4 UDP A 通过 |
+
+共 40 个 Go 功能子场景，五轮 200 次通过。初测 DoT 借出连接和内部 goroutine 在停止后存活，已通过第六补丁修复并重新确认。未完成 QUIC 握手时只核对有效 Initial、停止和下一配置 race，不宣称 UDP 对端已观察到关闭。模拟器侧只测表列 UDP A，其他专项来自 Go；真实系统 DNS/TUN、外层 IPv6 和网络变化待验。详见[实施与复现](ENCRYPTED_DNS_AND_DOT_DRAIN.md)、[机器证据](evidence/p3-encrypted-dns-and-dot-drain.json)。端点类型参见 [Mihomo DNS](https://wiki.metacubex.one/config/dns/type/)。
 
 ## 其他集成场景
 

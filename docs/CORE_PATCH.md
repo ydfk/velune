@@ -31,9 +31,15 @@ TestConcurrentControlStateReadsAndWrites 在固定原始模式/选择代码上�
 
 真实 TUIC v5 UDP 回环在读取 inputConn 时，与停止连接将该指针置空发生竞争。其 bool closed 也会由写入路径并发访问。[0005 补丁](../patches/mihomo/0005-tuic-packet-close-race.patch) 将关闭标志改为已有原子布尔，构造后的 inputConn 保持不可变；底层连接仍由 sync.Once 关闭。
 
-错误 QUIC/UDP 请求还复现 Stop 返回后继续拨号，与下一次解析/应用 hosts、IPv6 等全局字段竞争。外层 DNS 取消后，上游 singleflight、缓存刷新和重试监视器也可能继续运行。[0006 补丁](../patches/mihomo/0006-packet-session-drain.patch) 提供可选 PacketSession，登记入队/拨号/转发/读回；DNS 上下文绑定后台任务，健康检查在构造时固定会话并登记整批执行。普通未启用该上下文的上游行为保留。薄桥接固定包栈回调归属、取消和排空后才释放旧配置/应用新状态，不采用延迟睡眠规避竞争。
+错误 QUIC/UDP 请求还复现 Stop 返回后继续拨号，与下一次解析/应用 hosts、IPv6 等全局字段竞争。外层 DNS 取消后，上游 singleflight、缓存刷新和重试监视器也可能继续运行。[0006 补丁](../patches/mihomo/0006-packet-session-drain.patch) 提供可选 PacketSession，登记入队/拨号/转发/读回；DNS 上下文绑定后台任务，健康检查在构造时固定会话并登记整批执行。工作跟踪仅在启用该上下文时生效；v0.41 另外修正普通 DoT 请求的活动连接取消，见下文。薄桥接固定包栈回调归属、取消和排空后才释放旧配置/应用新状态，不采用延迟睡眠规避竞争。
 
 QUIC 的自定义根信任顺序在桥接层通过公开 ca 接口修正，无需额外协议补丁。8 项新增顶层 Go 检查、28 个现代协议双栈正向流量子场景、14 个负向流量子场景，以及挂起 QUIC/DNS、自动健康、旧回调和容量释放均验证；原始失败、五轮确认与平台边界见[阶段记录](MODERN_PROTOCOLS_AND_LIFECYCLE.md)。
+
+### DoT 借出连接与内部工作（v0.41）
+
+初次加密 DNS 停止测试发现外层返回后，DoT 内部 goroutine 和借出的 TLS 连接仍活动；旧拨号读取 hosts 与下一次 ApplyConfig 竞争。空闲池重置无法结束借出的连接。现有 [0006 补丁](../patches/mihomo/0006-packet-session-drain.patch) 扩展至 dns/dot.go，内部工作登记会话租约，以不可变 activeConn 安装取消关闭回调，等待已启动的回调结束，已取消连接不归还池。普通无跟踪上下文无需 PacketSession，但活动 DoT 交换现在也响应其请求取消；不能概括为所有普通行为完全不变。
+
+四种加密上游的查询/缓存、明确证书拒绝、握手与响应挂起时停止重启均通过，含模拟器实际 DNS 包；原始失败、五轮重复和边界见[加密 DNS 阶段记录](ENCRYPTED_DNS_AND_DOT_DRAIN.md)。补丁仍为六份，0001–0005 字节与 v0.40 相同。
 
 ## 固定上游与校验边界
 
@@ -47,6 +53,7 @@ QUIC 的自定义根信任顺序在桥接层通过公开 ca 接口修正，无�
 | component/resolver/resolver.go | b3c418fa65fce62a71a73bad7544831d0ca6b7b470a7b809825124a84f8bc9f3 |
 | dns/resolver.go | 400765c7dde15950c324ab8fce1a7dc1d7730b3c7f3bff6a85fd64e4238e2b48 |
 | adapter/provider/healthcheck.go | b3108ef1530c2bb28ff75928c64dc7150e68e2bb38f4f82e110ebdaff1801c64 |
+| dns/dot.go | 0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049 |
 
 scripts/core_patches.py 及 core_packet_session_patch.py 记录每个文件的固定哈希、替换文本及准确出现次数。scripts/prepare-core-source.py：
 

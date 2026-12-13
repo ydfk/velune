@@ -1,4 +1,4 @@
-"""嵌入会话取消和排空：转发、DNS 后台任务与自动健康检查。"""
+"""嵌入会话取消与排空，包含 DoT 实际交换工作和活动连接。"""
 PACKET_SESSION_PATCH = {'source': 'tunnel/tunnel.go',
  'sha256': 'bd0818dddd04779aad3f078819b3ca050bd8bdce29ba57e5a377770539278596',
  'patch': '0006-packet-session-drain.patch',
@@ -235,4 +235,26 @@ PACKET_SESSION_DNS_PATCHES = [{'source': 'component/resolver/resolver.go',
                     1],
                    ['context.WithCancel(context.Background())',
                     'context.WithCancel(resolver.AsyncWorkContext())',
+                    1]]},
+ {'source': 'dns/dot.go',
+  'sha256': '0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049',
+  'patch': '0006-packet-session-drain.patch',
+  'format': True,
+  'replacements': [["\t// miekg/dns ExchangeContext doesn't respond to context cancel.\n"
+                    '\t// this is a workaround',
+                    '\t// 保留实际工作所有权；取消外层等待时也必须结束借出的 TLS 连接。\n'
+                    '\t_, finish, accepted := resolver.RetainAsyncWork(ctx)\n'
+                    '\tif !accepted { return nil, context.Canceled }',
+                    1],
+                   ['\tgo func() {\n\t\tvar msg *D.Msg',
+                    '\tgo func() {\n\t\tdefer finish()\n\t\tvar msg *D.Msg',
+                    1],
+                   ['\t\t\tmsg, _, err = dClient.ExchangeWithConn(m, dConn)',
+                    '\t\t\tactiveConn := conn\n'
+                    '            closeDone := make(chan struct{})\n'
+                    '            stopClose := context.AfterFunc(ctx, func(){ defer close(closeDone); _ = '
+                    'activeConn.Close() })\n'
+                    '\t\t\tmsg, _, err = dClient.ExchangeWithConn(m, dConn)\n'
+                    '            if !stopClose() { <-closeDone }\n'
+                    '            if ctx.Err() != nil { _ = conn.Close(); err = ctx.Err(); return }',
                     1]]}]

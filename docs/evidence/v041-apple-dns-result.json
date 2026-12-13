@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "name": "dot",
+      "passed": true,
+      "sourceSHA256": "fa8165cee2df68d738a5ec23c2bffaf2da3757a359f11ec9a82ebbfbe2b6d478"
+    },
+    {
+      "name": "doh-h2",
+      "passed": true,
+      "sourceSHA256": "f7031a99f00f8385b7d86df9b2ba89e76b69876801d824575305bb2d96d2705f"
+    },
+    {
+      "name": "doh-h3",
+      "passed": true,
+      "sourceSHA256": "ebe2c283469c0762bbedc5e27a39ebc968c30bedfde1e9446e76247f701d4588"
+    },
+    {
+      "name": "doq",
+      "passed": true,
+      "sourceSHA256": "088942b3f8ff815f8b67bd74461b218d29b53c8a0b4c79bda94bb515ed88badc"
+    }
+  ],
+  "passed": true,
+  "runID": "337daf9c15db5e1c0383f716cf21426a",
+  "schemaVersion": 1,
+  "scope": "apple-abi-local-encrypted-dns"
+}

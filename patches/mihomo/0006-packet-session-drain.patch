@@ -332,3 +332,46 @@
  
  	return &HealthCheck{
  		ctx:            ctx,
+--- a/dns/dot.go
++++ b/dns/dot.go
+@@ -39,8 +39,11 @@
+ }
+ 
+ func (t *dnsOverTLS) ExchangeContext(ctx context.Context, m *D.Msg) (*D.Msg, error) {
+-	// miekg/dns ExchangeContext doesn't respond to context cancel.
+-	// this is a workaround
++	// 保留实际工作所有权；取消外层等待时也必须结束借出的 TLS 连接。
++	_, finish, accepted := resolver.RetainAsyncWork(ctx)
++	if !accepted {
++		return nil, context.Canceled
++	}
+ 	type result struct {
+ 		msg *D.Msg
+ 		err error
+@@ -48,6 +51,7 @@
+ 	ch := make(chan result, 1)
+ 
+ 	go func() {
++		defer finish()
+ 		var msg *D.Msg
+ 		var err error
+ 		defer func() { ch <- result{msg, err} }()
+@@ -85,7 +89,18 @@
+ 				UDPSize: dClient.UDPSize,
+ 			}
+ 
++			activeConn := conn
++			closeDone := make(chan struct{})
++			stopClose := context.AfterFunc(ctx, func() { defer close(closeDone); _ = activeConn.Close() })
+ 			msg, _, err = dClient.ExchangeWithConn(m, dConn)
++			if !stopClose() {
++				<-closeDone
++			}
++			if ctx.Err() != nil {
++				_ = conn.Close()
++				err = ctx.Err()
++				return
++			}
+ 			if err != nil {
+ 				_ = conn.Close()
+ 				conn = nil

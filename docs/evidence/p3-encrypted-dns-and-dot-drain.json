@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "version": "0.41",
+  "date": "2026-12-13",
+  "gitBase": "8eec36f",
+  "gitRemoteConfigured": false,
+  "pullPerformed": false,
+  "scope": "Controlled encrypted DNS traffic/cache/trust, active DoT cancellation and Apple ABI packet proof",
+  "upstream": "Mihomo v1.19.34",
+  "auditedPatchCount": 6,
+  "firstFivePatchesUnchanged": true,
+  "extendedPatch": "0006-packet-session-drain.patch",
+  "newPatchedSource": "dns/dot.go",
+  "originalSourceSHA256": "0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049",
+  "publicCABIChanged": false,
+  "dependenciesChanged": false,
+  "productViewsChanged": false,
+  "implementationSources": {
+    "CoreBridge/encrypted_dns_apple_host_test.go": "5be79c7bd94ef6f336da800efb6e6816c3e764124e43efb08cfd3e80414eaafe",
+    "CoreBridge/encrypted_dns_fixture_test.go": "9c1991e801e9b9847af031fcb9f5152bad745539fd609cb300a6b0606138b46c",
+    "CoreBridge/encrypted_dns_handshake_fixture_test.go": "1ed8edc1f6b63ebb71cd5aeee0cf4790fadc96c6eca9b6b6aa9b42ab90e7a3e2",
+    "CoreBridge/encrypted_dns_quic_fixture_test.go": "9155dbcfb09d5616d9f89d4766e3e6499a3e68cffe72cc137d5e17a87f93ea64",
+    "CoreBridge/encrypted_dns_test.go": "2aded5f895df4486614afa862bf79c2f81ddf37bf465b99287d68d90fb93c616",
+    "Prototypes/Apple/EncryptedDNSProbe.swift": "643cb7a7fa59586148a2dc64735086c2ebcd9d133da9ed18e66d38bb187eed1b",
+    "Prototypes/Apple/RuntimeProbe.swift": "38852a4404657fbb3be28e9f1d42fb2c90b82b73cf943087c48aba2cc9c2f06a",
+    "scripts/core_packet_session_patch.py": "6c1afab30d02d34564c072215e3b9e563c47941d57cc0f9ae087b19ac33b664f",
+    "scripts/generate-prototype-project.py": "a9abdbf6346e91cac935613c7f9e38bdab8282758402f5d6e7c09b56d23e7b61",
+    "VelunePrototype.xcodeproj/project.pbxproj": "032a81fb53e386e0f1d41c3179e5cd394c2abf6ede8c64780f77f7b543597425"
+  },
+  "swift": {
+    "fullPassed": 351,
+    "tunnel": 63,
+    "sync": 55,
+    "configuration": 233
+  },
+  "go": {
+    "fullTopLevelPassed": 59,
+    "newTopLevelChecks": 4,
+    "functionalCases": 40,
+    "positiveCases": 16,
+    "pendingResponseCases": 8,
+    "pendingHandshakeCases": 8,
+    "typedCertificateRejectionCases": 8,
+    "repeatedRounds": 5,
+    "repeatedTopLevelPassed": 20,
+    "repeatedFunctionalPassed": 200,
+    "summary": "v041-go-test-summary.json",
+    "vetLog": {
+      "path": "/private/tmp/velune-v041-go-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "completeLocalVerification": {
+    "command": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer scripts/verify-local.sh",
+    "exitCode": 0,
+    "path": "/private/tmp/velune-v041-final-verify-local.log",
+    "sha256": "655bfc1274da7d72eaef6caecfb7e88295ca1aef9955c9a765c2da969f6cff8d",
+    "productBuildCount": 6,
+    "coreArchivePlatforms": [
+      "macos",
+      "ios-simulator",
+      "ios"
+    ],
+    "bundleChecks": [
+      "v041-ios-bundle.json",
+      "v041-macos-bundle.json"
+    ],
+    "macABI": "v041-mac-cabi.txt"
+  },
+  "simulator": {
+    "udid": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "model": "iPhone 15 Pro Max",
+    "os": "26.5",
+    "bundle": "dev.velune.prototype",
+    "launchedPID": 76996,
+    "localChecksPassed": 16,
+    "report": "v041-local-probe.txt",
+    "encryptedDNSReport": "v041-apple-dns-result.json",
+    "encryptedDNSTransports": [
+      "dot",
+      "doh-h2",
+      "doh-h3",
+      "doq"
+    ],
+    "actualPacketPath": "Swift PacketRuntime -> C -> Go -> IPv4 UDP DNS -> controlled encrypted upstream -> exact A answer",
+    "encryptedDNSIsPartOfRuntimeCheck": true,
+    "serverReceiptVerified": true,
+    "fixtureHostExitCode": 0,
+    "fixtureHostLog": {
+      "path": "/private/tmp/velune-v041-apple-host.log",
+      "sha256": "1e1d2b9457a03aac6816c63a3adc4699c97a3c0401cd95762fb3e6f3428d81ee"
+    },
+    "installedExecutableSHA256": {
+      "Velune-iOS-Probe.debug.dylib": "3289da8c300c7a7289ba9a023db7efacbf3b8c858307bdc3f394745818b9a8b8",
+      "Velune-iOS-Probe": "b578d99d2718ba851e802ce1d468c00da715490bd9796455cbf350f3c20df587"
+    },
+    "systemTUNOrCloudKitVerified": false
+  },
+  "retainedHistory": "v041-validation-history.json",
+  "physicalDeviceOperated": false,
+  "visualVerificationRerun": false,
+  "unverified": [
+    "Real iPhone system TUN",
+    "Mac extension activation and visual acceptance",
+    "Real service-provider endpoints",
+    "Apple-side TCP DNS/AAAA/cache/negative/blackhole cases",
+    "Outer IPv6/NAT64/mobility/long-duration load",
+    "Physical memory and power",
+    "Cross-device CloudKit",
+    "Full localization/VoiceOver",
+    "Previously unattributed SwiftUI frame warnings",
+    "MRS/Geo resources"
+  ],
+  "finalUserManual": "P8-06 remains pending overall implementation and platform acceptance"
+}

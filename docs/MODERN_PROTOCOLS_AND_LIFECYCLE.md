@@ -50,3 +50,7 @@ DNS 的原始调用取消不足以结束上游 singleflight、缓存刷新、fal
 沿用 v0.38 记录的 SwiftUI frame 警告归因限制；本阶段无产品视图改动，也没有重复视觉验收。最终使用说明仍按 P8-06，在实际实现与平台验收基础上统一交付。
 
 完整机器记录见[本阶段证据](evidence/p3-modern-protocols-and-lifecycle.json)，包含源码/归档清单、验证命令与日志哈希、早期失败、重复结果、实际探针和未验证范围。
+
+## v0.41 后续更新
+
+上述 v0.40 证据保持原样。其待办中的 DNS over TLS/HTTPS/QUIC 专项已由[加密 DNS 与 DoT 排空](ENCRYPTED_DNS_AND_DOT_DRAIN.md)补上受控本地范围：四种上游、缓存、明确证书拒绝、挂起停止与重启，以及 iOS 模拟器实际 IPv4 UDP A 查询。第六补丁现增加 dns/dot.go，受影响上游文件增至九个；未启用跟踪器仍无需 PacketSession，但普通 DoT 活动交换也响应取消。真实系统 TUN/移动网络等原有边界继续保留。

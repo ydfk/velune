@@ -1,0 +1,130 @@
+[
+  {
+    "path": "/private/tmp/velune-v041-encrypted-first.jsonl",
+    "sha256": "a92ef8c3a683ce84b4248b7d0d4f1cea2d64fec8a62c9fcf9c55477da6e95e30",
+    "topLevel": [
+      {
+        "test": "TestEncryptedDNSAnswersAndCacheOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestEncryptedDNSPendingRequestsCloseBeforeRestart",
+        "result": "fail",
+        "elapsed": 1.07
+      },
+      {
+        "test": "TestEncryptedDNSRejectsUntrustedAndWrongName",
+        "result": "fail",
+        "elapsed": 0.07
+      }
+    ],
+    "encryptedFunctionalResults": {
+      "pass": 26,
+      "fail": 2
+    },
+    "failures": [
+      {
+        "test": "TestEncryptedDNSPendingRequestsCloseBeforeRestart/dot",
+        "result": "fail",
+        "elapsed": 1.01
+      },
+      {
+        "test": "TestEncryptedDNSPendingRequestsCloseBeforeRestart",
+        "result": "fail",
+        "elapsed": 1.07
+      },
+      {
+        "test": "TestEncryptedDNSRejectsUntrustedAndWrongName/dot/wrong-name",
+        "result": "fail",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestEncryptedDNSRejectsUntrustedAndWrongName",
+        "result": "fail",
+        "elapsed": 0.07
+      }
+    ],
+    "raceReports": [
+      "WARNING: DATA RACE\nWrite at 0x00010708f2a0 by goroutine 558:\n  github.com/metacubex/mihomo/hub/executor.updateHosts()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/hub/executor/executor.go:307 +0x348\n  github.com/metacubex/mihomo/hub/executor.ApplyConfig()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/hub/executor/executor.go:103 +0x290\n  velune.local/corebridge.StartRuntime()\n      /Volumes/WorkSSD/Projects/github-my/velune/CoreBridge/runtime.go:102 +0x450\n  velune.local/corebridge.TestEncryptedDNSRejectsUntrustedAndWrongName.func1()\n      /Volumes/WorkSSD/Projects/github-my/velune/CoreBridge/encrypted_dns_test.go:184 +0x144\n  testing.tRunner()\n      /Users/liyuhang/.local/share/mise/installs/go/1.26.5/src/testing/testing.go:2036 +0x164\n  testing.(*T).Run.gowrap1()\n      /Users/liyuhang/.local/share/mise/installs/go/1.26.5/src/testing/testing.go:2101 +0x34\n\nPrevious read at 0x00010708f2a0 by goroutine 555:\n  github.com/metacubex/mihomo/component/resolver.(*Hosts).Search()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/component/resolver/host.go:33 +0x3c\n  github.com/metacubex/mihomo/component/resolver.LookupIPWithResolver()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/component/resolver/resolver.go:190 +0x50\n  github.com/metacubex/mihomo/component/dialer.parseAddr()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/component/dialer/dialer.go:397 +0x180\n  github.com/metacubex/mihomo/component/dialer.DialContext()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/component/dialer/dialer.go:53 +0x218\n  github.com/metacubex/mihomo/tunnel.(*DNSDialer).DialContext()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/tunnel/dns_dialer.go:84 +0x74c\n  github.com/metacubex/mihomo/dns.(*dnsOverTLS).dialContext()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/dns/dot.go:122 +0x110\n  github.com/metacubex/mihomo/dns.(*dnsOverTLS).ExchangeContext.func1()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/dns/dot.go:72 +0x17c\n\nGoroutine 558 (running) created at:\n  testing.(*T).Run()\n      /Users/liyuhang/.local/share/mise/installs/go/1.26.5/src/testing/testing.go:2101 +0x7bc\n  velune.local/corebridge.TestEncryptedDNSRejectsUntrustedAndWrongName()\n      /Volumes/WorkSSD/Projects/github-my/velune/CoreBridge/encrypted_dns_test.go:181 +0x1b8\n  testing.tRunner()\n      /Users/liyuhang/.local/share/mise/installs/go/1.26.5/src/testing/testing.go:2036 +0x164\n  testing.(*T).Run.gowrap1()\n      /Users/liyuhang/.local/share/mise/installs/go/1.26.5/src/testing/testing.go:2101 +0x34\n\nGoroutine 555 (finished) created at:\n  github.com/metacubex/mihomo/dns.(*dnsOverTLS).ExchangeContext()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/dns/dot.go:50 +0x150\n  github.com/metacubex/mihomo/dns.batchExchange.func1()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/dns/util.go:429 +0x140\n  github.com/metacubex/mihomo/common/picker.(*Picker[go.shape.*uint8]).Go.func1()\n      /Volumes/WorkSSD/Projects/github-my/velune/.build/core-source/mihomo/common/picker/picker.go:68 +0x84\n"
+    ],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "fail",
+        "elapsed": 2.407
+      }
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v041-encrypted-confirmation.jsonl",
+    "sha256": "2e3597be4bcc6151b647ef344cc33433d361ac5b07ad492390c1db277d0641d4",
+    "topLevel": [
+      {
+        "test": "TestEncryptedDNSAnswersAndCacheOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestEncryptedDNSPendingRequestsCloseBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.04
+      },
+      {
+        "test": "TestEncryptedDNSRejectsUntrustedAndWrongName",
+        "result": "pass",
+        "elapsed": 0.06
+      }
+    ],
+    "encryptedFunctionalResults": {
+      "pass": 28
+    },
+    "failures": [],
+    "raceReports": [],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 1.874
+      }
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v041-encrypted-lifecycle.jsonl",
+    "sha256": "fe496d12c484fee01bd60367d515f55f255d54fa87ff2cb9ff9f5445b523bbd6",
+    "topLevel": [
+      {
+        "test": "TestEncryptedDNSAnswersAndCacheOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestEncryptedDNSPendingRequestsCloseBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestEncryptedDNSPendingHandshakesDrainBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.04
+      },
+      {
+        "test": "TestEncryptedDNSRejectsUntrustedAndWrongName",
+        "result": "pass",
+        "elapsed": 0.06
+      }
+    ],
+    "encryptedFunctionalResults": {
+      "pass": 40
+    },
+    "failures": [],
+    "raceReports": [],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 2.304
+      }
+    ]
+  }
+]
