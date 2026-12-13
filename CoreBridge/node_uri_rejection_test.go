@@ -104,6 +104,11 @@ func TestNodeURIRawInputsNeverEnterUpstreamLogEvents(t *testing.T) {
 		"trojan://" + marker + "@" + nodeURIServer + "?unknown=" + marker,
 		"ss://unknown:" + marker + "@" + nodeURIServer,
 		"trojan://" + marker + "@" + nodeURIServer + "?sni=tls.example.invalid",
+		"vmess://" + nodeURIUUID + "@" + nodeURIServer + "?type=ws&ed=" + marker,
+		"vmess://" + nodeURIServer + "?type=ws&ed=" + marker,
+		"hy2://" + marker + "@" + nodeURIServer,
+		"tuic://" + nodeURIUUID + ":" + marker + "@" + nodeURIServer,
+		"anytls://" + marker + "@" + nodeURIServer,
 	}
 	for _, text := range texts {
 		_, err := ConvertNodeURIs([]byte(text), t.TempDir())
@@ -172,6 +177,12 @@ func FuzzNodeURIPreflight(f *testing.F) {
 		"trojan://synthetic@" + nodeURIServer, "ss://YWVzLTEyOC1nY206c3ludGhldGlj@example.invalid:443",
 		"ss://" + base64.RawStdEncoding.EncodeToString([]byte("aes-128-gcm:synthetic@example.invalid:443")),
 		"vless://example.invalid:443", "", string([]byte{255}),
+		"vmess://" + nodeURIUUID + "@" + nodeURIServer,
+		"vmess://" + base64.StdEncoding.EncodeToString([]byte("{\"v\":\"2\",\"ps\":\"synthetic\",\"add\":\"example.invalid\",\"port\":443,\"id\":\""+nodeURIUUID+"\",\"net\":\"ws\",\"path\":\"/ws?ed=bad\"}")),
+		"vmess://" + base64.StdEncoding.EncodeToString([]byte("{\"v\":\"2\",\"ps\":\"synthetic\",\"add\":\"example.invalid\",\"port\":443,\"id\":\""+nodeURIUUID+"\",\"net\":\"tcp\"}")),
+		"hy2://synthetic@example.invalid",
+		"tuic://" + nodeURIUUID + ":synthetic@" + nodeURIServer,
+		"anytls://synthetic@" + nodeURIServer,
 	} {
 		f.Add(value)
 	}

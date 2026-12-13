@@ -1,0 +1,38 @@
+[
+  {
+    "base64List" : false,
+    "inputBytes" : 865,
+    "nodes" : 8,
+    "platform" : "macos-arm64",
+    "rejectedLine" : 2,
+    "types" : [
+      "ss",
+      "vless",
+      "trojan",
+      "vmess",
+      "vmess",
+      "hysteria2",
+      "tuic",
+      "anytls"
+    ],
+    "workspaceRemoved" : true
+  },
+  {
+    "base64List" : true,
+    "inputBytes" : 1156,
+    "nodes" : 8,
+    "platform" : "macos-arm64",
+    "rejectedLine" : 2,
+    "types" : [
+      "ss",
+      "vless",
+      "trojan",
+      "vmess",
+      "vmess",
+      "hysteria2",
+      "tuic",
+      "anytls"
+    ],
+    "workspaceRemoved" : true
+  }
+]

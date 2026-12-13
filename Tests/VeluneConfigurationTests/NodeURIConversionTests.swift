@@ -15,6 +15,13 @@ private func uriReply(source: Data = uriTestSource, nodes: [[String: Any]]? = ni
     ]])
 }
 struct NodeURIConversionTests {
+    @Test func additionalProtocolKindsKeepCertificateFlagsAndNames() throws {
+        let types = ["ss", "vless", "trojan", "vmess", "hysteria2", "tuic", "anytls"]
+        let nodes = types.map { ["name": "Node " + $0, "type": $0, "skipsCertificateVerification": true] as [String: Any] }
+        let result = try ConvertedNodeProfile.decodeReply(uriReply(nodes: nodes), source: uriTestSource)
+        #expect(result.nodes.map(\.type) == types)
+        #expect(result.nodes.allSatisfy { $0.skipsCertificateVerification })
+    }
     @Test func wireSnapshotBindsExactInputAndPreservesYAML() throws {
         let result = try ConvertedNodeProfile.decodeReply(uriReply(), source: uriTestSource)
         #expect(result.yaml == uriTestYAML && result.nodes.count == 1 && result.sourceSHA256.count == 64)

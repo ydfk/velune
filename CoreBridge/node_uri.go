@@ -74,7 +74,7 @@ func ConvertNodeURIs(content []byte, directory string) (encoded []byte, err erro
 	summaries := make([]NodeURISummary, 0, len(entries))
 	names := map[string]bool{"DIRECT": true, "REJECT": true, "REJECT-DROP": true, "PASS": true, "PASS-RULE": true, "COMPATIBLE": true, "GLOBAL": true, nodeURIGroup: true}
 	for index, entry := range entries {
-		converted, err := convert.ConvertsV2Ray([]byte(entry.url.String()))
+		converted, err := convert.ConvertsV2Ray([]byte(entry.conversionText()))
 		if err != nil || len(converted) != 1 {
 			return nil, uriFailure(lines[index].line, "conversionFailed")
 		}

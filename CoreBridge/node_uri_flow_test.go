@@ -1,16 +1,20 @@
 package corebridge
 
 import (
+	"encoding/base64"
 	"io"
 	"net"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/metacubex/mihomo/component/nat"
+	"github.com/metacubex/mihomo/listener/anytls"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/shadowsocks"
 	"github.com/metacubex/mihomo/listener/sing_vless"
+	"github.com/metacubex/mihomo/listener/sing_vmess"
 	"github.com/metacubex/mihomo/listener/trojan"
 	"go.yaml.in/yaml/v3"
 )
@@ -19,7 +23,7 @@ import (
 func TestNodeURIConversionOverPacketFlow(t *testing.T) {
 	certificate, privateKey := fixtureCertificate(t)
 	const password = "synthetic-uri-flow-password"
-	for _, kind := range []string{"ss", "vless", "trojan"} {
+	for _, kind := range []string{"ss", "vless", "trojan", "vmess-json", "vmess-aead", "anytls"} {
 		t.Run(kind, func(t *testing.T) {
 			tcp, err := net.Listen("tcp4", "127.0.0.1:0")
 			if err != nil {
@@ -41,6 +45,18 @@ func TestNodeURIConversionOverPacketFlow(t *testing.T) {
 				text = "vless://" + nodeURIUUID + "@" + address.String() + "?security=tls&sni=velune.test#VLESS"
 			case "trojan":
 				text = "trojan://" + url.User(password).String() + "@" + address.String() + "?sni=velune.test#Trojan"
+			case "vmess-json":
+				fields := nodeVMessFields()
+				fields["add"] = "127.0.0.1"
+				fields["port"] = strconv.Itoa(int(address.Port()))
+				fields["tls"] = "tls"
+				fields["sni"] = "velune.test"
+				fields["fp"] = "firefox"
+				text = nodeVMessJSON(t, fields, base64.StdEncoding)
+			case "vmess-aead":
+				text = "vmess://" + nodeURIUUID + "@" + address.String() + "?security=tls&sni=velune.test#VMess"
+			case "anytls":
+				text = "anytls://" + url.User(password).String() + "@" + address.String() + "?sni=velune.test#AnyTLS"
 			}
 			result := convertURIForTest(t, text)
 			var document map[string]any
@@ -67,6 +83,10 @@ func TestNodeURIConversionOverPacketFlow(t *testing.T) {
 				server, err = sing_vless.New(LC.VlessServer{Enable: true, Listen: address.String(), Users: []LC.VlessUser{{Username: "synthetic", UUID: nodeURIUUID}}, Certificate: certificate, PrivateKey: privateKey, AllowInsecure: true}, sockets, backend)
 			case "trojan":
 				server, err = trojan.New(LC.TrojanServer{Enable: true, Listen: address.String(), Users: []LC.TrojanUser{{Username: "synthetic", Password: password}}, Certificate: certificate, PrivateKey: privateKey}, sockets, backend)
+			case "vmess-json", "vmess-aead":
+				server, err = sing_vmess.New(LC.VmessServer{Enable: true, Listen: address.String(), Users: []LC.VmessUser{{Username: "synthetic", UUID: nodeURIUUID, AlterID: 0}}, Certificate: certificate, PrivateKey: privateKey}, sockets, backend)
+			case "anytls":
+				server, err = anytls.New(LC.AnyTLSServer{Enable: true, Listen: address.String(), Users: map[string]string{"synthetic": password}, Certificate: certificate, PrivateKey: privateKey}, sockets, backend)
 			}
 			if err != nil {
 				t.Fatal(err)

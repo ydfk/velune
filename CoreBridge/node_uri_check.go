@@ -14,9 +14,10 @@ import (
 )
 
 type checkedNodeURI struct {
-	url    *url.URL
-	query  url.Values
-	plugin map[string]any
+	url     *url.URL
+	query   url.Values
+	plugin  map[string]any
+	encoded string
 }
 
 func invalidNodeURI(code string) error { return errors.New(code) }
@@ -27,12 +28,20 @@ func checkNodeURI(text string) (*checkedNodeURI, error) {
 		return nil, invalidNodeURI("invalidURI")
 	}
 	scheme = strings.ToLower(scheme)
-	if scheme != "ss" && scheme != "vless" && scheme != "trojan" {
+	switch scheme {
+	case "ss", "vless", "trojan", "vmess", "hysteria2", "hy2", "tuic", "anytls":
+	default:
 		return nil, invalidNodeURI("unsupportedScheme")
+	}
+	if scheme == "hy2" {
+		scheme = "hysteria2"
+	}
+	if scheme == "vmess" && !strings.Contains(body, "@") {
+		return checkedVMessJSON(body)
 	}
 	var link *url.URL
 	var err error
-	if scheme == "ss" && !strings.Contains(strings.SplitN(body, "#", 2)[0], "@") {
+	if scheme == "ss" && !strings.Contains(strings.SplitN(strings.SplitN(body, "#", 2)[0], "?", 2)[0], "@") {
 		link, err = legacySSURI(body)
 	} else {
 		link, err = url.Parse(scheme + "://" + body)
@@ -46,6 +55,15 @@ func checkNodeURI(text string) (*checkedNodeURI, error) {
 	if strings.Contains(link.Hostname(), ":") && net.ParseIP(link.Hostname()) == nil {
 		return nil, invalidNodeURI("invalidURI")
 	}
+	if scheme == "hysteria2" && link.Port() == "" {
+		link.Host = net.JoinHostPort(link.Hostname(), "443")
+	}
+	if !utf8.ValidString(link.User.Username()) {
+		return nil, invalidNodeURI("invalidCredentials")
+	}
+	if password, present := link.User.Password(); present && !utf8.ValidString(password) {
+		return nil, invalidNodeURI("invalidCredentials")
+	}
 	port, err := strconv.Atoi(link.Port())
 	if err != nil || port < 1 || port > 65535 {
 		return nil, invalidNodeURI("invalidPort")
@@ -55,7 +73,7 @@ func checkNodeURI(text string) (*checkedNodeURI, error) {
 		return nil, invalidNodeURI("invalidParameters")
 	}
 	for key, values := range query {
-		if key == "" || len(values) != 1 {
+		if key == "" || len(values) != 1 || !utf8.ValidString(key) || !utf8.ValidString(values[0]) {
 			return nil, invalidNodeURI("invalidParameters")
 		}
 		if strings.IndexFunc(values[0], unicode.IsControl) >= 0 {
@@ -66,10 +84,12 @@ func checkNodeURI(text string) (*checkedNodeURI, error) {
 	switch scheme {
 	case "ss":
 		err = entry.checkSS()
-	case "vless":
-		err = entry.checkVLESS()
+	case "vless", "vmess":
+		err = entry.checkVShare()
 	case "trojan":
 		err = entry.checkTrojan()
+	case "hysteria2", "tuic", "anytls":
+		err = entry.checkModern()
 	}
 	if err != nil {
 		return nil, err
@@ -149,8 +169,12 @@ func (entry *checkedNodeURI) checkSS() error {
 	}
 	return nil
 }
-func (entry *checkedNodeURI) checkVLESS() error {
-	if !allowedNodeQuery(entry.query, "security sni fp pcs alpn pbk sid support-x25519mlkem768 type headerType host method path ed eh serviceName packetEncoding flow encryption allowInsecure") {
+func (entry *checkedNodeURI) checkVShare() error {
+	allowed := "security sni fp pcs alpn pbk sid support-x25519mlkem768 type headerType host method path ed eh serviceName packetEncoding encryption allowInsecure"
+	if entry.url.Scheme == "vless" {
+		allowed += " flow"
+	}
+	if !allowedNodeQuery(entry.query, allowed) {
 		return invalidNodeURI("unsupportedParameters")
 	}
 	user := entry.url.User.Username()
@@ -158,11 +182,16 @@ func (entry *checkedNodeURI) checkVLESS() error {
 		return invalidNodeURI("invalidCredentials")
 	}
 	// 阻止上游的非标准二次 Base64 host 路径及其包含原文的错误日志。
-	if _, decodable := nodeURIBase64(entry.url.Host); decodable {
+	if _, decodable := nodeURIBase64(entry.url.Host); entry.url.Scheme == "vless" && decodable {
 		return invalidNodeURI("invalidURI")
 	}
-	if value := entry.query.Get("encryption"); value != "" && value != "none" {
-		return invalidNodeURI("unsupportedParameters")
+	if value := entry.query.Get("encryption"); value != "" {
+		if entry.url.Scheme == "vless" && value != "none" {
+			return invalidNodeURI("unsupportedParameters")
+		}
+		if entry.url.Scheme == "vmess" && !knownVMessCipher(value) {
+			return invalidNodeURI("unsupportedParameters")
+		}
 	}
 	if value := entry.query.Get("packetEncoding"); value != "" && value != "none" && value != "packet" && value != "xudp" {
 		return invalidNodeURI("invalidParameters")

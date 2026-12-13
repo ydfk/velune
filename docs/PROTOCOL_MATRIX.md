@@ -1,20 +1,22 @@
 # 协议与平台验证矩阵
 
-更新：2026-12-13，v0.42。基线：Mihomo v1.19.34 + 六份已记录必要补丁；原四份补丁字节保持不变，新增 TUIC 关闭同步和会话排空，见[补丁 ADR](CORE_PATCH.md)。
+更新：2026-12-13，v0.48。基线：Mihomo v1.19.34 + 七份已记录必要补丁，含 TUIC／会话排空及 v0.43 MMDB 所有权；本轮不增加补丁，见[补丁 ADR](CORE_PATCH.md)。
 
 ## 当前本机受控测试
 
-Mac arm64 实际运行 CoreBridge/protocol_test.go 和 protocol_modern_test.go。每个流量场景经过虚拟 IP 包、Mihomo 路由、真实出站协议与本地协议服务，再由独立 echo 后端返回，不以 YAML 解析成功代替流量验证。
+Mac arm64 实际运行 CoreBridge/protocol_test.go、protocol_modern_test.go 与 node_uri*_flow_test.go。每个流量场景经过虚拟 IP 包、Mihomo 路由、真实出站协议与本地协议服务，再由独立 echo 后端返回，不以 YAML 解析成功代替流量验证。
 
 表中的 IPv4/IPv6 是虚拟包栈与协议内目标地址；外层节点仍监听 IPv4 回环。后端回显，不拨号保留测试目标或公网，不能外推节点外层 IPv6、真实互联网或系统 TUN。
 
 | 协议变体 | TCP 虚拟目标 | UDP 虚拟目标 | TLS 校验 | 测试范围 |
 | --- | --- | --- | --- | --- |
-| SS AES-128-GCM | IPv4 通过 | IPv4 通过 | 不适用 | 既有受控服务 |
+| SS AES-128-GCM | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 不适用 | 含 URI 生成配置 |
 | VLESS TCP | IPv4 通过 | IPv4 通过 | 不适用 | 本地明文测试显式允许无 TLS |
-| VLESS TCP + TLS | IPv4 通过 | IPv4 通过 | 开启，通过 | 临时根证书 |
-| Trojan + TLS | IPv4 通过 | IPv4 通过 | 开启，通过 | 临时根证书，显式 SNI |
+| VLESS TCP + TLS | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 开启，通过 | 临时根证书，含 URI 生成配置 |
+| Trojan + TLS | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 开启，通过 | 临时根证书／SNI，含 URI 生成配置 |
 | VMess TCP / alterId 0 | IPv4 通过 | IPv4 通过 | 不适用 | 既有受控服务 |
+| VMess TCP + TLS / alterId 0 | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 开启，通过 | JSON／AEAD URI 两种生成形式，JSON 显式 Firefox 指纹 |
+| AnyTLS + TLS | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 开启，通过 | URI 完整密码，本机实际服务／UDP over TCP |
 | SS 2022 Blake3 AES-128-GCM | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 不适用 | 随机合成 16 字节密钥 |
 | SS 2022 Blake3 AES-256-GCM | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 不适用 | 随机合成 32 字节密钥 |
 | SS 2022 Blake3 ChaCha20-Poly1305 | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 不适用 | 随机合成 32 字节密钥 |
@@ -24,6 +26,8 @@ Mac arm64 实际运行 CoreBridge/protocol_test.go 和 protocol_modern_test.go�
 | TUIC v5 / quic UDP relay | IPv4/IPv6 通过 | IPv4/IPv6 通过 | 开启，通过 | UUID/密码，关闭 0-RTT |
 
 新增组合各检查 37 与 4096 字节回传，包含 UDP 重组。服务端只绑定回环，不启动第二个全局 Mihomo 运行时，不使用真实订阅或用户凭据。
+
+v0.47–0.48 增加 URI 生成配置的 52 个明确双栈 TCP／UDP 子场景，包含保留符号／中文的 Hy2 和 TUIC 认证值，详见 [URI 扩展记录](NODE_URI_EXTENDED_PROTOCOLS.md)与 [机器证据](evidence/v048-go-test-summary.json)。该增量不把本地正向握手扩写为所有参数、拒绝或 Apple 实机验收。
 
 ## 拒绝、信任与停止
 
@@ -62,9 +66,10 @@ Mac arm64 实际运行 CoreBridge/protocol_test.go 和 protocol_modern_test.go�
 - VLESS Reality、Vision、WS、gRPC；Trojan WS/gRPC、VMess 其他传输。
 - Hysteria2 端口跳跃、Realm、Gecko 及其他速率/负载组合。
 - TUIC v4、0-RTT 和其他拥塞组合。
+- AnyTLS 的明确认证／证书拒绝、长时会话复用及其他传输／参数组合。
 - 真实服务商配置、外层 IPv6、IPv6-only/NAT64、长时负载、移动网络变化。
 - 新增协议的真实 iPhone 系统 Packet Tunnel 与签名 Mac 扩展端到端流量。
 
 不能将具体组合的本机验证写成全部协议参数或全部 Apple 平台完整支持。主计划 P3-05 保持未完成。
 
-配置字段参考已在本轮核对：[Shadowsocks](https://wiki.metacubex.one/config/proxies/ss/)、[Hysteria2](https://wiki.metacubex.one/config/proxies/hysteria2/)、[TUIC](https://wiki.metacubex.one/config/proxies/tuic/)。实际服务构造仍以固定上游源码和测试结果为准。
+既有配置参考：[Shadowsocks](https://wiki.metacubex.one/config/proxies/ss/)、[Hysteria2](https://wiki.metacubex.one/config/proxies/hysteria2/)、[TUIC](https://wiki.metacubex.one/config/proxies/tuic/)。实际服务构造仍以固定上游源码和测试结果为准。

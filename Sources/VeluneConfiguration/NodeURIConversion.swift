@@ -15,7 +15,7 @@ public struct NodeURIConversionError: Error, Equatable, Sendable {
         case .empty: detail = "请粘贴一条或多条节点链接。"
         case .exceedsLimit: detail = "内容超过当前限制：最多 1 MiB、256 条，每条最多 16 KiB。"
         case .invalidEncoding: detail = "无法读取链接编码，请使用原始节点链接或有效的 Base64 列表。"
-        case .unsupportedScheme: detail = "当前节点链接支持 SS、VLESS 和 Trojan。其他协议请先使用 YAML 配置。"
+        case .unsupportedScheme: detail = "当前节点链接支持 SS、VLESS、Trojan、VMess、Hysteria2、TUIC v5 和 AnyTLS。其他格式请先使用 YAML 配置。"
         case .unsupportedParameters: detail = "这条链接包含尚未支持的参数或传输方式，请使用 YAML 配置。"
         case .invalidPort: detail = "节点端口无效，请检查链接。"
         case .invalidCredentials: detail = "节点凭据无法通过检查，请检查完整链接。"
@@ -59,7 +59,7 @@ public struct ConvertedNodeProfile: Equatable, Sendable {
         for node in nodes {
             guard !node.name.isEmpty, node.name.utf8.count <= 128, !reserved.contains(node.name),
                   !node.name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) || $0.properties.generalCategory == .format }),
-                  ["ss", "vless", "trojan"].contains(node.type) else { throw NodeURIConversionError(.unavailable) }
+                  ["ss", "vless", "trojan", "vmess", "hysteria2", "tuic", "anytls"].contains(node.type) else { throw NodeURIConversionError(.unavailable) }
         }
     }
     public static func digest(_ source: Data) -> String {

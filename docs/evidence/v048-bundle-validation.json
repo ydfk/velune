@@ -1,0 +1,64 @@
+[
+  {
+    "platform": "ios",
+    "host": "dev.velune",
+    "provider": "dev.velune.tunnel",
+    "extensionPath": "PlugIns/Velune-iOS-Tunnel.appex",
+    "architectures": [
+      "arm64"
+    ],
+    "backupDocumentType": "dev.velune.backup",
+    "testBackupFixtureAbsent": true,
+    "signingAndActivationVerified": false,
+    "configuration": "Debug"
+  },
+  {
+    "platform": "macos",
+    "host": "dev.velune",
+    "provider": "dev.velune.tunnel",
+    "extensionPath": "Contents/Library/SystemExtensions/dev.velune.tunnel.systemextension",
+    "architectures": [
+      "arm64"
+    ],
+    "backupDocumentType": "dev.velune.backup",
+    "testBackupFixtureAbsent": true,
+    "signingAndActivationVerified": false,
+    "configuration": "Debug"
+  },
+  {
+    "platform": "ios",
+    "host": "dev.velune",
+    "provider": "dev.velune.tunnel",
+    "extensionPath": "PlugIns/Velune-iOS-Tunnel.appex",
+    "architectures": [
+      "arm64"
+    ],
+    "backupDocumentType": "dev.velune.backup",
+    "testBackupFixtureAbsent": true,
+    "signingAndActivationVerified": false,
+    "configuration": "Release",
+    "syntheticQRAndURIProbeMarkersAbsent": true,
+    "scannedMachOFiles": [
+      "Velune",
+      "PlugIns/Velune-iOS-Tunnel.appex/Velune-iOS-Tunnel"
+    ]
+  },
+  {
+    "platform": "macos",
+    "host": "dev.velune",
+    "provider": "dev.velune.tunnel",
+    "extensionPath": "Contents/Library/SystemExtensions/dev.velune.tunnel.systemextension",
+    "architectures": [
+      "arm64"
+    ],
+    "backupDocumentType": "dev.velune.backup",
+    "testBackupFixtureAbsent": true,
+    "signingAndActivationVerified": false,
+    "configuration": "Release",
+    "syntheticQRAndURIProbeMarkersAbsent": true,
+    "scannedMachOFiles": [
+      "Contents/MacOS/Velune",
+      "Contents/Library/SystemExtensions/dev.velune.tunnel.systemextension/Contents/MacOS/dev.velune.tunnel"
+    ]
+  }
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "abiBoundsChecked" : true,
+    "base64List" : false,
+    "inputBytes" : 866,
+    "noNetworkFetches" : true,
+    "nodes" : 8,
+    "previewPreservedLibrary" : true,
+    "rejectedLine" : 2,
+    "reopenedExact" : true,
+    "sourceSavedExact" : true,
+    "types" : [
+      "ss",
+      "vless",
+      "trojan",
+      "vmess",
+      "vmess",
+      "hysteria2",
+      "tuic",
+      "anytls"
+    ]
+  },
+  {
+    "abiBoundsChecked" : true,
+    "base64List" : true,
+    "inputBytes" : 1156,
+    "noNetworkFetches" : true,
+    "nodes" : 8,
+    "previewPreservedLibrary" : true,
+    "rejectedLine" : 2,
+    "reopenedExact" : true,
+    "sourceSavedExact" : true,
+    "types" : [
+      "ss",
+      "vless",
+      "trojan",
+      "vmess",
+      "vmess",
+      "hysteria2",
+      "tuic",
+      "anytls"
+    ]
+  }
+]

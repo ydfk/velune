@@ -142,6 +142,7 @@ func (entry *checkedNodeURI) apply(node map[string]any) {
 		}
 		return
 	}
+	entry.applyModern(node)
 	if value := entry.query.Get("allowInsecure"); value != "" {
 		insecure, _ := strconv.ParseBool(value)
 		node["skip-cert-verify"] = insecure

@@ -1,0 +1,15 @@
+{
+  "passed": 387,
+  "suites": {
+    "Tunnel": 63,
+    "Sync": 55,
+    "Configuration": 269
+  },
+  "addedThisPhase": 1,
+  "finalSourceHash": {
+    "Sources/VeluneConfiguration/NodeURIConversion.swift": "512183d178f9e9e4dc1f424e4053ef9220f3cebaaad2fb0c95d5b9a16f98fa39",
+    "Sources/VeluneConfiguration/NodeURIImportController.swift": "8b1832d70e951203c9bc10b8e4aa80f07ede58a8ed49f28eb161313c40759263",
+    "Apple/Shared/CoreNodeURIConverter.swift": "e1a01d251f20faa787402f0b54f739f0d666b7e2fd691ae34f33787af9a9cd13"
+  },
+  "log": "velune-v048-swift-confirmation.log"
+}

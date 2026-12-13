@@ -1,6 +1,6 @@
 # 节点 URI 导入实施约束
 
-2026-12-13。此记录为 P5-04 增量设计；v0.47 已接通 [SS／VLESS／Trojan 的 Go、C ABI、Swift 快照与控制器底座](NODE_URI_CONVERSION.md)，通过本机真实服务和 Apple ABI／资料库验证；正式宿主入口尚未接入。其余主流 URI 分支和界面仍按下述顺序实施。现有 Mihomo YAML 的协议能力与 URI 表达的转换能力分别验收。
+2026-12-13。此记录为 P5-04 增量设计；v0.47 已接通 [SS／VLESS／Trojan 的 Go、C ABI、Swift 快照与控制器底座](NODE_URI_CONVERSION.md)，通过本机真实服务和 Apple ABI／资料库验证；v0.48 继续补齐 [VMess、Hysteria2、TUIC v5 与 AnyTLS 严格底座](NODE_URI_EXTENDED_PROTOCOLS.md)，七种输出协议与 VMess 两种格式均通过本机服务和 Apple 往返。正式宿主入口尚未接入。原生预览／导入界面和更多参数组合仍按下述顺序实施。现有 Mihomo YAML 的协议能力与 URI 表达的转换能力分别验收。
 
 ## 路径
 
