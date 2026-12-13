@@ -1,0 +1,38 @@
+[
+  {
+    "stage": "first-native",
+    "result": "1 passed / 2 failed",
+    "reason": "Simulator Vision barcode backend could not create detector; maximum-type copy notice was not scrolled into view.",
+    "action": "Use CoreImage to decode simulator screenshots, keep macOS Vision independent cross-check; reveal full copy notice."
+  },
+  {
+    "stage": "confirmation-native",
+    "result": "2 passed / 1 failed",
+    "reason": "Dark maximum-type helper could not reveal QR-show after foreground reset; light full journey and long capacity passed.",
+    "action": "Repair scroll helper to use Form center, actual target offset and minimum native drag threshold."
+  },
+  {
+    "stage": "finish-review-first-attempt",
+    "result": "failed; no review",
+    "reason": "service usage limit",
+    "action": "One fresh retry; no false independent verdict."
+  },
+  {
+    "stage": "finish-review-retry",
+    "result": "recapture",
+    "reason": "Capacity-error recovery sentence partly behind Tab bar.",
+    "action": "Capture full error within native navigation and Tab margins; preserve original invalid image."
+  },
+  {
+    "stage": "targeted-native",
+    "result": "2 passed / 0 failed",
+    "reason": "Dark full journey and complete long-error recapture verified.",
+    "action": "Full independent review over 17 unchanged raw PNGs; no entire-group 3/0 claim."
+  },
+  {
+    "stage": "finish-review-full",
+    "result": "ship",
+    "reason": "17 current unchanged raw screenshots verified; capacity recovery complete and targeted dark journey passed.",
+    "action": "Document built incumbent system and commit v0.45; QR receiving/URI/camera/external delivery remain outside scope."
+  }
+]

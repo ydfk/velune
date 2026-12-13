@@ -1,6 +1,6 @@
 # YAML 原文导出与系统分享
 
-2026-12-13，v0.44 实施记录；本地和 iPhone 模拟器已验证，12 张原图获独立 [ship 审阅](evidence/v044-finish-review.md)，限本次 iPhone 窄范围。P5-04 的订阅地址分享、二维码、快捷指令等继续实施；此记录不是最终使用说明。
+2026-12-13，v0.44 实施记录；本地和 iPhone 模拟器已验证，12 张原图获独立 [ship 审阅](evidence/v044-finish-review.md)，限本次 iPhone 窄范围。P5-04 的订阅地址分享与二维码生成已继续接入，见[实现记录](SUBSCRIPTION_LINK_AND_QR.md)；二维码接收、URI 与快捷指令等继续实施；此记录不是最终使用说明。
 
 ## 入口与行为
 
@@ -37,6 +37,6 @@
 
 ## 后续
 
-继续 P5-04 的独立订阅链接分享、二维码/主流节点 URI 导入及系统快捷入口；继续 P6 Mac 集成、P7 无障碍/本地化与物理设备验收。主计划保持这些事项为待办。
+独立订阅链接分享与二维码生成已接入，见[对应记录](SUBSCRIPTION_LINK_AND_QR.md)；继续 P5-04 的二维码接收／主流节点 URI 导入及系统快捷入口；继续 P6 Mac 集成、P7 无障碍/本地化与物理设备验收。主计划保持这些事项为待办。
 
 API 依据：[Apple ShareLink](https://developer.apple.com/documentation/swiftui/sharelink)、[Core Transferable](https://developer.apple.com/documentation/coretransferable)、[建议文件名](https://developer.apple.com/documentation/coretransferable/transferrepresentation/suggestedfilename(_:)-47rg0)。

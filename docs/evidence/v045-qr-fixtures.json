@@ -1,0 +1,18 @@
+[
+  {
+    "path": "docs/evidence/fixtures/v045-subscription-link-1.png",
+    "sha256": "6d083fec5fd47c2a299527a01b9029813394a6d518b6fb12111d385912b682b1",
+    "payloadSHA256": "b27a7935018c5b775f39e1eb266774519ef602657902cd630fa8a8a5409d69b4",
+    "generator": "Sources/VeluneConfiguration/SubscriptionQRCode.swift",
+    "source": "signed iOS simulator SubscriptionLinkProbe; actual Transferable PNG",
+    "synthetic": true
+  },
+  {
+    "path": "docs/evidence/fixtures/v045-subscription-link-2.png",
+    "sha256": "2361050f7b455d3ddb2dd1f809e0c620aa651d6717c8bc2ffb670744daf79457",
+    "payloadSHA256": "5e6780bb309eaab0284f05348506c606883ef2b02136b30335113f658c332d43",
+    "generator": "Sources/VeluneConfiguration/SubscriptionQRCode.swift",
+    "source": "signed iOS simulator SubscriptionLinkProbe; actual Transferable PNG",
+    "synthetic": true
+  }
+]

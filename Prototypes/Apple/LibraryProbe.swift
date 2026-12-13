@@ -22,7 +22,8 @@ enum LibraryProbe {
             _ = try await library.remove(first.id)
             _ = try await library.remove(copy.id)
             try await YAMLExportProbe.verify(library: library)
-            return "实际内核校验、导入、编辑、删除及原文导出/Transferable 往返通过"
+            try await SubscriptionLinkProbe.verify()
+            return "实际内核校验、资料操作、原文导出和订阅链接/二维码/Transferable 往返通过"
         } catch {
             return "配置资料库验证失败"
         }

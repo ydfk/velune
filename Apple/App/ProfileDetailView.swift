@@ -58,6 +58,11 @@ struct ProfileDetailView: View {
                     NavigationLink("导出与分享") {
                         ProfileExportView(model: model, profileID: profile.id, provider: library)
                     }.accessibilityIdentifier("profile-export-link").disabled(editor?.busy == true)
+                    if current.source == .subscription {
+                        NavigationLink("订阅链接与二维码") {
+                            SubscriptionLinkView(model: model, profileID: profile.id, provider: library)
+                        }.accessibilityIdentifier("subscription-link-navigation").disabled(editor?.busy == true)
+                    }
                 }
             }
             if let editor {

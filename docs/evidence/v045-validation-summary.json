@@ -1,0 +1,42 @@
+{
+  "swift": {
+    "Tunnel": 63,
+    "Sync": 55,
+    "Configuration": 252,
+    "total": 370
+  },
+  "go": "unchanged; v0.43 archive/race/vet evidence reused",
+  "debugProducts": "iOS/macOS hosts and probes passed; host builds include unchanged tunnel targets",
+  "releaseProducts": "iOS/macOS hosts and extensions passed; unsigned structure and synthetic marker checks passed",
+  "nativeFirst": {
+    "passed": 1,
+    "failed": 2,
+    "skipped": 0
+  },
+  "nativeConfirmation": {
+    "passed": 2,
+    "failed": 1,
+    "skipped": 0
+  },
+  "nativeTargeted": {
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "acceptedScenarioSources": {
+    "light": ".build/v045-native-confirmation.xcresult",
+    "darkMaximumType": ".build/v045-native-targeted.xcresult",
+    "longLink": ".build/v045-native-targeted.xcresult"
+  },
+  "nativeEntireGroupAllPassed": false,
+  "probeChecks": 16,
+  "subscriptionProbeCases": 2,
+  "macVisionCrossChecks": 4,
+  "acceptedScreenshots": 17,
+  "externalDeliveryVerified": false,
+  "physicalDeviceVerified": false,
+  "macVisualVerified": false,
+  "cameraScanningVerified": false,
+  "QRReceivingImplemented": false,
+  "protocolURIImportImplemented": false
+}

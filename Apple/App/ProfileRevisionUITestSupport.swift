@@ -38,7 +38,8 @@ enum ProfileRevisionUITestSupport {
         if let existing { profile = existing }
         else if remote {
             await fetcher.seedNext()
-            profile = try await library.addSubscription(name: name, url: URL(string: "https://example.invalid/synthetic")!,
+            profile = try await library.addSubscription(name: name, url: URL(string: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_SUBSCRIPTION_LONG"] == "1" ?
+                                                            "https://example.invalid/" + String(repeating: "x", count: 2048) : "https://example.invalid/synthetic")!,
                                                         allowUnpreparedResources: true)
         } else {
             let content = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_REVISION_SIMPLE"] == "1" ? Data("mode: rule\nrules:\n  - MATCH,DIRECT\n".utf8) : source

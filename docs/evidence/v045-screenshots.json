@@ -1,0 +1,155 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-QR-capacity-error-light.png",
+    "sha256": "9a97b785004b26063a67cd15edce03d3bfde3b2d12b13af9b7be71f3c574cf71",
+    "test": "SubscriptionLinkJourneyTests/testLongLinkRetainsCopyAndShareWithoutTruncatedQR()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "1545F309-B962-42A8-9711-07AF8E93EE74.png",
+    "originalAttachmentName": "Link-QR-capacity-error-light_0_96F016C5-1FD7-458E-A3F9-AFDB726AC6FA.png",
+    "timestamp": 1797163337.296
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-copied-value-in-system-paste-dark-large.png",
+    "sha256": "f00baaf6b3406f92b29756d34bb95774c161c70ebd4bff13162cf276fb69cf99",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "E754FCDA-D9A5-44DC-9D38-72E1CCC7812E.png",
+    "originalAttachmentName": "Link-copied-value-in-system-paste-dark-large_0_5D247018-BB90-4274-8F75-F84C31A207F9.png",
+    "timestamp": 1797163287.025
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-copied-value-in-system-paste-light.png",
+    "sha256": "a4d76b9129d6363da216a29c39bd3a4349d7f711bdfe5fc2401941a996e5ae37",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "0C25388B-678C-46AB-B26A-B4FA88E8FEB8.png",
+    "originalAttachmentName": "Link-copied-value-in-system-paste-light_0_56B0E914-2814-42A3-92ED-C317C46BB601.png",
+    "timestamp": 1797150509.864
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-explicit-address-dark-large.png",
+    "sha256": "beb350a448b9d50c8c513bf90c5d2087d96125d3b02f97275c819a77500dc5e8",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "38B069E3-767B-42EE-8351-8F74DFAE9AAC.png",
+    "originalAttachmentName": "Link-explicit-address-dark-large_0_7E7CD813-F5A2-4567-B2E3-D4E50109C945.png",
+    "timestamp": 1797163226.044
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-explicit-address-light.png",
+    "sha256": "27ada9b1231ca44131cb78bfc4552781804ad2d59cfb24840fad5a29c905a41e",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "EDC50558-C822-4EC6-901E-6B60AC1AA42A.png",
+    "originalAttachmentName": "Link-explicit-address-light_0_C6374D38-1924-4EF0-81D4-3EB1D975EE25.png",
+    "timestamp": 1797150477.535
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-first-viewport-dark-large.png",
+    "sha256": "d209fd84339534814eb354aa5852d6ceaba036e3ee508e44650668f5e942e898",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "4129AFB9-3925-4388-9E29-2B13F95108B2.png",
+    "originalAttachmentName": "Link-first-viewport-dark-large_0_7EEA3FAC-7004-4058-9200-19C55B8478A2.png",
+    "timestamp": 1797163207.728
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-first-viewport-light.png",
+    "sha256": "6378de4ca95ec0964875abd640fcb56b0011fcba6a1e190f4de04ef2dc0cf797",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "C4B4C812-3484-4137-B603-AD562F7E88FD.png",
+    "originalAttachmentName": "Link-first-viewport-light_0_7FCB80CD-941E-4D33-8057-525197A92335.png",
+    "timestamp": 1797150476.404
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-foreground-hidden-dark-large.png",
+    "sha256": "2769e1412c79fbee6ca684a02abd61695302ac878ddd6d283fdc92570c3c0f07",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "42E1D947-0B82-44DA-90E9-059F048F2522.png",
+    "originalAttachmentName": "Link-foreground-hidden-dark-large_0_02848F4F-4B69-405C-AB48-C4FB49C4257D.png",
+    "timestamp": 1797163275.712
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-foreground-hidden-light.png",
+    "sha256": "f51c31d3a663f70695f3b2a304431c171e02fb8208bd11fd23d2380630408280",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "03592E4A-37F8-4A12-94E7-C053FB7100FF.png",
+    "originalAttachmentName": "Link-foreground-hidden-light_0_A9542DD4-4E32-437F-9F18-448B5EA1556D.png",
+    "timestamp": 1797150500.711
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-real-QR-dark-large.png",
+    "sha256": "5ea1e45aa48501bb515a354db46980436a287a5c3c887cee264c0c6613a8ed48",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "36BE0B73-8330-42FC-84D7-D7B4FC8D575C.png",
+    "originalAttachmentName": "Link-real-QR-dark-large_0_EBE31891-1C64-4936-B907-FF48574AF361.png",
+    "timestamp": 1797163252.639
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-real-QR-light.png",
+    "sha256": "6ae998c77a2dbecb7e0417ac418bde7119ae2fbbe2a7f469623d7459a46aa7c9",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "94606854-12BF-4E97-AD7C-BB80FC8C579A.png",
+    "originalAttachmentName": "Link-real-QR-light_0_AD9625FF-23A7-43DF-8540-64FD3BAC52DD.png",
+    "timestamp": 1797150489.545
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-reopened-hidden-dark-large.png",
+    "sha256": "8b8c6caa4d33495160bb96909d5171cb67eca7a5d54374ba89a5f5c00a445b09",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "D970F012-C93D-4B4B-B743-28A44DBFC3EC.png",
+    "originalAttachmentName": "Link-reopened-hidden-dark-large_0_36852C4B-C9B7-402C-930C-A1AEC70E5A98.png",
+    "timestamp": 1797163317.854
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-reopened-hidden-light.png",
+    "sha256": "fbb278cacbdc4217b4833412985124a07de5cea6c0fca1a1cb34b37bcfdb791b",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "A95BACB4-A111-4DDD-B2A5-A5721EB844C4.png",
+    "originalAttachmentName": "Link-reopened-hidden-light_0_C8724B40-62F1-43D4-8CEB-B7B9B131A19F.png",
+    "timestamp": 1797150521.63
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-system-PNG-share-dark-large.png",
+    "sha256": "0b7c6c6774b4de9e29f17922d2380e866719ce1026102b19eb8a42fbf10f718d",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "2DE3EAE4-F459-44DF-AB95-A16B4A849601.png",
+    "originalAttachmentName": "Link-system-PNG-share-dark-large_0_91E5E9BC-E8FB-4EB9-A0E2-B75B824C8CBA.png",
+    "timestamp": 1797163258.235
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-system-PNG-share-light.png",
+    "sha256": "e6e3dffc62e01e2e594d0e0625eb5f5bba188411d790bf6198be2f1fab47b18b",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "5DFCBC35-EAEC-4415-B503-70B0B089627E.png",
+    "originalAttachmentName": "Link-system-PNG-share-light_0_86E1B8B4-8350-404E-8712-C48F5911A068.png",
+    "timestamp": 1797150494.381
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-system-text-share-dark-large.png",
+    "sha256": "0d96239e96d2b4a9dd8b142a3685f3c3b45295cc9a7ed9da870b73be6eb2db9f",
+    "test": "SubscriptionLinkJourneyTests/testDarkMaximumTypeLinkQRCodeAndForegroundReset()",
+    "sourceResultBundle": ".build/v045-native-targeted.xcresult",
+    "sourceFile": "A22B44D9-6C06-4251-8DF2-4A808A1FD188.png",
+    "originalAttachmentName": "Link-system-text-share-dark-large_0_1ECEF3AC-3D63-4371-A32F-170F4F7C2A5B.png",
+    "timestamp": 1797163238.45
+  },
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link/Link-system-text-share-light.png",
+    "sha256": "ffae1d8cc676321f5c5d3c0e9ec911c6bedb101ff7ffa920c767024f4125490c",
+    "test": "SubscriptionLinkJourneyTests/testLightLinkCopySystemPasteQRCodeAndShareCancellation()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "DA919EDA-4B74-4000-81F0-6B1CFBD9929E.png",
+    "originalAttachmentName": "Link-system-text-share-light_0_7E3866E8-B38B-42F8-9B24-FC77AD918C53.png",
+    "timestamp": 1797150482.932
+  }
+]

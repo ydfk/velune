@@ -1,0 +1,18 @@
+[
+  {
+    "path": "screenshots/v045-subscription-link/Link-real-QR-light.png",
+    "expectedPayloadSHA256": "98a192a7250043bc631f1d30d08b604cd13d71c3a06a15b0ffc6baace0c29b3f"
+  },
+  {
+    "path": "screenshots/v045-subscription-link/Link-real-QR-dark-large.png",
+    "expectedPayloadSHA256": "98a192a7250043bc631f1d30d08b604cd13d71c3a06a15b0ffc6baace0c29b3f"
+  },
+  {
+    "path": "fixtures/v045-subscription-link-1.png",
+    "expectedPayloadSHA256": "b27a7935018c5b775f39e1eb266774519ef602657902cd630fa8a8a5409d69b4"
+  },
+  {
+    "path": "fixtures/v045-subscription-link-2.png",
+    "expectedPayloadSHA256": "5e6780bb309eaab0284f05348506c606883ef2b02136b30335113f658c332d43"
+  }
+]

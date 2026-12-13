@@ -1,0 +1,12 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v045-subscription-link-history/Link-QR-capacity-error-light-before-recapture.png",
+    "sha256": "7ad90be461c6a9b031ef9262cdbabab895c28c053ad9b731a1c2ad771c8a22bd",
+    "test": "SubscriptionLinkJourneyTests/testLongLinkRetainsCopyAndShareWithoutTruncatedQR()",
+    "sourceResultBundle": ".build/v045-native-confirmation.xcresult",
+    "sourceFile": "A90E4EB3-EDE1-4939-B11B-6AAA907A31D4.png",
+    "originalAttachmentName": "Link-QR-capacity-error-light_0_22B65FF7-CCAC-46DE-B19A-C85CCE26594D.png",
+    "timestamp": 1797150536.706,
+    "note": "Invalid first-review evidence: final recovery line behind native Tab; superseded by targeted full capture."
+  }
+]
