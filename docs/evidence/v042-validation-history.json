@@ -1,0 +1,103 @@
+[
+  {
+    "path": "/private/tmp/velune-v042-mrs-first.jsonl",
+    "sha256": "5a72d1ed7b89c46205fede2e00ad1dc76d16b825b264f365db6723bfb85bc602",
+    "topLevel": [],
+    "mrsFunctionalResults": {},
+    "mrsTrafficPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "buildFailures": [
+      "# velune.local/corebridge [velune.local/corebridge.test]\n",
+      "./resource_mrs_test.go:189:24: runtime.config undefined (type *Runtime has no field or method config)\n",
+      "velune.local/corebridge [velune.local/corebridge.test]"
+    ],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "fail",
+        "elapsed": 0
+      }
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v042-mrs-second.jsonl",
+    "sha256": "b0856cd44bf03bf9b79bd71bb84f9b31e53fe5ac457b3622745f2d53786daaf6",
+    "topLevel": [
+      {
+        "test": "TestMRSPreparationFreezesCanonicalRulesAndInventory",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestMRSFrozenRulesCarryActualIPv4IPv6TCPUDP",
+        "result": "pass",
+        "elapsed": 0.05
+      },
+      {
+        "test": "TestMRSRejectsMalformedCompressedHeadersAndStructures",
+        "result": "pass",
+        "elapsed": 0.22
+      }
+    ],
+    "mrsFunctionalResults": {
+      "pass": 21
+    },
+    "mrsTrafficPassed": 8,
+    "failures": [],
+    "raceReportCount": 0,
+    "buildFailures": [],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 2.024
+      }
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v042-mrs-structures.jsonl",
+    "sha256": "ac2a9e94386d56186c8c804aef23f234d724551175c0eb4542d632c38a8d6b45",
+    "topLevel": [
+      {
+        "test": "TestMRSIPRangesRejectInvalidOrderFamilyAndLengths",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestMRSPreparationFreezesCanonicalRulesAndInventory",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestMRSFrozenRulesCarryActualIPv4IPv6TCPUDP",
+        "result": "pass",
+        "elapsed": 0.05
+      },
+      {
+        "test": "TestMRSRejectsMalformedCompressedHeadersAndStructures",
+        "result": "pass",
+        "elapsed": 0.22
+      },
+      {
+        "test": "FuzzMRSDecodedStructures",
+        "result": "pass",
+        "elapsed": 0.01
+      }
+    ],
+    "mrsFunctionalResults": {
+      "pass": 29
+    },
+    "mrsTrafficPassed": 8,
+    "failures": [],
+    "raceReportCount": 0,
+    "buildFailures": [],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 1.9449999999999998
+      }
+    ]
+  }
+]

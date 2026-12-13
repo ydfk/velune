@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "version": "0.42",
+  "date": "2026-12-13",
+  "gitBase": "4daf8c3",
+  "gitRemoteConfigured": false,
+  "pullPerformed": false,
+  "scope": "Bounded external MRS domain/ipcidr preparation, immutable binary cache, canonical frozen member reading and native source-format truth",
+  "upstream": "Mihomo v1.19.34",
+  "auditedPatchCount": 6,
+  "allSixPatchesUnchanged": true,
+  "newCorePatches": 0,
+  "publicCABIChanged": false,
+  "dependenciesChanged": false,
+  "supportedMRSBehaviors": [
+    "domain",
+    "ipcidr"
+  ],
+  "supportedSourceTypes": [
+    "http",
+    "file"
+  ],
+  "compiledFormat": "inline YAML",
+  "originalBinaryPreserved": true,
+  "limits": {
+    "compressedBytes": 16777216,
+    "decodedBytes": 16777216,
+    "zstdWindowBytes": 8388608,
+    "declaredRules": 100000,
+    "domainNodes": 2097152,
+    "domainDepth": 4096,
+    "domainTerminalTextBytes": 8388608,
+    "expandedExternalRuleTextTotalBytes": 4194304,
+    "compiledYAMLBytes": 4194304
+  },
+  "implementationSources": {
+    "CoreBridge/resource_mrs.go": "984d5cb1935d7524c4bab45dec59757ba9aa73472230f77d9629a047e0f8f2c1",
+    "CoreBridge/resource_mrs_test.go": "fb23eada3e107169468720704b6c8d2d67dfb39f216ed218be6d102be8301fa2",
+    "CoreBridge/resource_mrs_structure_test.go": "20ef09b89a887a8430f810245821b008b5490243d134406c3d4bdb576a124dbc",
+    "CoreBridge/resources.go": "606733fcf0af2026e2371fa53b025a4a71938bdba0d22ccff9cf0b2997d9e7a8",
+    "CoreBridge/resource_inventory.go": "f55a2137b82164f92a13609fce46ceabe66efe29fcb57c0692a125a64c7ccdf3",
+    "Apple/Shared/CoreConfigurationPreparer.swift": "f7497f669c1b4957f134325e282e6d12692eb654c76996b85a5d6085336448e2",
+    "Sources/VeluneConfiguration/ProfileResourceInventory.swift": "1cc52ce45cbedfcc73885f3f6eda70f7823e568d2068d0bc1bdb854b592b50a3",
+    "Tests/VeluneConfigurationTests/MRSResourceMetadataTests.swift": "35487e8c0daeeb1bf201cf945d0aa421569a92c8a230244f41bc65a88dd2d608",
+    "Prototypes/Apple/MRSProbe.swift": "7466b8159637ae2727f0a104c04091be69115ffe40735893db9be3bacd47a69d",
+    "Prototypes/Apple/ResourceProbe.swift": "e03bb9094da2cb47d1c5e9a725eb2b5cfa75e7419329fd7de91bb572c2ff677d",
+    "Apple/App/ProfileResourceDetailView.swift": "b0bb456430c2b0731b472ecc0f09100130bf3cc0ef4241bde45c371e79b0ac28",
+    "Apple/App/ResourceUITestSupport.swift": "7f43f9765d867c10cb6f490ba4257468f1be7c53637b7aac647d4c19afa2e427",
+    "Tests/VeluneAppUITests/MRSResourceJourneyTests.swift": "e80b57e265e05cc4f77323b91d5171fd039558f13f470c2f91c794f3593481b3",
+    "scripts/generate-prototype-project.py": "2ac773fca9eb5af48ed32abd94fd79420abb6aa818ae84da9661c11fb44d7225",
+    "VelunePrototype.xcodeproj/project.pbxproj": "317622fdc0e2467bc59025464425ade886dde2f4592e5bf318a60cad0f0ff3e6"
+  },
+  "swift": {
+    "fullPassed": 352,
+    "tunnel": 63,
+    "sync": 55,
+    "configuration": 234,
+    "newChecks": 1
+  },
+  "go": {
+    "fullRegularTopLevelPassed": 63,
+    "fuzzTargetsWithSeedPass": 1,
+    "newRegularTopLevelChecks": 4,
+    "newFuzzTargets": 1,
+    "mrsFunctionalCases": 29,
+    "mrsTrafficCases": 8,
+    "repeatedRounds": 5,
+    "repeatedTopLevelPassed": 20,
+    "repeatedFunctionalPassed": 145,
+    "summary": "v042-go-test-summary.json",
+    "boundedFuzz": {
+      "seconds": 8,
+      "workers": 2,
+      "executions": 72337,
+      "failed": false,
+      "log": "v042-mrs-fuzz.txt",
+      "sourceLog": {
+        "path": "/private/tmp/velune-v042-mrs-fuzz.log",
+        "sha256": "3c753df90033ff9359abb07f22ace63e608dbc230a0c1792b94e304f46b1a03f"
+      }
+    }
+  },
+  "completeLocalVerification": {
+    "command": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer scripts/verify-local.sh",
+    "exitCode": 0,
+    "path": "/private/tmp/velune-v042-complete-verify-local.log",
+    "sha256": "bf038a7a108e42e840b63c6ca76e281713e8d556ca6d085189f773efcc7aa640",
+    "productBuildCount": 6,
+    "coreArchivePlatforms": [
+      "macos",
+      "ios-simulator",
+      "ios"
+    ],
+    "bundleChecks": [
+      "v042-ios-bundle.json",
+      "v042-macos-bundle.json"
+    ],
+    "macABI": "v042-mac-cabi.txt"
+  },
+  "simulator": {
+    "udid": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "model": "iPhone 15 Pro Max",
+    "os": "26.5",
+    "bundle": "dev.velune.prototype",
+    "launchedPID": 82854,
+    "localChecksPassed": 16,
+    "report": "v042-local-probe.txt",
+    "mrsReport": "v042-apple-mrs-result.json",
+    "mrsIntegrationCases": 4,
+    "mrsIsPartOfResourcesCheck": true,
+    "actualServicesUsed": true,
+    "httpTransport": "synthetic ResourceFetching; no public HTTP request",
+    "systemTUNOrCloudKitVerified": false
+  },
+  "native": {
+    "device": "same iPhone simulator",
+    "firstSummary": "v042-first-native-summary.json",
+    "firstPassed": 1,
+    "firstFailed": 1,
+    "cause": "Dark maximum type test scrolled away from update control; test-only scroll path corrected",
+    "firstFailureTree": "v042-first-native-missing-control.txt",
+    "confirmationSummary": "v042-confirmation-native-summary.json",
+    "confirmationPassed": 2,
+    "confirmationFailed": 0,
+    "confirmationSkipped": 0,
+    "firstLog": {
+      "path": "/private/tmp/velune-v042-native-first.log",
+      "sha256": "77b09b11e4d0ab9d19ecaea0fd39357f537365ab831457cfa106bf2dfbc0f7ac"
+    },
+    "confirmationLog": {
+      "path": "/private/tmp/velune-v042-native-confirmation.log",
+      "sha256": "0eb1845da59e8c76aa086198c004c4b62b70bd93b39180335a7292e64e928b52"
+    },
+    "screenshots": "v042-screenshots.json",
+    "screenshotCount": 18,
+    "imagesModified": false,
+    "productRasterAssetsAdded": false,
+    "darkDeclarationCaptureScope": "Scrolled metadata section; not full format-field or full-page visual proof",
+    "formatLabelsAssertedInBothTypeSizes": true,
+    "runtimeWarningsReportedByXcresult": [],
+    "finishReview": "v042-finish-review.md",
+    "disposition": "ship",
+    "finishScope": "bounded iPhone source-format/resource journey only"
+  },
+  "retainedHistory": "v042-validation-history.json",
+  "physicalDeviceOperated": false,
+  "unverified": [
+    "Geo databases",
+    "File-backed large rules beyond bounded inline preparation",
+    "Classical/inline MRS, age and BundleMRS assets",
+    "Physical file providers and real service-provider downloads",
+    "Real system TUN",
+    "Mac visual acceptance and extension activation",
+    "Cross-device CloudKit and file attachment transfer",
+    "Full English/VoiceOver",
+    "Physical memory/power and long-duration load",
+    "Previously unattributed SwiftUI frame warnings"
+  ],
+  "finalUserManual": "P8-06 remains pending overall implementation and platform acceptance"
+}

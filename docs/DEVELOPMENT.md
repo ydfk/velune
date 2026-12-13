@@ -63,6 +63,8 @@ VeluneConfiguration 提供 SnapshotStore 和 SnapshotReader：
 
 显式加密 DNS 探针使用仅调试环境开关 VELUNE_PROBE_ENCRYPTED_DNS=1，需先启动独立回环夹具并传入绑定 runID 的合成清单；普通启动不加载它。iOS 模拟器已实际经过 Swift/C/Go 完成 DoT、DoH2、DoH3、DoQ 的 IPv4 UDP A 查询。宿主标签、运行顺序、双端证据确认和取消方法见[加密 DNS 复现步骤](ENCRYPTED_DNS_AND_DOT_DRAIN.md)。不要在原生 UI 测试运行时安装或启动另一个 App。
 
+外部 MRS 的 domain/ipcidr 准备已接入现有本地附件、HTTP 下载、快照、缓存和规则读取；常规探针的 Resources 项同时生成 mrs-probe-result.json，四项明细在独立报告中核对。输入格式、解压/结构/总量边界、专项和变异检查命令见[MRS 规则准备](MRS_RULE_PREPARATION.md)。
+
 ## 签名与 iCloud
 
 Team ID：B6AA23TY3H。正式 Bundle ID dev.velune / dev.velune.tunnel，探针 dev.velune.prototype；App Group group.dev.velune.shared、容器 iCloud.dev.velune.prototype 均为候选，注册和能力未验证。

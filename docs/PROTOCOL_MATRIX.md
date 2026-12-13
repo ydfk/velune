@@ -1,6 +1,6 @@
 # 协议与平台验证矩阵
 
-更新：2026-12-13，v0.41。基线：Mihomo v1.19.34 + 六份已记录必要补丁；原四份补丁字节保持不变，新增 TUIC 关闭同步和会话排空，见[补丁 ADR](CORE_PATCH.md)。
+更新：2026-12-13，v0.42。基线：Mihomo v1.19.34 + 六份已记录必要补丁；原四份补丁字节保持不变，新增 TUIC 关闭同步和会话排空，见[补丁 ADR](CORE_PATCH.md)。
 
 ## 当前本机受控测试
 
@@ -51,6 +51,7 @@ Mac arm64 实际运行 CoreBridge/protocol_test.go 和 protocol_modern_test.go�
 | IPv4 TCP/UDP DIRECT | 通过 | 合成域名映射本地 echo |
 | IPv6 TCP/UDP DIRECT | 通过 | 双栈虚拟包路径 |
 | DNS | 通过 | 虚拟 DNS 地址接力到本地受控解析器，新增取消排空 |
+| 外部 MRS domain/ipcidr 规则 | 本机双栈 TCP/UDP 通过；模拟器准备/缓存/读取/加载通过 | 受有界冻结限制，详见 [MRS 准备](MRS_RULE_PREPARATION.md) |
 | 无效规则配置后重启 | 通过 | 实际节点及异步清理，race 回归 |
 | Swift C ABI 加载/超时/停止/重启 | Mac 与模拟器通过 | 通用本地运行时，未接管系统路由 |
 | Apple 三平台核心归档 | 构建通过 | arm64 macOS、iOS Simulator、iOS；不等于设备流量已通过 |

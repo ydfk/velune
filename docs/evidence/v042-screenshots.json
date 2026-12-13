@@ -1,0 +1,164 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-retained-rule-dark-large.png",
+    "sha256": "4aa16beae176141b6dbbc153e1d5de51b8e5e2860d89873604ab0a321de3ea98",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "642E09BC-20B0-4166-AA37-7EF8D5BFAFE6.png",
+    "originalAttachmentName": "MRS-retained-rule-dark-large_0_E07F72FC-97BB-4D48-97A3-58C99EB90F6E.png",
+    "timestamp": 1797126657.045
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-retained-dark-large-digest.png",
+    "sha256": "501aaedc14788490c344a4bedf6a6aa08681c288f616c0cbbd6146aac0e3de2f",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "B17843AA-143B-41B4-B1FC-C552361C1067.png",
+    "originalAttachmentName": "MRS-retained-dark-large-digest_0_6E79846D-85A7-495C-802C-EA19C27BC03A.png",
+    "timestamp": 1797126632.176
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-declaration-section-retained-dark-large.png",
+    "sha256": "f70eac08985ff3ccb5ca0bd3730fa4727b1f8cbcac8087a66c3d205579a2841c",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "48EC6112-6DBB-49BF-87BB-7A4924B349A6.png",
+    "originalAttachmentName": "MRS-retained-dark-large_0_B53FC590-FA27-4863-AA1B-8E35CC8038BE.png",
+    "timestamp": 1797126622.904
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-bad-candidate-dark-large.png",
+    "sha256": "319b3f97ae766449e5dfcc4bc60bd05c1fb569c51d71fcca6935a2e0370c5f19",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "79DFF865-8C5C-4D6C-8F1D-8E0E050300E1.png",
+    "originalAttachmentName": "MRS-bad-candidate-dark-large_0_C26F2936-F56C-429D-BC5E-23FD2F2A0246.png",
+    "timestamp": 1797126617.044
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-reopened-dark-large-digest.png",
+    "sha256": "147e16a30989dcf17fac262c48b810d70f9bddc1f974269c8a35968a0e43c12c",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "5FB7A568-7ADC-4B36-A938-CCEACEE7619E.png",
+    "originalAttachmentName": "MRS-reopened-dark-large-digest_0_47290987-77BC-4834-9B7E-3E0AF5B2E732.png",
+    "timestamp": 1797126607.422
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-declaration-section-reopened-dark-large.png",
+    "sha256": "9f22b2e3d2c74bd920f72fdf9d67540c0b4e36200111ee7560001e0b8314039e",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "F2FC7BBF-BE8E-4C6E-95DD-761A0B80A0B5.png",
+    "originalAttachmentName": "MRS-reopened-dark-large_0_2D05BC4E-55F4-496F-9122-109E54FD05B2.png",
+    "timestamp": 1797126598.156
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-rule-dark-large.png",
+    "sha256": "107da57062e48fcd78acbb1da1076ecdf3cd8470eb8d4a2365cd4f8197eb1006",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "E75EE0D8-0908-40F3-97A3-008079C3BE3C.png",
+    "originalAttachmentName": "MRS-rule-dark-large_0_9C267D2D-29AA-4465-AC23-B65E56AD66F1.png",
+    "timestamp": 1797126578.628
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-format-dark-large-digest.png",
+    "sha256": "fba02bdca09ddea4abbb04c900d5df6467a1eb72411bf5b8e5f464497c2653cc",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "02EC3166-0E21-44F0-A2B4-31C7806BD066.png",
+    "originalAttachmentName": "MRS-format-dark-large-digest_0_17F78EF8-17A9-49F9-9B81-C9C968A4CEB8.png",
+    "timestamp": 1797126555.153
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-declaration-section-format-dark-large.png",
+    "sha256": "9f22b2e3d2c74bd920f72fdf9d67540c0b4e36200111ee7560001e0b8314039e",
+    "test": "MRSResourceJourneyTests/testMRSDarkMaximumTypePrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "816B06E6-C70F-45EB-9A7B-4B4ACFE596AC.png",
+    "originalAttachmentName": "MRS-format-dark-large_0_089DD743-CD68-4113-BFC3-F5BA304C82A0.png",
+    "timestamp": 1797126544.901
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-retained-rule-light.png",
+    "sha256": "65a9c81c3a385e74916f16e9a780bfb53b25236441cfaf652d4f86d48ad16412",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "D93D0630-0E65-46E9-B617-B9DCA7AC1616.png",
+    "originalAttachmentName": "MRS-retained-rule-light_0_C0D37E90-9C06-4263-8203-E6E169E49CE6.png",
+    "timestamp": 1797126694.418
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-retained-light-digest.png",
+    "sha256": "5a5738b6c0ee08985321f4fae337cc95bf5fffcfc390f6e99395fe21e3bae652",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "6981D24D-9D42-4E0E-8C58-324C1137E5BD.png",
+    "originalAttachmentName": "MRS-retained-light-digest_0_435DD1B6-A51C-43C0-A4A1-B947BC7270BF.png",
+    "timestamp": 1797126690.868
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-retained-light.png",
+    "sha256": "4e8e5afcd0bca221aa7e39c44eafd04e730b9b0e3d468d724470db2daf882ec7",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "CC85B2DB-BE90-4852-BA83-3C7D6C5A2C4C.png",
+    "originalAttachmentName": "MRS-retained-light_0_98BBDB64-F0B7-411D-9115-5842F32B9D0F.png",
+    "timestamp": 1797126688.716
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-bad-candidate-light.png",
+    "sha256": "f5b5d87bca071e9eb400e1e0c17431c76c09133198d046e80eb94e0760dec58e",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "B4976350-0DDA-4177-9480-ACBA26057DAD.png",
+    "originalAttachmentName": "MRS-bad-candidate-light_0_50F4BC80-3FF0-4928-81CD-1E5BBEEC81A9.png",
+    "timestamp": 1797126687.373
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-reopened-light-digest.png",
+    "sha256": "5a5738b6c0ee08985321f4fae337cc95bf5fffcfc390f6e99395fe21e3bae652",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "E7972881-31E7-4D05-9DE2-98A6D9B84680.png",
+    "originalAttachmentName": "MRS-reopened-light-digest_0_001240E1-5F33-40CE-B3D4-0E4D10D6F115.png",
+    "timestamp": 1797126685.869
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-reopened-light.png",
+    "sha256": "2b1450aac3e099054bf3a6905a6da545fefd4f6431d0d0224b0c66099ab8b086",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "AADDB96A-7604-4E64-8DB9-BA5A1319C2E9.png",
+    "originalAttachmentName": "MRS-reopened-light_0_1278CF28-A8F7-405C-A640-010DE7A57F5A.png",
+    "timestamp": 1797126683.605
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-rule-light.png",
+    "sha256": "a646ae1dec2dbaa8cb95bb5d646b3c32de24b03f1750226f5777ecde6d98fd2e",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "ED6C0F0A-0188-49E4-B0B8-C60F10F137F6.png",
+    "originalAttachmentName": "MRS-rule-light_0_B848BADA-1E50-4811-8D04-26A1CFACF50E.png",
+    "timestamp": 1797126673.731
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-format-light-digest.png",
+    "sha256": "5a5738b6c0ee08985321f4fae337cc95bf5fffcfc390f6e99395fe21e3bae652",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "31469E30-135C-485C-8E8B-E2475AAFDB67.png",
+    "originalAttachmentName": "MRS-format-light-digest_0_22D1444C-4D29-41F0-8284-8528B02F23A2.png",
+    "timestamp": 1797126670.102
+  },
+  {
+    "path": "docs/evidence/screenshots/v042-mrs/MRS-format-light.png",
+    "sha256": "2b1450aac3e099054bf3a6905a6da545fefd4f6431d0d0224b0c66099ab8b086",
+    "test": "MRSResourceJourneyTests/testMRSPrepareReopenAndCorruptUpdateRetainsRules()",
+    "sourceResultBundle": ".build/v042-native-confirmation.xcresult",
+    "sourceFile": "4DBA20C0-3484-4CB1-A477-E1C80E0AB8E1.png",
+    "originalAttachmentName": "MRS-format-light_0_43ED1675-A3D9-4E97-A5E2-CC7692DAC1EA.png",
+    "timestamp": 1797126667.861
+  }
+]

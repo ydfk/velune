@@ -18,8 +18,10 @@ public struct ResourceDescriptor: Codable, Equatable, Identifiable, Sendable {
         }.joined()
     }
     var isValid: Bool {
-        SnapshotResources.accepts(id) && !name.isEmpty && name.utf8.count <= 512 && !name.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\0" }) &&
-            ["yaml", "text"].contains(format) && (kind == .proxy ? format == "yaml" && behavior.isEmpty : ["domain", "ipcidr", "classical"].contains(behavior)) &&
+        let ruleFormat = ["yaml", "text"].contains(format) ||
+            (format == "mrs" && sourceType != .inline && ["domain", "ipcidr"].contains(behavior))
+        return SnapshotResources.accepts(id) && !name.isEmpty && name.utf8.count <= 512 && !name.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\0" }) &&
+            (kind == .proxy ? format == "yaml" && behavior.isEmpty : ruleFormat && ["domain", "ipcidr", "classical"].contains(behavior)) &&
             (sourceType == .inline ? declaredInlineCount.map { $0 >= 0 } == true : declaredInlineCount == nil) && preparedPayloadCount.map { $0 >= 0 } != false
     }
 }

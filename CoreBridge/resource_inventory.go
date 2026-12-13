@@ -79,8 +79,8 @@ func DescribeResources(source, compiled []byte) ([]byte, error) {
 					value.Format = format
 				}
 				value.Behavior, _ = mapping["behavior"].(string)
-				if value.Format != "yaml" && value.Format != "text" {
-					return nil, ErrResourceUnsupported
+				if err := validateRuleResourceFormat(mapping); err != nil {
+					return nil, err
 				}
 				if value.Behavior != "domain" && value.Behavior != "ipcidr" && value.Behavior != "classical" {
 					return nil, ErrResource

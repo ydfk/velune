@@ -70,6 +70,11 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 		for _, name := range names {
 			mapping := group.values[name]
 			kind, _ := mapping["type"].(string)
+			if group.kind == "rule" {
+				if err := validateRuleResourceFormat(mapping); err != nil {
+					return plan, err
+				}
+			}
 			if kind == "inline" {
 				continue
 			}
@@ -79,12 +84,6 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 			request := ResourceRequest{Filename: resourceFilename(group.kind, name), Kind: group.kind, Name: name, Type: kind, Headers: map[string][]string{}, MaximumSize: MaxResourceSize}
 			if group.kind == "proxy" {
 				request.MaximumSize = MaxConfigurationSize
-			}
-			if group.kind == "rule" {
-				format, _ := mapping["format"].(string)
-				if format != "" && format != "yaml" && format != "text" {
-					return plan, ErrResourceUnsupported
-				}
 			}
 			if secret, ok := mapping["age-secret-key"]; ok && secret != "" {
 				return plan, ErrResourceUnsupported
@@ -198,7 +197,7 @@ func CompileResourceConfiguration(content []byte, directory string) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	total := 0
+	total, expandedRuleBytes := 0, 0
 	for _, request := range plan.Resources {
 		resourceDirectory := filepath.Join(directory, "resources")
 		stat, err := os.Lstat(resourceDirectory)
@@ -228,8 +227,24 @@ func CompileResourceConfiguration(content []byte, directory string) ([]byte, err
 		if err != nil {
 			return nil, err
 		}
+		// 合并前也限制规则展开总量，不能靠多个小压缩文件绕过准备内存边界。
+		if request.Kind == "rule" {
+			values, ok := payload.([]string)
+			if !ok {
+				return nil, ErrResource
+			}
+			for _, value := range values {
+				if len(value) > MaxConfigurationSize-expandedRuleBytes {
+					return nil, ErrConfigurationLimit
+				}
+				expandedRuleBytes += len(value)
+			}
+		}
 		for _, key := range []string{"url", "path", "header", "proxy", "interval", "size-limit", "age-secret-key", "path-in-bundle"} {
 			delete(mapping, key)
+		}
+		if request.Kind == "rule" && mapping["format"] == "mrs" {
+			mapping["format"] = "yaml"
 		}
 		mapping["type"], mapping["payload"] = "inline", payload
 	}
@@ -250,6 +265,10 @@ func CompileResourceConfiguration(content []byte, directory string) ([]byte, err
 }
 
 func resourcePayload(content []byte, kind string, mapping map[string]any) (any, error) {
+	if kind == "rule" && mapping["format"] == "mrs" {
+		behavior, _ := mapping["behavior"].(string)
+		return mrsResourcePayload(content, behavior)
+	}
 	if !utf8.Valid(content) || bytes.ContainsRune(content, 0) {
 		return nil, ErrResource
 	}

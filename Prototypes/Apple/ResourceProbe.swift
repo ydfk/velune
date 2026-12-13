@@ -66,7 +66,9 @@ enum ResourceProbe {
             let runtime = try PacketRuntime(configuration: restored.yaml, directory: root.appendingPathComponent("runtime"), outboundInterface: "")
             defer { runtime.stop() }
             guard runtime.dnsReady else { return "冻结配置的 DNS 未就绪" }
-            return "本地附件持久读回、合成资源准备、快照读回与实际内核加载通过"
+            runtime.stop()
+            try await MRSProbe.verify(root: root.appendingPathComponent("mrs"))
+            return "本地附件持久读回、合成资源准备、快照读回与实际内核加载及 MRS 二进制准备/缓存/规则读取通过"
         } catch {
             return "资源准备验证失败"
         }

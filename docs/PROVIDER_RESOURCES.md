@@ -19,11 +19,12 @@
 | --- | --- |
 | inline 节点/规则 provider | 交由实际内核检查 |
 | http 节点 provider | 下载 YAML proxies 列表并冻结 |
-| http 规则 provider | 下载 YAML payload/rules 或 text，冻结为 inline |
+| http 规则 provider | 下载 YAML payload/rules、text 或 domain/ipcidr MRS，冻结为 inline |
 | file provider | 从显式附件获取，路径规范化后匹配；不读取配置指定的任意本机路径 |
 | 资源请求 Header | 支持授权等正常字段；拒绝 Host/Cookie/跳跃传输字段及控制字符；跨来源重定向移除自定义头 |
 | provider 指定策略组下载 | 暂不支持；仅接受空值或 DIRECT，下载使用系统当前 URLSession 路径 |
-| MRS、age 加密资源 | 明确返回尚未支持 |
+| 外部 MRS 规则资源 | 有界解压、结构检查和上游规范输出后冻结；仅 domain/ipcidr，见 [MRS 实现](MRS_RULE_PREPARATION.md) |
+| classical/inline MRS、age 加密资源 | 明确返回尚未支持 |
 | GeoIP/GeoSite/ASN 数据库引用 | 明确要求先完成 Geo 数据库资源准备，当前不隐式下载 |
 | 常规资源更新、失败保留 | 准备失败不提交；快照保留当前和上一个有效版本 |
 | 定时刷新、缓存管理与资源详情 | 待正式 App 集成 |
@@ -63,6 +64,6 @@ DIRECT 在这里不承诺绕过设备已有 VPN；URLSession 使用系统实际�
 
 1. 为资料版本持久化最近有效准备结果，区分首次失败和更新失败，加入缓存预算。
 2. 支持受控的文件型运行资源，解除大型规则集受最终 inline YAML 大小限制的问题。
-3. 实现有界 MRS 解码、Geo 数据库资产及依赖图，覆盖真实常见配置。
+3. v0.42 已实现[有界外部 MRS 准备](MRS_RULE_PREPARATION.md)；继续 Geo 数据库资产、文件型大规则及依赖图，覆盖更多真实常见配置。
 4. 在宿主连接管理中串联准备、预览、激活、健康确认和失败回滚。
 5. 补齐资源列表、手动更新、到期提示和系统允许条件下的后台更新。

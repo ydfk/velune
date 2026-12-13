@@ -48,3 +48,7 @@ v0.35 实施记录，2026-12-12。基于[附件准备版本联动](LOCAL_RESOURC
 | 深色最大字号 | [首屏](evidence/screenshots/v035-local-resources/local-attachments-dark-large-first-viewport.png)、[文件操作](evidence/screenshots/v035-local-resources/local-attachments-dark-large-file-action.png)、[移除确认](evidence/screenshots/v035-local-resources/local-attachment-removal-confirmation-dark-large.png) |
 
 原生延后导入场景使用文本模式；新的配置文件及订阅变体由共享接口单元测试覆盖，未分别扩充原生端到端场景。系统文件场景是本地提供方，未外推为 iCloud Drive 或第三方提供方已经通过。
+
+## v0.42 MRS 后续进度
+
+上述历史验证范围保留。[外部 domain/ipcidr MRS](MRS_RULE_PREPARATION.md)已接入有界准备、原二进制保存、准备缓存、格式元数据与只读规范规则成员；不改变原有私有附件不同步/不随备份迁移的边界。Geo、文件型大资源、Mac 文件交互、真实系统 TUN/CloudKit 和完整平台验收仍待办。

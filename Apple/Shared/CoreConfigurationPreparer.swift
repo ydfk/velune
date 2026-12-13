@@ -24,7 +24,7 @@ enum ResourcePreparationError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupported: return "此资源格式或下载路由尚未支持，请使用 YAML 节点资源和 YAML/text 规则资源。"
+        case .unsupported: return "此资源格式或下载路由尚未支持。可使用 YAML 节点资源，以及 YAML/text 或 domain/ipcidr MRS 规则资源。"
         case .geodataRequired: return "这份配置需要 Geo 数据库，数据库资源准备尚未完成。"
         case .missingAttachment: return "配置引用了本地资源，请同时导入对应的资源文件。"
         case .invalidResource: return "资源无法通过检查，已保留原来的配置。"

@@ -49,9 +49,22 @@ enum ResourceUITestSupport {
         payload: ['+.static.velune.test']
     rules: ['RULE-SET,members,DIRECT', 'RULE-SET,local,DIRECT', 'MATCH,DIRECT']
     """.utf8)
+    static var mrsEnabled: Bool { enabled && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_MRS"] == "1" }
+    private static let mrsConfiguration = Data("""
+    mode: rule
+    rule-providers:
+      domains:
+        type: http
+        behavior: domain
+        format: mrs
+        url: https://resources.velune.test/domains-mrs
+    rules: ['RULE-SET,domains,DIRECT', 'MATCH,REJECT']
+    dns: {enable: true, enhanced-mode: redir-host, nameserver: [127.0.0.1]}
+    """.utf8)
     static var membersEnabled: Bool { enabled && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_MEMBERS"] == "1" }
     static var configuration: Data {
         if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_EMPTY"] == "1" { return Data("mode: rule\nrules: ['MATCH,DIRECT']\n".utf8) }
+        if mrsEnabled { return mrsConfiguration }
         return membersEnabled ? memberConfiguration : resourceConfiguration
     }
 
@@ -72,6 +85,11 @@ actor ResourceUITestFetcher: ResourceFetching {
         if updates {
             if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_FAILURE"] == "1" { throw SubscriptionDownloadError.httpStatus(503) }
             if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_DELAY"] == "1" { try await Task.sleep(for: .seconds(5)) }
+        }
+        if ResourceUITestSupport.mrsEnabled && url.path == "/domains-mrs" {
+            if updates && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_MRS_BAD_UPDATE"] == "1" { return Data([0, 1, 2]) }
+            guard let data = Data(base64Encoded: "KLUv/QQA9QEAxAJNUlMBAALIAAEAAHVVVKqqqgAAABd0c2V0LmVudWxldi5vdGhjY2FleC5lKwYAIKBOcisjahJgIZfMaQHerPDB") else { throw ResourcePreparationError.invalidResource }
+            return data
         }
         if url.path == "/members" {
             var values = (0..<20).map { "DOMAIN,item-\($0).velune.test" }

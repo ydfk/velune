@@ -1,0 +1,51 @@
+{
+  "cases": [
+    {
+      "behavior": "domain",
+      "binaryReopened": true,
+      "binarySHA256": "89d3183971d9ded8183c8ffc8f59a8529f09f7075b8c10e44d0c130f02f606fe",
+      "compiledSHA256": "bc3e71fbf39f91c31a3b872740edf2e91f1455f47b03a74a2c30bcdafa3aded4",
+      "coreStarted": true,
+      "corruptCandidateRetainedCache": true,
+      "frozenRulesRead": true,
+      "preparedCount": 2,
+      "sourceType": "file"
+    },
+    {
+      "behavior": "domain",
+      "binaryReopened": true,
+      "binarySHA256": "89d3183971d9ded8183c8ffc8f59a8529f09f7075b8c10e44d0c130f02f606fe",
+      "compiledSHA256": "bc3e71fbf39f91c31a3b872740edf2e91f1455f47b03a74a2c30bcdafa3aded4",
+      "coreStarted": true,
+      "corruptCandidateRetainedCache": true,
+      "frozenRulesRead": true,
+      "preparedCount": 2,
+      "sourceType": "http"
+    },
+    {
+      "behavior": "ipcidr",
+      "binaryReopened": true,
+      "binarySHA256": "8723af2cedfdf4e847f98a052b4a85f92a4633214ea37656725d37b901ce65aa",
+      "compiledSHA256": "28d6e9a82e60f4bba216674119a571dc2f144dc65c5817adb67d6b59ba786246",
+      "coreStarted": true,
+      "corruptCandidateRetainedCache": true,
+      "frozenRulesRead": true,
+      "preparedCount": 2,
+      "sourceType": "file"
+    },
+    {
+      "behavior": "ipcidr",
+      "binaryReopened": true,
+      "binarySHA256": "8723af2cedfdf4e847f98a052b4a85f92a4633214ea37656725d37b901ce65aa",
+      "compiledSHA256": "28d6e9a82e60f4bba216674119a571dc2f144dc65c5817adb67d6b59ba786246",
+      "coreStarted": true,
+      "corruptCandidateRetainedCache": true,
+      "frozenRulesRead": true,
+      "preparedCount": 2,
+      "sourceType": "http"
+    }
+  ],
+  "passed": true,
+  "schemaVersion": 1,
+  "scope": "apple-abi-mrs-preparation"
+}

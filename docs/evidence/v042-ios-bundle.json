@@ -1,0 +1,12 @@
+{
+  "platform": "ios",
+  "host": "dev.velune",
+  "provider": "dev.velune.tunnel",
+  "extensionPath": "PlugIns/Velune-iOS-Tunnel.appex",
+  "architectures": [
+    "arm64"
+  ],
+  "backupDocumentType": "dev.velune.backup",
+  "testBackupFixtureAbsent": true,
+  "signingAndActivationVerified": false
+}

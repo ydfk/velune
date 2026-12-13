@@ -29,7 +29,7 @@ struct ProfileResourceDetailView: View {
                 LabeledContent("名称", value: snapshot.entry.descriptor.displayName).textSelection(.enabled)
                 LabeledContent("类别", value: snapshot.entry.descriptor.kind.title)
                 LabeledContent("来源", value: snapshot.entry.descriptor.sourceType.title)
-                LabeledContent("格式", value: snapshot.entry.descriptor.format == "text" ? "文本" : "YAML")
+                LabeledContent("格式", value: formatTitle).accessibilityIdentifier("resource-format")
                 if snapshot.entry.descriptor.kind == .rule { LabeledContent("规则类型", value: behaviorTitle) }
                 if let count = snapshot.entry.descriptor.declaredInlineCount { LabeledContent("声明的内联条目", value: count.formatted()) }
             }
@@ -51,6 +51,9 @@ struct ProfileResourceDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+    private var formatTitle: String {
+        switch snapshot.entry.descriptor.format { case "mrs": "MRS"; case "text": "文本"; default: "YAML" }
     }
     private var behaviorTitle: String {
         switch snapshot.entry.descriptor.behavior { case "domain": "域名"; case "ipcidr": "IP 网段"; case "classical": "完整规则"; default: "未提供" }
