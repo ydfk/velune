@@ -6,7 +6,7 @@ struct PreparedConfiguration: Sendable {
 }
 
 private struct CoreResourcePlan: Decodable {
-    struct Request: Decodable {
+    struct Request: Decodable, Equatable {
         let filename: String
         let kind: String
         let name: String
@@ -75,48 +75,54 @@ actor CoreConfigurationPreparer {
     }
 
     func prepare(_ content: Data, localResources: [String: Data] = [:]) async throws -> PreparedConfiguration {
-        guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else {
-            throw CoreProfileValidationError.invalidConfiguration
-        }
+        guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw CoreProfileValidationError.invalidConfiguration }
         try Task.checkCancellation()
-        let planData = try await Self.callCore(content, workspace: nil)
-        try Task.checkCancellation()
-        let plan = try JSONDecoder().decode(CoreResourcePlan.self, from: planData)
-        guard plan.schemaVersion == 1, plan.resources.count <= SnapshotResources.maximumCount,
-              Set(plan.resources.map(\.filename)).count == plan.resources.count else { throw ResourcePreparationError.invalidResource }
+        var requests = try Self.decodePlan(await Self.callCore(content, workspace: nil)).resources
         let workspace = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: workspace) }
         let resourceDirectory = workspace.appendingPathComponent("resources", isDirectory: true)
         try FileManager.default.createDirectory(at: resourceDirectory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        var resources: [SnapshotResource] = []
+        var resources: [SnapshotResource] = [], downloaded: [String: CoreResourcePlan.Request] = [:]
         var total = 0
-        for request in plan.resources {
-            try Task.checkCancellation()
-            guard SnapshotResources.accepts(request.filename), request.maximumSize > 0,
-                  request.maximumSize <= SnapshotResources.maximumFileSize else { throw ResourcePreparationError.invalidResource }
-            let resource: Data
-            switch request.type {
-            case "http":
-                guard let url = URL(string: request.source) else { throw ResourcePreparationError.invalidResource }
-                resource = try await fetcher.fetchResource(url, headers: request.headers, maximumSize: request.maximumSize)
-            case "file":
-                guard let attachment = localResources[request.source] else { throw ResourcePreparationError.missingAttachment }
-                resource = attachment
-            default: throw ResourcePreparationError.unsupported
+        for phase in 0..<2 {
+            for request in requests {
+                try Task.checkCancellation()
+                if let previous = downloaded[request.filename] {
+                    guard previous == request else { throw ResourcePreparationError.invalidResource }
+                    continue
+                }
+                guard resources.count < SnapshotResources.maximumCount else { throw ResourcePreparationError.limitExceeded }
+                let resource: Data
+                switch request.type {
+                case "http":
+                    guard let url = URL(string: request.source) else { throw ResourcePreparationError.invalidResource }
+                    resource = try await fetcher.fetchResource(url, headers: request.headers, maximumSize: request.maximumSize)
+                case "file":
+                    guard let attachment = localResources[request.source] else { throw ResourcePreparationError.missingAttachment }
+                    resource = attachment
+                default: throw ResourcePreparationError.unsupported
+                }
+                try Task.checkCancellation()
+                guard !resource.isEmpty, resource.count <= request.maximumSize,
+                      resource.count <= SnapshotResources.maximumTotalSize - total else { throw ResourcePreparationError.limitExceeded }
+                total += resource.count
+                let destination = resourceDirectory.appendingPathComponent(request.filename)
+                #if os(iOS) || os(tvOS)
+                try resource.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                #else
+                try resource.write(to: destination, options: .atomic)
+                #endif
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+                resources.append(SnapshotResource(filename: request.filename, content: resource))
+                downloaded[request.filename] = request
             }
-            try Task.checkCancellation()
-            guard !resource.isEmpty, resource.count <= request.maximumSize,
-                  resource.count <= SnapshotResources.maximumTotalSize - total else { throw ResourcePreparationError.limitExceeded }
-            total += resource.count
-            let destination = resourceDirectory.appendingPathComponent(request.filename)
-            #if os(iOS) || os(tvOS)
-            try resource.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            #else
-            try resource.write(to: destination, options: .atomic)
-            #endif
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
-            resources.append(SnapshotResource(filename: request.filename, content: resource))
+            if phase == 0 {
+                try Task.checkCancellation()
+                let late = try Self.decodePlan(await Self.callCore(content, workspace: workspace.path, planInputs: true))
+                guard late.resources.allSatisfy({ $0.kind == "geodata" }) else { throw ResourcePreparationError.invalidResource }
+                requests = late.resources
+            }
         }
         try Task.checkCancellation()
         let compiled = try await Self.callCore(content, workspace: workspace.path)
@@ -124,9 +130,30 @@ actor CoreConfigurationPreparer {
         return PreparedConfiguration(yaml: compiled, resources: resources)
     }
 
-    private static func callCore(_ content: Data, workspace: String?) async throws -> Data {
+    private static func decodePlan(_ data: Data) throws -> CoreResourcePlan {
+        let plan = try JSONDecoder().decode(CoreResourcePlan.self, from: data)
+        guard plan.schemaVersion == 1, plan.resources.count <= SnapshotResources.maximumCount,
+              Set(plan.resources.map(\.filename)).count == plan.resources.count else { throw ResourcePreparationError.invalidResource }
+        for request in plan.resources {
+            guard SnapshotResources.accepts(request.filename), ["proxy", "rule", "geodata"].contains(request.kind),
+                  ["http", "file"].contains(request.type), !request.source.isEmpty, request.source.utf8.count <= 16384,
+                  request.maximumSize > 0,
+                  request.maximumSize <= (request.kind == "proxy" ? SnapshotReader.maximumSize : SnapshotResources.maximumFileSize) else {
+                throw ResourcePreparationError.invalidResource
+            }
+            if request.kind == "geodata" {
+                guard ["geoip", "geosite", "mmdb", "asn"].contains(request.name),
+                      request.filename == SnapshotReader.digest(Data(("geodata\0" + request.name).utf8)) + ".dat" else {
+                    throw ResourcePreparationError.invalidResource
+                }
+            }
+        }
+        return plan
+    }
+
+    private static func callCore(_ content: Data, workspace: String?, planInputs: Bool = false) async throws -> Data {
         let result: (Int32, Data, ConfigurationIssue?) = await Task.detached {
-            var output = Data(repeating: 0, count: workspace == nil ? 1024 * 1024 : SnapshotReader.maximumSize)
+            var output = Data(repeating: 0, count: workspace == nil || planInputs ? 1024 * 1024 : SnapshotReader.maximumSize)
             let capacity = Int32(output.count)
             let status = output.withUnsafeMutableBytes { destination in
                 content.withUnsafeBytes { input in
@@ -134,7 +161,8 @@ actor CoreConfigurationPreparer {
                     let target = destination.baseAddress!.assumingMemoryBound(to: CChar.self)
                     if let workspace {
                         return workspace.withCString {
-                            VeluneCompileResources(source, Int32(input.count), $0, target, capacity)
+                            if planInputs { return VelunePlanResourcesWithInputs(source, Int32(input.count), $0, target, capacity) }
+                            return VeluneCompileResources(source, Int32(input.count), $0, target, capacity)
                         }
                     }
                     return VelunePlanResources(source, Int32(input.count), target, capacity)

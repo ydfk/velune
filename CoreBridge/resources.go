@@ -8,9 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -134,6 +132,14 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 			plan.Resources = append(plan.Resources, request)
 		}
 	}
+	geodata, err := geoResourceRequests(content, raw)
+	if err != nil {
+		return plan, err
+	}
+	if len(raw.ProxyProvider)+len(raw.RuleProvider)+len(geodata) > MaxResourceCount {
+		return plan, ErrConfigurationLimit
+	}
+	plan.Resources = append(plan.Resources, geodata...)
 	return plan, nil
 }
 
@@ -178,90 +184,6 @@ func validResourceHeader(key string, values []string) bool {
 		}
 	}
 	return http.CanonicalHeaderKey(key) != ""
-}
-
-// 主 App 下载后只提交固定目录内的资源，内核不会自行下载或修改运行快照。
-func CompileResourceConfiguration(content []byte, directory string) ([]byte, error) {
-	if !filepath.IsAbs(directory) {
-		return nil, ErrResource
-	}
-	plan, err := PlanResources(content)
-	if err != nil {
-		return nil, err
-	}
-	var document map[string]any
-	if err := yaml.Unmarshal(content, &document); err != nil {
-		return nil, ErrConfiguration
-	}
-	raw, err := readRawConfiguration(content)
-	if err != nil {
-		return nil, err
-	}
-	total, expandedRuleBytes := 0, 0
-	for _, request := range plan.Resources {
-		resourceDirectory := filepath.Join(directory, "resources")
-		stat, err := os.Lstat(resourceDirectory)
-		if err != nil || !stat.IsDir() || stat.Mode()&os.ModeSymlink != 0 {
-			return nil, ErrResource
-		}
-		filename := filepath.Join(resourceDirectory, request.Filename)
-		stat, err = os.Lstat(filename)
-		if err != nil || !stat.Mode().IsRegular() || stat.Size() < 1 || stat.Size() > int64(request.MaximumSize) {
-			return nil, ErrResource
-		}
-		file, err := os.Open(filename)
-		if err != nil {
-			return nil, ErrResource
-		}
-		resource, readErr := io.ReadAll(io.LimitReader(file, int64(request.MaximumSize)+1))
-		file.Close()
-		if readErr != nil || len(resource) == 0 || len(resource) > request.MaximumSize || len(resource) > MaxResourceTotal-total {
-			return nil, ErrResource
-		}
-		total += len(resource)
-		mapping := raw.ProxyProvider[request.Name]
-		if request.Kind == "rule" {
-			mapping = raw.RuleProvider[request.Name]
-		}
-		payload, err := resourcePayload(resource, request.Kind, mapping)
-		if err != nil {
-			return nil, err
-		}
-		// 合并前也限制规则展开总量，不能靠多个小压缩文件绕过准备内存边界。
-		if request.Kind == "rule" {
-			values, ok := payload.([]string)
-			if !ok {
-				return nil, ErrResource
-			}
-			for _, value := range values {
-				if len(value) > MaxConfigurationSize-expandedRuleBytes {
-					return nil, ErrConfigurationLimit
-				}
-				expandedRuleBytes += len(value)
-			}
-		}
-		for _, key := range []string{"url", "path", "header", "proxy", "interval", "size-limit", "age-secret-key", "path-in-bundle"} {
-			delete(mapping, key)
-		}
-		if request.Kind == "rule" && mapping["format"] == "mrs" {
-			mapping["format"] = "yaml"
-		}
-		mapping["type"], mapping["payload"] = "inline", payload
-	}
-	if raw.ProxyProvider != nil {
-		document["proxy-providers"] = raw.ProxyProvider
-	}
-	if raw.RuleProvider != nil {
-		document["rule-providers"] = raw.RuleProvider
-	}
-	compiled, err := yaml.Marshal(document)
-	if err != nil || len(compiled) > MaxConfigurationSize {
-		return nil, ErrConfigurationLimit
-	}
-	if _, err := ValidateConfiguration(compiled, directory); err != nil {
-		return nil, err
-	}
-	return compiled, nil
 }
 
 func resourcePayload(content []byte, kind string, mapping map[string]any) (any, error) {
@@ -338,33 +260,4 @@ func requirePreparedProviders(raw *config.RawConfig) error {
 		}
 	}
 	return nil
-}
-
-// Geo 数据库尚未进入资源事务，先拒绝引用，避免解析时隐式下载到临时目录。
-func unpreparedGeodata(node *yaml.Node, raw *config.RawConfig) bool {
-	if len(raw.DNS.Fallback) > 0 && (raw.DNS.FallbackFilter.GeoIP || len(raw.DNS.FallbackFilter.GeoSite) > 0) {
-		return true
-	}
-	visited := map[*yaml.Node]bool{}
-	var visit func(*yaml.Node) bool
-	visit = func(current *yaml.Node) bool {
-		if visited[current] {
-			return false
-		}
-		visited[current] = true
-		upper := strings.ToUpper(strings.TrimSpace(current.Value))
-		if current.Kind == yaml.ScalarNode && (strings.HasPrefix(upper, "GEOSITE:") || strings.HasPrefix(upper, "GEOIP:") || strings.HasPrefix(upper, "IP-ASN:") || strings.Contains(upper, "GEOSITE,") || strings.Contains(upper, "GEOIP,") || strings.Contains(upper, "IP-ASN,")) {
-			return true
-		}
-		if current.Alias != nil && visit(current.Alias) {
-			return true
-		}
-		for _, child := range current.Content {
-			if visit(child) {
-				return true
-			}
-		}
-		return false
-	}
-	return visit(node)
 }

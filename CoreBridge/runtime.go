@@ -28,6 +28,7 @@ type Runtime struct {
 	flow           *PacketFlow
 	stack          tun.Stack
 	packetSession  *tunnel.PacketSession
+	geo            *geoScope
 	configuration  *config.Config
 	changes        []string
 	controlContext context.Context
@@ -44,7 +45,8 @@ func ValidateConfiguration(content []byte, directory string) ([]string, error) {
 	if activeRuntime != nil {
 		return nil, ErrAlreadyRunning
 	}
-	parsed, changes, err := prepareConfiguration(content, directory, "")
+	parsed, scope, changes, err := prepareConfiguration(content, directory, "")
+	defer scope.close()
 	if parsed != nil {
 		closeConfiguration(parsed)
 	}
@@ -80,16 +82,19 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 			packetSession.StopAndWait()
 		}
 	}()
-	cfg, changes, err := prepareConfiguration(content, directory, outboundInterface)
-	if err != nil {
-		return nil, err
-	}
+	cfg, scope, changes, err := prepareConfiguration(content, directory, outboundInterface)
 	defer func() {
 		if !committed {
 			packetSession.StopAndWait()
-			closeConfiguration(cfg)
+			if cfg != nil {
+				closeConfiguration(cfg)
+			}
+			scope.close()
 		}
 	}()
+	if err != nil {
+		return nil, err
+	}
 	flow, err := NewPacketFlow(256)
 	if err != nil {
 		return nil, err
@@ -99,7 +104,7 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 		flow.Close()
 		return nil, err
 	}
-	executor.ApplyConfig(cfg, true)
+	applyCoreConfiguration(cfg)
 	if err = stack.Start(); err != nil {
 		packetSession.Cancel()
 		flow.Close()
@@ -110,7 +115,7 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 		return nil, err
 	}
 	controlContext, controlCancel := context.WithCancel(packetSession.Context())
-	runtime := &Runtime{logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes}
+	runtime := &Runtime{geo: scope, logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes}
 	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
 	journal.append(L.INFO, "runtimeReady", "none")
 	activeRuntime = runtime
@@ -148,6 +153,7 @@ func (r *Runtime) Stop() error {
 	resolver.ResetConnection()
 	executor.Shutdown()
 	closeConfiguration(r.configuration)
+	r.geo.close()
 	r.logs.stop()
 	activeRuntime = nil
 	return err

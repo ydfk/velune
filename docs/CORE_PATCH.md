@@ -1,6 +1,6 @@
 # ADR：Mihomo 必要并发修复
 
-更新：2026-12-13。状态：固定上游 v1.19.34，六份必要补丁已应用并通过竞争检测，原四份补丁字节保持不变。当前产物不能描述为“零修改内核”。
+更新：2026-12-13。状态：固定上游 v1.19.34，七份必要补丁已应用；原六份补丁字节与 v0.42 保持不变。当前产物不能描述为“零修改内核”。
 
 ## 问题与证据
 
@@ -41,10 +41,15 @@ QUIC 的自定义根信任顺序在桥接层通过公开 ca 接口修正，无�
 
 四种加密上游的查询/缓存、明确证书拒绝、握手与响应挂起时停止重启均通过，含模拟器实际 DNS 包；原始失败、五轮重复和边界见[加密 DNS 阶段记录](ENCRYPTED_DNS_AND_DOT_DRAIN.md)。补丁仍为六份，0001–0005 字节与 v0.40 相同。
 
+### Geo 读取器所有权（v0.43）
+
+原 Reload 不关闭旧 MMDB，ASN 懒加载失败会终止进程。[0007 补丁](../patches/mihomo/0007-embedded-mmdb-readers.patch) 仅追加可选 BindReaders，接受桥接已验证读取器，拒绝活跃覆盖，返回唯一且幂等的释放函数；原懒加载实现保持。桥接在旧会话排空后释放并清空缓存、删除目录，退休 release 不影响新绑定。详见 [Geo 实施记录](GEO_RESOURCE_PREPARATION.md)。
+
 ## 固定上游与校验边界
 
 | 文件 | 未修改上游 SHA-256 |
 | --- | --- |
+| component/mmdb/mmdb.go | dbd44b54b7cf672e80f9c2d229ecd5a4e0441b1a1e2fd74cf6fd07c059f75c63 |
 | log/log.go | 5ed821bf17536b7a012506baa1fe00550451c81b7f36e291799234ccdd7940df |
 | tunnel/tunnel.go | bd0818dddd04779aad3f078819b3ca050bd8bdce29ba57e5a377770539278596 |
 | adapter/outboundgroup/selector.go | db50ca838305e1fef4cad4b1d2a070b7043af6a61ef1192bf5516cb9553b6019 |
@@ -63,7 +68,7 @@ scripts/core_patches.py 及 core_packet_session_patch.py 记录每个文件的�
 4. 在 .build/core-source 生成独立副本，比较全部文件摘要；只有列出的补丁可以不同。
 5. 通过独立 modfile 构建，不修改 Go 模块缓存或原始研究检出。
 
-构建清单列出全部六份 patch 的哈希与产物哈希。任何上游源文件、替换条件或补丁内容发生未审查变化，构建都会拒绝继续。没有删除、跳过或放宽原始源码哈希检查。
+构建清单列出全部七份 patch 的哈希与产物哈希。任何上游源文件、替换条件或补丁内容发生未审查变化，构建都会拒绝继续。没有删除、跳过或放宽原始源码哈希检查。
 
 ## 验证与撤回
 

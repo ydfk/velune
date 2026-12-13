@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ResourceDescriptor: Codable, Equatable, Identifiable, Sendable {
-    public enum Kind: String, Codable, Sendable { case proxy, rule }
+    public enum Kind: String, Codable, Sendable { case proxy, rule, geodata }
     public enum Source: String, Codable, Sendable { case http, file, inline }
     public let id: String
     public let kind: Kind
@@ -18,12 +18,25 @@ public struct ResourceDescriptor: Codable, Equatable, Identifiable, Sendable {
         }.joined()
     }
     var isValid: Bool {
+        guard SnapshotResources.accepts(id), !name.isEmpty, name.utf8.count <= 512,
+              !name.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\0" }) else { return false }
+        if kind == .geodata {
+            let formats = ["GeoSite.dat": "dat", "GeoIP.dat": "dat", "Country.mmdb": "mmdb", "ASN.mmdb": "mmdb"]
+            let names = ["GeoSite.dat": "geosite", "GeoIP.dat": "geoip", "Country.mmdb": "mmdb", "ASN.mmdb": "asn"]
+            guard let key = names[name], id == SnapshotReader.digest(Data(("geodata\0" + key).utf8)) + ".dat" else { return false }
+            return RuntimeResourceStager.geodataFilenames.contains(id) && formats[name] == format && behavior.isEmpty &&
+                sourceType != .inline && declaredInlineCount == nil && preparedPayloadCount == nil
+        }
         let ruleFormat = ["yaml", "text"].contains(format) ||
             (format == "mrs" && sourceType != .inline && ["domain", "ipcidr"].contains(behavior))
-        return SnapshotResources.accepts(id) && !name.isEmpty && name.utf8.count <= 512 && !name.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\0" }) &&
-            (kind == .proxy ? format == "yaml" && behavior.isEmpty : ruleFormat && ["domain", "ipcidr", "classical"].contains(behavior)) &&
-            (sourceType == .inline ? declaredInlineCount.map { $0 >= 0 } == true : declaredInlineCount == nil) && preparedPayloadCount.map { $0 >= 0 } != false
+        return (kind == .proxy ? format == "yaml" && behavior.isEmpty : ruleFormat && ["domain", "ipcidr", "classical"].contains(behavior)) &&
+            (sourceType == .inline ? declaredInlineCount.map { $0 >= 0 } == true : declaredInlineCount == nil) &&
+            preparedPayloadCount.map { $0 >= 0 } != false
     }
+    func matchesPreparation(_ prepared: Bool) -> Bool {
+        kind == .geodata ? preparedPayloadCount == nil : (preparedPayloadCount != nil) == prepared
+    }
+
 }
 public struct ResourceMetadataCatalog: Codable, Equatable, Sendable {
     public static let maximumBytes = 256 * 1024
@@ -31,7 +44,7 @@ public struct ResourceMetadataCatalog: Codable, Equatable, Sendable {
     public let providers: [ResourceDescriptor]
     public func validate(prepared: Bool) throws {
         guard schemaVersion == 1, providers.count <= 64, Set(providers.map(\.id)).count == providers.count,
-              providers.allSatisfy({ $0.isValid && ($0.preparedPayloadCount != nil) == prepared }) else { throw PreparationCacheError.invalidEntry }
+              providers.allSatisfy({ $0.isValid && $0.matchesPreparation(prepared) }) else { throw PreparationCacheError.invalidEntry }
     }
 }
 public struct ResourceFileSummary: Equatable, Sendable {
@@ -63,7 +76,7 @@ public struct ProfileResourceInventory: Equatable, Sendable {
               preparedAt.map({ $0 >= Date(timeIntervalSince1970: 0) && $0 <= Date.distantFuture }) != false else { throw PreparationCacheError.invalidEntry }
         var bytes = 0
         for entry in entries {
-            guard entry.descriptor.isValid, (entry.descriptor.preparedPayloadCount != nil) == (preparedAt != nil) else { throw PreparationCacheError.invalidEntry }
+            guard entry.descriptor.isValid, entry.descriptor.matchesPreparation(preparedAt != nil) else { throw PreparationCacheError.invalidEntry }
             if let file = entry.file {
                 guard preparedAt != nil, entry.descriptor.sourceType != .inline, file.byteCount > 0,
                       file.byteCount <= SnapshotResources.maximumFileSize, file.byteCount <= SnapshotResources.maximumTotalSize - bytes,

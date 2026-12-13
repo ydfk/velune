@@ -1,0 +1,3 @@
+PASS: Swift → C → Go → Mihomo packet stack (audited concurrency patches)
+PASS: authenticated profile encryption round-trip
+PASS: configuration load, timeout, stop and restart through C ABI

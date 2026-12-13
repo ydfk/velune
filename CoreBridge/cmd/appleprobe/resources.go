@@ -64,3 +64,19 @@ func VeluneCompileResources(content *C.char, length C.int32_t, directory *C.char
 	}
 	return copyResourceResult(compiled, output, capacity)
 }
+
+//export VelunePlanResourcesWithInputs
+func VelunePlanResourcesWithInputs(content *C.char, length C.int32_t, directory *C.char, output *C.char, capacity C.int32_t) C.int32_t {
+	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil || capacity < 1 || capacity > 1024*1024 {
+		return -1
+	}
+	plan, err := bridge.PlanResourcesWithInputs(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory))
+	if err != nil {
+		return resourceFailure(err)
+	}
+	encoded, err := json.Marshal(plan)
+	if err != nil {
+		return -1
+	}
+	return copyResourceResult(encoded, output, capacity)
+}

@@ -1,0 +1,12 @@
+source: /private/tmp/velune-v043-geodata-fuzz-first.jsonl
+sha256: 5e73803cb37a3b9537a075040b3b29fed623fdda3b4b90d9e51aa62bcebfb059
+=== RUN   FuzzGeoBinaryBoundaries
+fuzz: elapsed: 0s, gathering baseline coverage: 0/4 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 4/4 completed, now fuzzing with 2 workers
+fuzz: elapsed: 3s, execs: 25190 (8396/sec), new interesting: 6 (total: 10)
+fuzz: elapsed: 6s, execs: 68123 (14311/sec), new interesting: 9 (total: 13)
+fuzz: elapsed: 9s, execs: 97618 (9832/sec), new interesting: 14 (total: 18)
+fuzz: elapsed: 9s, execs: 97618 (0/sec), new interesting: 14 (total: 18)
+--- PASS: FuzzGeoBinaryBoundaries (9.00s)
+PASS
+ok  	velune.local/corebridge	9.752s

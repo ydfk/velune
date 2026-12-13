@@ -36,6 +36,9 @@ struct ProfileResourceDetailView: View {
             Section {
                 if let time = snapshot.preparedAt {
                     LabeledContent("准备时间", value: time.formatted())
+                    if snapshot.entry.descriptor.kind == .geodata {
+                        Text("数据库已校验").accessibilityIdentifier("resource-database-prepared")
+                    }
                     if let count = snapshot.entry.descriptor.preparedPayloadCount {
                         LabeledContent("冻结内容条目", value: count.formatted()).accessibilityIdentifier("resource-frozen-count")
                     }
@@ -46,14 +49,14 @@ struct ProfileResourceDetailView: View {
                     Text("SHA-256").font(.caption).foregroundStyle(.secondary)
                     Text(file.digest).font(.body.monospaced()).textSelection(.enabled).accessibilityIdentifier("resource-file-digest")
                 } else if snapshot.entry.descriptor.sourceType == .inline { Text("内容随配置内联保存，没有独立下载文件。").foregroundStyle(.secondary) }
-            } header: { Text("准备内容") } footer: { Text("条目数来自声明或冻结内容，内核可能合并重复项；这不是命中统计；已准备的规则内容可从独立条目页面只读查看。下载地址、请求头和本地来源路径不在这份清单中。") }
+            } header: { Text("准备内容") } footer: { Text(snapshot.entry.descriptor.kind == .geodata ? "数据库用于 Geo 规则与 DNS 条件，保留原始二进制；此页不展开数据库记录。更新后重新连接才会使用新结果。下载地址不在这份清单中。" : "条目数来自声明或冻结内容，内核可能合并重复项；这不是命中统计；已准备的规则内容可从独立条目页面只读查看。下载地址、请求头和本地来源路径不在这份清单中。") }
         }.formStyle(.grouped).navigationTitle("资源详情")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
     }
     private var formatTitle: String {
-        switch snapshot.entry.descriptor.format { case "mrs": "MRS"; case "text": "文本"; default: "YAML" }
+        switch snapshot.entry.descriptor.format { case "dat": "DAT"; case "mmdb": "MMDB"; case "mrs": "MRS"; case "text": "文本"; default: "YAML" }
     }
     private var behaviorTitle: String {
         switch snapshot.entry.descriptor.behavior { case "domain": "域名"; case "ipcidr": "IP 网段"; case "classical": "完整规则"; default: "未提供" }

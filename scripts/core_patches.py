@@ -104,3 +104,6 @@ PATCH_RULES.append({'source': 'transport/tuic/v5/packet.go',
 from core_packet_session_patch import PACKET_SESSION_PATCH, PACKET_SESSION_DNS_PATCHES
 PATCH_RULES.append(PACKET_SESSION_PATCH)
 PATCH_RULES.extend(PACKET_SESSION_DNS_PATCHES)
+
+from core_geo_patch import GEO_READER_PATCH
+PATCH_RULES.append(GEO_READER_PATCH)

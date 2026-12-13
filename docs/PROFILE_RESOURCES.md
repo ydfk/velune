@@ -56,3 +56,8 @@ v0.30，2026-12-12。对应 F09 / P3-02、P5-03 的 provider 资源清单与手�
 v0.30 没有新增产品位图；该阶段截图只是未修改的 XCTest 验证附件，来源见机器记录。后续规则成员与附件服务进度见上文链接；文件选择、MRS/Geo 和真实设备验收继续待办。
 
 独立完成审阅结论为 [ship](evidence/v030-finish-review.md)，仅覆盖上述 iPhone 原生资源界面；不扩展为全平台、完整辅助功能或真实隧道验收。
+
+
+## v0.43 Geo 进展
+
+[Geo 资源准备](GEO_RESOURCE_PREPARATION.md)现已复用相同事务、缓存和下次连接边界。数据库显示独立类别、DAT/MMDB、校验状态及真实大小/摘要，不冒充 provider 条目数，也不提供数据库成员入口；外部 classical 的隐藏依赖准备后补入清单。最多64份资源由 provider 与数据库共同计入。iPhone 明暗和最大字号最终32张原图获独立 [ship 审阅](evidence/v043-finish-review.md)，具体分批测试和失败历史见实施记录；不扩展为 Mac 视觉、完整辅助功能或真实 TUN 验收。

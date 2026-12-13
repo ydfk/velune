@@ -42,7 +42,8 @@ func payloadCount(value any) (int, bool) {
 
 // 只导出白名单元数据；不输出资源 URL/请求头/本机路径，也不建立 provider 或下载。
 func DescribeResources(source, compiled []byte) ([]byte, error) {
-	if _, err := PlanResources(source); err != nil {
+	sourcePlan, err := PlanResources(source)
+	if err != nil {
 		return nil, err
 	}
 	raw, err := readRawConfiguration(source)
@@ -106,6 +107,36 @@ func DescribeResources(source, compiled []byte) ([]byte, error) {
 			}
 			inventory.Providers = append(inventory.Providers, value)
 		}
+	}
+	geoRequests := []ResourceRequest{}
+	for _, request := range sourcePlan.Resources {
+		if request.Kind == "geodata" {
+			geoRequests = append(geoRequests, request)
+		}
+	}
+	if prepared != nil {
+		geoRequests, err = geoResourceRequests(compiled, prepared)
+		if err != nil {
+			return nil, err
+		}
+	}
+	sourceMarker, err := decodeGeoManifest(source)
+	if err != nil {
+		return nil, err
+	}
+	for _, request := range geoRequests {
+		format := "dat"
+		if request.Name == "mmdb" || request.Name == "asn" {
+			format = "mmdb"
+		}
+		sourceType := "http"
+		if sourceMarker != nil {
+			sourceType = "file"
+		}
+		inventory.Providers = append(inventory.Providers, ResourceDescriptor{ID: request.Filename, Kind: "geodata", Name: geoCanonicalNames[request.Name], SourceType: sourceType, Format: format, Behavior: ""})
+	}
+	if len(inventory.Providers) > MaxResourceCount {
+		return nil, ErrConfigurationLimit
 	}
 	encoded, err := json.Marshal(inventory)
 	if err != nil {

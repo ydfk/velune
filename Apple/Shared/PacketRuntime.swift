@@ -20,26 +20,39 @@ enum PacketRuntimeError: Error, LocalizedError {
 final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
     private let handle: UInt64
 
-    init(configuration: Data, directory: URL, outboundInterface: String) throws {
-        guard !configuration.isEmpty, configuration.count <= 4 * 1024 * 1024 else {
-            throw PacketRuntimeError.invalidConfiguration
-        }
-        var identifier: UInt64 = 0
-        let code = configuration.withUnsafeBytes { bytes in
-            directory.path.withCString { path in
-                outboundInterface.withCString { interface in
-                    VeluneRuntimeStart(
-                        bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
-                        Int32(bytes.count), path, interface, &identifier
-                    )
+    private let ownedDirectory: URL?
+
+    init(configuration: Data, directory: URL, outboundInterface: String,
+         resources: [SnapshotResource] = [], resourceLocations: [SnapshotResourceLocation] = []) throws {
+        guard !configuration.isEmpty, configuration.count <= 4 * 1024 * 1024 else { throw PacketRuntimeError.invalidConfiguration }
+        let memoryGeo = resources.contains { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
+        let locatedGeo = resourceLocations.contains { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
+        guard !memoryGeo || !locatedGeo else { throw PacketRuntimeError.invalidConfiguration }
+        let owned = memoryGeo || locatedGeo ? directory.appendingPathComponent("geo-runtime-" + UUID().uuidString) : nil
+        let workspace = owned ?? directory
+        do {
+            if memoryGeo { try RuntimeResourceStager.stage(resources, in: workspace) }
+            if locatedGeo { try RuntimeResourceStager.stage(resourceLocations, in: workspace) }
+            var identifier: UInt64 = 0
+            let code = configuration.withUnsafeBytes { bytes in
+                workspace.path.withCString { path in
+                    outboundInterface.withCString { interface in
+                        VeluneRuntimeStart(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
+                                           Int32(bytes.count), path, interface, &identifier)
+                    }
                 }
             }
-        }
-        guard code == 0 else {
-            if code == 3 { throw PacketRuntimeError.alreadyRunning }
+            guard code == 0 else {
+                if code == 3 { throw PacketRuntimeError.alreadyRunning }
+                throw PacketRuntimeError.invalidConfiguration
+            }
+            handle = identifier
+            ownedDirectory = owned
+        } catch {
+            if let owned { try? FileManager.default.removeItem(at: owned) }
+            if let runtime = error as? PacketRuntimeError { throw runtime }
             throw PacketRuntimeError.invalidConfiguration
         }
-        handle = identifier
     }
 
     @discardableResult
@@ -66,7 +79,10 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
 
     var dnsReady: Bool { VeluneRuntimeDNSReady(handle) == 1 }
 
-    func stop() { _ = VeluneRuntimeStop(handle) }
+    func stop() {
+        _ = VeluneRuntimeStop(handle)
+        if let ownedDirectory { try? FileManager.default.removeItem(at: ownedDirectory) }
+    }
 
     deinit { stop() }
 }

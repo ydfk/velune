@@ -1,0 +1,41 @@
+{
+  "releaseID": 479433375,
+  "publishedAt": "2026-12-12T11:57:12Z",
+  "assets": [
+    {
+      "name": "country.mmdb",
+      "bytes": 7653832,
+      "sha256": "c03dce77031b24ae3fe1aa1c2206cedf8cbbbd0b563002f6e83f71d72a8584aa",
+      "assetID": 869920081,
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb"
+    },
+    {
+      "name": "geoip.dat",
+      "bytes": 16644992,
+      "sha256": "51f2d65dc6427334235b09e1477963c087241d25f0c16bbf9da744d1f4b51013",
+      "assetID": 869920190,
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat"
+    },
+    {
+      "name": "geoip.metadb",
+      "bytes": 8518834,
+      "sha256": "90cf2cee77ab8202d4315491f9f85d7f8c6a1861907bf21ba9799d27df6010ba",
+      "assetID": 869920231,
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"
+    },
+    {
+      "name": "GeoLite2-ASN.mmdb",
+      "bytes": 9076527,
+      "sha256": "e8cede591d160c88646a255db7f25da9088bbc9fcf8a3301425e375da07f462b",
+      "assetID": 869920006,
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+    },
+    {
+      "name": "geosite.dat",
+      "bytes": 4375397,
+      "sha256": "abd006f37ee36c8fb3c3ea0b6ca1c5770a641798c1e38775cf5886942ed43d7f",
+      "assetID": 869920321,
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
+    }
+  ]
+}

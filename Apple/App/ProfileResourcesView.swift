@@ -57,7 +57,7 @@ struct ProfileResourcesView: View {
             if controller.updated { Section { Text("资源已准备，重新连接后才会使用新结果。").foregroundStyle(.secondary).accessibilityIdentifier("resource-updated") } }
             if let inventory = controller.inventory {
                 if inventory.entries.isEmpty {
-                    Section { ContentUnavailableView("未声明节点或规则资源", systemImage: "shippingbox", description: Text("地理数据库引用不在此清单中。")) }
+                    Section { ContentUnavailableView("未发现外部或内联资源", systemImage: "shippingbox", description: Text("准备时会继续检查外部规则中的数据库依赖。")) }
                 } else {
                     Section("资源") {
                         ForEach(inventory.entries.filter { query.isEmpty || $0.descriptor.name.localizedCaseInsensitiveContains(query) }) { entry in
@@ -68,7 +68,7 @@ struct ProfileResourcesView: View {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(entry.descriptor.displayName)
                                     Text(entry.descriptor.kind.title + " · " + entry.descriptor.sourceType.title).font(.caption).foregroundStyle(.secondary)
-                                    Text(entry.descriptor.preparedPayloadCount.map { "准备内容：\($0.formatted()) 条" } ?? "尚无准备内容计数").font(.caption).foregroundStyle(.secondary)
+                                    Text(entry.descriptor.kind == .geodata ? (entry.file == nil ? "数据库尚未准备" : "数据库已校验") : (entry.descriptor.preparedPayloadCount.map { "准备内容：\($0.formatted()) 条" } ?? "尚无准备内容计数")).font(.caption).foregroundStyle(.secondary)
                                 }.padding(.vertical, 3)
                             }.accessibilityIdentifier("profile-resource-" + entry.id)
                         }
@@ -86,7 +86,7 @@ struct ProfileResourcesView: View {
 }
 
 extension ResourceDescriptor.Kind {
-    var title: String { self == .proxy ? "节点资源" : "规则资源" }
+    var title: String { switch self { case .proxy: "节点资源"; case .rule: "规则资源"; case .geodata: "Geo 数据库" } }
 }
 extension ResourceDescriptor.Source {
     var title: String { switch self { case .http: "远程下载"; case .file: "本地附件"; case .inline: "配置内联" } }

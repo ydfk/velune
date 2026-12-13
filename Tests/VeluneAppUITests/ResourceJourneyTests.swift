@@ -47,7 +47,7 @@ final class ResourceJourneyTests: XCTestCase {
     @MainActor func testConfigurationWithoutProviderShowsExplicitEmptyInventory() throws {
         let app = application(prepared: false); app.launchEnvironment["VELUNE_UI_TEST_RESOURCE_EMPTY"] = "1"
         app.launch(); try open(app)
-        let empty = app.staticTexts["未声明节点或规则资源"]; try reveal(empty, app: app); XCTAssertTrue(empty.exists); app.swipeUp(); capture(app, "Resources empty inventory")
+        let empty = app.staticTexts["未发现外部或内联资源"]; try reveal(empty, app: app); XCTAssertTrue(empty.exists); app.swipeUp(); capture(app, "Resources empty inventory")
     }
     @MainActor private func application(prepared: Bool) -> XCUIApplication {
         let app = XCUIApplication(); app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString

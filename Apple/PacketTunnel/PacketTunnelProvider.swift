@@ -43,7 +43,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             let runtime = try PacketRuntime(
                 configuration: content,
                 directory: container.appendingPathComponent("runtime", isDirectory: true),
-                outboundInterface: interface
+                outboundInterface: interface, resourceLocations: snapshot.runtimeResources
             )
             guard runtime.dnsReady else { runtime.stop(); throw PacketRuntimeError.invalidConfiguration }
             pendingRuntime = runtime

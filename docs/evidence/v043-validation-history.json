@@ -1,0 +1,526 @@
+[
+  {
+    "path": "/private/tmp/velune-v043-geo-dns-first.jsonl",
+    "sha256": "903e5689884ed2517925f52663a991dfc77ee9c507bba37fbdf1451e5a9b51f7",
+    "topLevel": [
+      {
+        "test": "TestGeoDNSPolicyAndFallbackUsePreparedDatabases",
+        "result": "pass",
+        "elapsed": 0.09
+      }
+    ],
+    "regularTopLevelPassed": 1,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 24,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 1.714
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-integration-race-first.jsonl",
+    "sha256": "d1d991991f65656875680df2bbddbd7f29fb3399a1433d7a8b90e38716d71918",
+    "topLevel": [
+      {
+        "test": "TestGeoDependenciesIncludeLogicalDNSAndLateClassicalRules",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestGeoManifestAndStagedBytesRejectTamperingWithoutLeakingScopes",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestEmbeddedMMDBOwnershipRejectsBusyAndRetiredRelease",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoPlanningDefaultsRemainIndependentOfActiveDATMode",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      }
+    ],
+    "regularTopLevelPassed": 11,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 16,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 1.944
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-metadata-first.jsonl",
+    "sha256": "6e94ff9db7f982b727735bafd29bcfcaa43a746985799ba950944a233c4055cd",
+    "topLevel": [
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceInventoryIncludesInlineAndExternalWithoutSensitiveFields",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceInventoryFrozenCountsRequireMatchingInlineProviders",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestMRSPreparationFreezesCanonicalRulesAndInventory",
+        "result": "pass",
+        "elapsed": 0.03
+      }
+    ],
+    "regularTopLevelPassed": 6,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 1.83
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-public-confirmation.jsonl",
+    "sha256": "4b5b833b62b11e5e1a50235d9bac36fcfcd9e32631c5d941908d41db6c63a39a",
+    "topLevel": [
+      {
+        "test": "TestGeoPublishedAssetsFromExplicitDirectory",
+        "result": "pass",
+        "elapsed": 1.09
+      }
+    ],
+    "regularTopLevelPassed": 1,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 2.713
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-public-diagnostics.jsonl",
+    "sha256": "9628c50c8c81d89a1541aff57545e5a631adf407d0e7cf997b47f1a1fd0ead49",
+    "topLevel": [
+      {
+        "test": "TestGeoPublishedAssetsFromExplicitDirectory",
+        "result": "fail",
+        "elapsed": 0.06
+      }
+    ],
+    "regularTopLevelPassed": 0,
+    "fuzzTopLevelPassed": 0,
+    "failures": [
+      "TestGeoPublishedAssetsFromExplicitDirectory/geoip.metadb",
+      "TestGeoPublishedAssetsFromExplicitDirectory/country.mmdb",
+      "TestGeoPublishedAssetsFromExplicitDirectory/GeoLite2-ASN.mmdb",
+      "TestGeoPublishedAssetsFromExplicitDirectory",
+      "velune.local/corebridge"
+    ],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "fail",
+        "elapsed": 0.603
+      }
+    ],
+    "diagnostics": [
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory/geoip.metadb (0.00s)",
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory/country.mmdb (0.00s)",
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory/GeoLite2-ASN.mmdb (0.00s)",
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory (0.06s)"
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-public-first.jsonl",
+    "sha256": "a9f3d4f227bbe41d871f0726a9f4c6b9084a231225d5638cbfc245911e8ad3b6",
+    "topLevel": [
+      {
+        "test": "TestGeoPublishedAssetsFromExplicitDirectory",
+        "result": "fail",
+        "elapsed": 0.42
+      }
+    ],
+    "regularTopLevelPassed": 0,
+    "fuzzTopLevelPassed": 0,
+    "failures": [
+      "TestGeoPublishedAssetsFromExplicitDirectory/geoip.metadb",
+      "TestGeoPublishedAssetsFromExplicitDirectory/country.mmdb",
+      "TestGeoPublishedAssetsFromExplicitDirectory/GeoLite2-ASN.mmdb",
+      "TestGeoPublishedAssetsFromExplicitDirectory",
+      "velune.local/corebridge"
+    ],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "fail",
+        "elapsed": 1.066
+      }
+    ],
+    "diagnostics": [
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory/geoip.metadb (0.01s)",
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory/country.mmdb (0.00s)",
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory/GeoLite2-ASN.mmdb (0.01s)",
+      "--- FAIL: TestGeoPublishedAssetsFromExplicitDirectory (0.42s)"
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-runtime-first.jsonl",
+    "sha256": "a68b8e3af693fb30df0c375628835d0891215b1738b5f48870d91087d14b7afe",
+    "topLevel": [
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.04
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      }
+    ],
+    "regularTopLevelPassed": 7,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 16,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 0.614
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-scope-confirmation.jsonl",
+    "sha256": "e24bfa957be63debf52e115ffbd885b86681bcd5969562532d8d263ce445dbb7",
+    "topLevel": [
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestMRSPreparationFreezesCanonicalRulesAndInventory",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestResourcePlanAndFrozenRuntimeTraffic",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestRuntimeExclusivityAndRestart",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestInvalidParsedConfigurationThenRestart",
+        "result": "pass",
+        "elapsed": 0.02
+      }
+    ],
+    "regularTopLevelPassed": 8,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 2.623
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-scope-first.jsonl",
+    "sha256": "5458f4208bcc68d1aeea5038f7ef96f24f0a4ff0099c247ee1327bc01f2a3f8d",
+    "topLevel": [],
+    "regularTopLevelPassed": 0,
+    "fuzzTopLevelPassed": 0,
+    "failures": [
+      "velune.local/corebridge"
+    ],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "fail",
+        "elapsed": 0
+      }
+    ],
+    "diagnostics": [
+      "./geodata_plan.go:99:27: raw.Rules undefined (type *\"github.com/metacubex/mihomo/config\".RawConfig has no field or method Rules)",
+      "FAIL\tvelune.local/corebridge [build failed]"
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-validation-depth.jsonl",
+    "sha256": "b15e7f8220d0a169292b6735c1d6141605b509a8db1fe626b05b1c035bf0a2da",
+    "topLevel": [
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      }
+    ],
+    "regularTopLevelPassed": 4,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 1.6360000000000001
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-validation-first.jsonl",
+    "sha256": "6c877b127871ac175dbd86fa6347aa9e6db50c49ba3c30c7af9aaf827508469b",
+    "topLevel": [],
+    "regularTopLevelPassed": 0,
+    "fuzzTopLevelPassed": 0,
+    "failures": [
+      "velune.local/corebridge"
+    ],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "fail",
+        "elapsed": 0
+      }
+    ],
+    "diagnostics": []
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-validation-second.jsonl",
+    "sha256": "71d35824745701e548e8a4c373f7cb74aae68ddbc6944d0cd49668c9b5d01ce9",
+    "topLevel": [
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "fail",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      }
+    ],
+    "regularTopLevelPassed": 2,
+    "fuzzTopLevelPassed": 0,
+    "failures": [
+      "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes/GeoLite2-ASN",
+      "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+      "velune.local/corebridge"
+    ],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "fail",
+        "elapsed": 0.714
+      }
+    ],
+    "diagnostics": [
+      "--- FAIL: TestGeoBinaryValidationAcceptsPinnedDatabaseShapes/GeoLite2-ASN (0.00s)",
+      "--- FAIL: TestGeoBinaryValidationAcceptsPinnedDatabaseShapes (0.00s)"
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v043-geo-validation-third.jsonl",
+    "sha256": "1476256ce06fbcb406efac524df489da363244e183add9f3434a9623149a91b8",
+    "topLevel": [
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      }
+    ],
+    "regularTopLevelPassed": 3,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 0,
+    "dnsPassed": 0,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 1.6400000000000001
+      }
+    ],
+    "diagnostics": []
+  }
+]

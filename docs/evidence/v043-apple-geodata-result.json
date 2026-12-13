@@ -1,0 +1,100 @@
+{
+  "cases" : [
+    {
+      "assetNames" : [
+        "GeoSite.dat"
+      ],
+      "byteCounts" : [
+        92
+      ],
+      "catalogBuilt" : true,
+      "coreStarted" : true,
+      "corruptCandidateRetainedCache" : true,
+      "digests" : [
+        "d8ed3be901cf9e0c6e26b50cb24f8ecf2e8b8628b90f60992e05b6f6a4f19a21"
+      ],
+      "name" : "geosite",
+      "privateDirectoryRemoved" : true,
+      "snapshotStreamed" : true,
+      "twoPhaseDiscovery" : false
+    },
+    {
+      "assetNames" : [
+        "GeoIP.dat"
+      ],
+      "byteCounts" : [
+        71
+      ],
+      "catalogBuilt" : true,
+      "coreStarted" : true,
+      "corruptCandidateRetainedCache" : true,
+      "digests" : [
+        "54999ef65ceae8809ef02926488d47ea49830943a2e91ee9e5f34658f1c510c2"
+      ],
+      "name" : "geoip",
+      "privateDirectoryRemoved" : true,
+      "snapshotStreamed" : true,
+      "twoPhaseDiscovery" : false
+    },
+    {
+      "assetNames" : [
+        "Country.mmdb"
+      ],
+      "byteCounts" : [
+        226
+      ],
+      "catalogBuilt" : true,
+      "coreStarted" : true,
+      "corruptCandidateRetainedCache" : true,
+      "digests" : [
+        "675f3865513a140b5d4744fceeb33792e4eee36b28e1cbdffe961e873acbf5f5"
+      ],
+      "name" : "mmdb",
+      "privateDirectoryRemoved" : true,
+      "snapshotStreamed" : true,
+      "twoPhaseDiscovery" : false
+    },
+    {
+      "assetNames" : [
+        "ASN.mmdb"
+      ],
+      "byteCounts" : [
+        296
+      ],
+      "catalogBuilt" : true,
+      "coreStarted" : true,
+      "corruptCandidateRetainedCache" : true,
+      "digests" : [
+        "4c73753d8b67ddf3b73e8680ffccb6e40bac1c6b681ae8b517677ae66fa8ad65"
+      ],
+      "name" : "asn",
+      "privateDirectoryRemoved" : true,
+      "snapshotStreamed" : true,
+      "twoPhaseDiscovery" : false
+    },
+    {
+      "assetNames" : [
+        "GeoSite.dat",
+        "Country.mmdb"
+      ],
+      "byteCounts" : [
+        92,
+        226
+      ],
+      "catalogBuilt" : true,
+      "coreStarted" : true,
+      "corruptCandidateRetainedCache" : true,
+      "digests" : [
+        "d8ed3be901cf9e0c6e26b50cb24f8ecf2e8b8628b90f60992e05b6f6a4f19a21",
+        "675f3865513a140b5d4744fceeb33792e4eee36b28e1cbdffe961e873acbf5f5"
+      ],
+      "name" : "late-classical",
+      "privateDirectoryRemoved" : true,
+      "snapshotStreamed" : true,
+      "twoPhaseDiscovery" : true
+    }
+  ],
+  "passed" : true,
+  "schemaVersion" : 1,
+  "scope" : "apple-abi-geodata-preparation"
+}

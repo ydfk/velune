@@ -33,7 +33,8 @@ func BuildNodeCatalog(content []byte, directory string) ([]byte, error) {
 	if activeRuntime != nil {
 		return nil, ErrAlreadyRunning
 	}
-	parsed, _, err := prepareConfiguration(content, directory, "")
+	parsed, scope, _, err := prepareConfiguration(content, directory, "")
+	defer scope.close()
 	if err != nil {
 		return nil, err
 	}

@@ -68,30 +68,39 @@ func readRawConfiguration(content []byte) (*config.RawConfig, error) {
 		return nil, ErrConfiguration
 	}
 
+	geoSettingsMutex.RLock()
 	raw, err := config.UnmarshalRawConfig(content)
+	geoSettingsMutex.RUnlock()
 	if err != nil {
 		return nil, ErrConfiguration
 	}
-	if unpreparedGeodata(&node, raw) {
-		return nil, ErrGeodataRequired
+	// 上游默认值读取进程 Geo 模式；未声明的配置固定采用初始默认 false，避免继承另一份资料。
+	var flags struct {
+		Mode *bool `yaml:"geodata-mode"`
+	}
+	if node.Decode(&flags) != nil {
+		return nil, ErrConfiguration
+	}
+	if flags.Mode == nil {
+		raw.GeodataMode = false
 	}
 	return raw, nil
 }
 
-func prepareConfiguration(content []byte, directory, outboundInterface string) (*config.Config, []string, error) {
+func prepareConfiguration(content []byte, directory, outboundInterface string) (*config.Config, *geoScope, []string, error) {
 	if !filepath.IsAbs(directory) {
-		return nil, nil, ErrConfiguration
+		return nil, nil, nil, ErrConfiguration
 	}
 	raw, err := readRawConfiguration(content)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// 资源准备后转换为内嵌载荷，校验过程不触发 provider 下载。
 	if err := requirePreparedProviders(raw); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(raw.Listeners) != 0 || len(raw.Tunnels) != 0 || raw.IPTables.Enable {
-		return nil, nil, errors.New("additional inbounds are unsupported in Apple packet tunnels")
+		return nil, nil, nil, errors.New("additional inbounds are unsupported in Apple packet tunnels")
 	}
 	changes := []string{"tun: Apple packetFlow manages the virtual interface"}
 	if raw.Port != 0 || raw.MixedPort != 0 || raw.SocksPort != 0 || raw.RedirPort != 0 || raw.TProxyPort != 0 {
@@ -118,26 +127,31 @@ func prepareConfiguration(content []byte, directory, outboundInterface string) (
 	}
 	raw.DNS.Listen = ""
 	C.SetHomeDir(directory)
+	scope, err := prepareGeoScope(content, raw, directory)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// 作用域在调用者排空解析期间启动的工作之后释放，解析失败也返回所有权。
 	// QUIC 代理在解析时捕获证书池，必须先建立本次原文的信任范围。
 	ca.ResetCertificate()
 	for _, certificate := range raw.TLS.CustomTrustCert {
 		if ca.AddCertificate(certificate) != nil {
-			return nil, nil, ErrConfiguration
+			return nil, scope, nil, ErrConfiguration
 		}
 	}
-	parsed, err := config.ParseRawConfig(raw)
+	parsed, err := parseCoreConfiguration(raw)
 	if err != nil {
-		return nil, nil, ErrConfiguration
+		return nil, scope, nil, ErrConfiguration
 	}
 	for name, mapping := range raw.RuleProvider {
 		var payload []string
 		encoded, _ := yaml.Marshal(mapping["payload"])
 		if yaml.Unmarshal(encoded, &payload) != nil || parsed.RuleProviders[name].Count() != len(payload) {
 			closeConfiguration(parsed)
-			return nil, nil, ErrResource
+			return nil, scope, nil, ErrResource
 		}
 	}
-	return parsed, changes, nil
+	return parsed, scope, changes, nil
 }
 
 func init() { log.SetLevel(log.SILENT) }

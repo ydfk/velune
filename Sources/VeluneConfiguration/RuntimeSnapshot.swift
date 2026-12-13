@@ -30,8 +30,18 @@ public struct SnapshotConfiguration: Sendable, Equatable {
     public let revisionID: UUID
     public let yaml: Data
     public let sourceRevisionID: UUID?
+    public let runtimeResources: [SnapshotResourceLocation]
+    public init(profileID: UUID, revisionID: UUID, yaml: Data, sourceRevisionID: UUID? = nil,
+                runtimeResources: [SnapshotResourceLocation] = []) {
+        self.profileID = profileID; self.revisionID = revisionID; self.yaml = yaml
+        self.sourceRevisionID = sourceRevisionID; self.runtimeResources = runtimeResources
+    }
 }
 
+fileprivate struct ReadSnapshot {
+    let snapshot: RuntimeSnapshot
+    let locations: [SnapshotResourceLocation]
+}
 private struct SnapshotManifest: Codable {
     let schemaVersion: Int
     let profileID: UUID
@@ -55,22 +65,24 @@ public enum SnapshotReader {
         guard FileManager.default.fileExists(atPath: pointer.path) else {
             throw SnapshotError.missingActiveSnapshot
         }
-        return try readPointer(pointer, in: container)
+        return try readPointer(pointer, in: container).snapshot
     }
 
-    // 扩展仍验证全部资源，但不把原始资源同时载入内存；运行配置已冻结为 inline。
+    // 扩展验证全部资源而不同时载入原始字节；provider 已冻结，Geo 文件位置供流式暂存。
     public static func activeConfiguration(in container: URL) throws -> SnapshotConfiguration {
         let pointer = container.appendingPathComponent("active-snapshot.json")
         guard FileManager.default.fileExists(atPath: pointer.path) else { throw SnapshotError.missingActiveSnapshot }
-        let snapshot = try readPointer(pointer, in: container, includeResources: false)
-        return SnapshotConfiguration(profileID: snapshot.profileID, revisionID: snapshot.revisionID, yaml: snapshot.yaml, sourceRevisionID: snapshot.sourceRevisionID)
+        let read = try readPointer(pointer, in: container, includeResources: false)
+        let snapshot = read.snapshot
+        return SnapshotConfiguration(profileID: snapshot.profileID, revisionID: snapshot.revisionID, yaml: snapshot.yaml,
+            sourceRevisionID: snapshot.sourceRevisionID, runtimeResources: read.locations.filter { RuntimeResourceStager.geodataFilenames.contains($0.filename) })
     }
 
     public static func revision(_ id: UUID, in container: URL) throws -> RuntimeSnapshot {
-        try readRevision(id, in: container, includeResources: true)
+        try readRevision(id, in: container, includeResources: true).snapshot
     }
 
-    private static func readRevision(_ id: UUID, in container: URL, includeResources: Bool) throws -> RuntimeSnapshot {
+    private static func readRevision(_ id: UUID, in container: URL, includeResources: Bool) throws -> ReadSnapshot {
         let directory = snapshotDirectory(id, in: container)
         let manifest: SnapshotManifest
         do {
@@ -93,6 +105,7 @@ public enum SnapshotReader {
         let entries = manifest.resources ?? []
         try SnapshotResources.validate(entries)
         var resources: [SnapshotResource] = []
+        var locations: [SnapshotResourceLocation] = []
         if !entries.isEmpty {
             let resourceDirectory = directory.appendingPathComponent("resources", isDirectory: true)
             let values = try resourceDirectory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
@@ -106,12 +119,14 @@ public enum SnapshotReader {
                 } else {
                     try verifyResource(file, manifest: entry)
                 }
+                locations.append(SnapshotResourceLocation(filename: entry.filename, source: file, byteCount: entry.byteCount, digest: entry.digest))
             }
         }
-        return RuntimeSnapshot(profileID: manifest.profileID, revisionID: id, yaml: content, resources: resources, sourceRevisionID: manifest.sourceRevisionID)
+        return ReadSnapshot(snapshot: RuntimeSnapshot(profileID: manifest.profileID, revisionID: id, yaml: content,
+            resources: resources, sourceRevisionID: manifest.sourceRevisionID), locations: locations)
     }
 
-    fileprivate static func readPointer(_ url: URL, in container: URL, includeResources: Bool = true) throws -> RuntimeSnapshot {
+    fileprivate static func readPointer(_ url: URL, in container: URL, includeResources: Bool = true) throws -> ReadSnapshot {
         let pointer: SnapshotPointer
         do {
             pointer = try JSONDecoder().decode(
@@ -222,7 +237,7 @@ public actor SnapshotStore {
 
     public func rollback() throws -> RuntimeSnapshot {
         let pointer = container.appendingPathComponent("previous-snapshot.json")
-        let previous = try SnapshotReader.readPointer(pointer, in: container)
+        let previous = try SnapshotReader.readPointer(pointer, in: container).snapshot
         let encoded = try JSONEncoder().encode(SnapshotPointer(schemaVersion: 1, revisionID: previous.revisionID))
         try protectedWrite(encoded, to: container.appendingPathComponent("active-snapshot.json"))
         return previous

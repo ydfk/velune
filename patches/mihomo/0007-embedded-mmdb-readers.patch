@@ -1,0 +1,76 @@
+--- a/component/mmdb/mmdb.go
++++ b/component/mmdb/mmdb.go
+@@ -1,6 +1,7 @@
+ package mmdb
+ 
+ import (
++	"errors"
+ 	"sync"
+ 
+ 	mihomoOnce "github.com/metacubex/mihomo/common/once"
+@@ -19,10 +20,11 @@
+ )
+ 
+ var (
+-	ipReader  IPReader
+-	asnReader ASNReader
+-	ipOnce    sync.Once
+-	asnOnce   sync.Once
++	embeddedReadersMutex sync.Mutex
++	ipReader             IPReader
++	asnReader            ASNReader
++	ipOnce               sync.Once
++	asnOnce              sync.Once
+ )
+ 
+ func LoadFromBytes(buffer []byte) {
+@@ -94,3 +96,49 @@
+ func ReloadASN() {
+ 	mihomoOnce.Reset(&asnOnce)
+ }
++
++// BindReaders 只供嵌入方在无活跃 MMDB 访问时使用；绑定前和释放前都必须排空旧工作。
++// 读取器由调用者预先验证，成功后由返回的幂等释放函数关闭；普通懒加载路径保持原样。
++func BindReaders(ip, asn *maxminddb.Reader) (func(), error) {
++	embeddedReadersMutex.Lock()
++	defer embeddedReadersMutex.Unlock()
++	if ip == nil && asn == nil {
++		return nil, errors.New("no embedded MMDB readers")
++	}
++	if ipReader.Reader != nil || asnReader.Reader != nil {
++		return nil, errors.New("previous MMDB readers have not been released")
++	}
++	if ip != nil {
++		ipOnce = sync.Once{}
++		ipOnce.Do(func() {
++			ipReader = IPReader{Reader: ip}
++			switch ip.Metadata.DatabaseType {
++			case "sing-geoip":
++				ipReader.databaseType = typeSing
++			case "Meta-geoip0":
++				ipReader.databaseType = typeMetaV0
++			default:
++				ipReader.databaseType = typeMaxmind
++			}
++		})
++	}
++	if asn != nil {
++		asnOnce = sync.Once{}
++		asnOnce.Do(func() { asnReader = ASNReader{Reader: asn} })
++	}
++	var releaseOnce sync.Once
++	return func() {
++		releaseOnce.Do(func() {
++			embeddedReadersMutex.Lock()
++			defer embeddedReadersMutex.Unlock()
++			if ip != nil {
++				_ = ip.Close()
++			}
++			if asn != nil && asn != ip {
++				_ = asn.Close()
++			}
++			ipReader, asnReader = IPReader{}, ASNReader{}
++			ipOnce, asnOnce = sync.Once{}, sync.Once{}
++		})
++	}, nil
++}

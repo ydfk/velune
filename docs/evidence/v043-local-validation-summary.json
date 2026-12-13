@@ -1,0 +1,15 @@
+{
+  "fullVerificationLog": "/private/tmp/velune-v043-full-verification-first.log",
+  "sha256": "e5c21465fb13397c068016fe1bf5fd7d5d55df5ce4f1557b6facd26fdb91d411",
+  "exitCode": 0,
+  "swiftSuites": [
+    63,
+    55,
+    238
+  ],
+  "threeCoreArchives": true,
+  "sixAppleTargets": true,
+  "bundleChecks": true,
+  "macABI": true,
+  "signingAndActivationVerified": false
+}

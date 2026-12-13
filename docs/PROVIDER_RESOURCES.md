@@ -25,7 +25,7 @@
 | provider 指定策略组下载 | 暂不支持；仅接受空值或 DIRECT，下载使用系统当前 URLSession 路径 |
 | 外部 MRS 规则资源 | 有界解压、结构检查和上游规范输出后冻结；仅 domain/ipcidr，见 [MRS 实现](MRS_RULE_PREPARATION.md) |
 | classical/inline MRS、age 加密资源 | 明确返回尚未支持 |
-| GeoIP/GeoSite/ASN 数据库引用 | 明确要求先完成 Geo 数据库资源准备，当前不隐式下载 |
+| GeoIP/GeoSite/ASN 数据库引用 | v0.43 两阶段发现并显式准备 DAT/MMDB，原规则/DNS 语义与二进制快照保留；运行不隐式下载，见 [Geo 实现](GEO_RESOURCE_PREPARATION.md) |
 | 常规资源更新、失败保留 | 准备失败不提交；快照保留当前和上一个有效版本 |
 | 定时刷新、缓存管理与资源详情 | 待正式 App 集成 |
 
@@ -64,6 +64,6 @@ DIRECT 在这里不承诺绕过设备已有 VPN；URLSession 使用系统实际�
 
 1. 为资料版本持久化最近有效准备结果，区分首次失败和更新失败，加入缓存预算。
 2. 支持受控的文件型运行资源，解除大型规则集受最终 inline YAML 大小限制的问题。
-3. v0.42 已实现[有界外部 MRS 准备](MRS_RULE_PREPARATION.md)；继续 Geo 数据库资产、文件型大规则及依赖图，覆盖更多真实常见配置。
+3. v0.42 已实现[有界外部 MRS 准备](MRS_RULE_PREPARATION.md)；v0.43 已实现 [Geo 数据库资产](GEO_RESOURCE_PREPARATION.md)，继续文件型大规则及更多下载路由，覆盖更多真实常见配置。
 4. 在宿主连接管理中串联准备、预览、激活、健康确认和失败回滚。
 5. 补齐资源列表、手动更新、到期提示和系统允许条件下的后台更新。

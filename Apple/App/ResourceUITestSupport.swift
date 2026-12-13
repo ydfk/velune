@@ -49,6 +49,13 @@ enum ResourceUITestSupport {
         payload: ['+.static.velune.test']
     rules: ['RULE-SET,members,DIRECT', 'RULE-SET,local,DIRECT', 'MATCH,DIRECT']
     """.utf8)
+    static var geoEnabled: Bool { enabled && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_GEO"] == "1" }
+    private static let geoConfiguration = Data("""
+    mode: rule
+    geox-url: {geoip: 'https://resources.velune.test/geoip', geosite: 'https://resources.velune.test/geosite', mmdb: 'https://resources.velune.test/mmdb', asn: 'https://resources.velune.test/asn'}
+    rules: ['GEOSITE,cn,DIRECT', 'GEOIP,CN,DIRECT', 'IP-ASN,64512,DIRECT', 'MATCH,REJECT']
+    dns: {enable: true, enhanced-mode: redir-host, nameserver: [127.0.0.1]}
+    """.utf8)
     static var mrsEnabled: Bool { enabled && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_MRS"] == "1" }
     private static let mrsConfiguration = Data("""
     mode: rule
@@ -64,6 +71,7 @@ enum ResourceUITestSupport {
     static var membersEnabled: Bool { enabled && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_MEMBERS"] == "1" }
     static var configuration: Data {
         if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_EMPTY"] == "1" { return Data("mode: rule\nrules: ['MATCH,DIRECT']\n".utf8) }
+        if geoEnabled { return geoConfiguration }
         if mrsEnabled { return mrsConfiguration }
         return membersEnabled ? memberConfiguration : resourceConfiguration
     }
@@ -85,6 +93,10 @@ actor ResourceUITestFetcher: ResourceFetching {
         if updates {
             if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_FAILURE"] == "1" { throw SubscriptionDownloadError.httpStatus(503) }
             if ProcessInfo.processInfo.environment["VELUNE_UI_TEST_RESOURCE_DELAY"] == "1" { try await Task.sleep(for: .seconds(5)) }
+        }
+        if ResourceUITestSupport.geoEnabled {
+            if updates && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_GEO_BAD_UPDATE"] == "1" { return Data([0, 1, 2]) }
+            return try GeoUITestFixtures.data(name: url.lastPathComponent)
         }
         if ResourceUITestSupport.mrsEnabled && url.path == "/domains-mrs" {
             if updates && ProcessInfo.processInfo.environment["VELUNE_UI_TEST_MRS_BAD_UPDATE"] == "1" { return Data([0, 1, 2]) }

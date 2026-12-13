@@ -1,0 +1,52 @@
+[
+  {
+    "path": "/private/tmp/velune-v043-swift-first.log",
+    "sha256": "03ce3afed509a2de10f757148d901fe2e3f31a21a2468ddcaf26a65e3d3a4028",
+    "swiftResults": [
+      "✔ Test run with 63 tests in 14 suites passed after 2.049 seconds.",
+      "✔ Test run with 55 tests in 9 suites passed after 3.086 seconds.",
+      "✔ Test run with 234 tests in 43 suites passed after 7.927 seconds."
+    ],
+    "failureLines": [],
+    "notes": null
+  },
+  {
+    "path": "/private/tmp/velune-v043-swift-stager.log",
+    "sha256": "132a2fe30b3600f3c811ea4b3e8655b461e737ec3e40f74bd951a3921042e22e",
+    "swiftResults": [
+      "✔ Test run with 63 tests in 14 suites passed after 2.038 seconds.",
+      "✔ Test run with 55 tests in 9 suites passed after 3.042 seconds.",
+      "✘ Test run with 238 tests in 44 suites failed after 7.964 seconds with 2 issues."
+    ],
+    "failureLines": [
+      "✘ Test tamperedAndLinkedSourceCannotPublishStagedDatabase() recorded an issue at RuntimeResourceStagerTests.swift:63:9: Expectation failed: expected error \".contentMismatch\" of type SnapshotError, but \"Error Domain=NSCocoaErrorDomain Code=516 \"The file “resources” couldn’t be saved in the folder “4048394A-7448-49AA-A991-C8E65738D633” because a file with the same name already exists.\" UserInfo={NSFilePath=/var/folders/k5/9zhw09sx52v6s26mf3zq87l00000gn/T/4048394A-7448-49AA-A991-C8E65738D633/resources, NSURL=file:///var/folders/k5/9zhw09sx52v6s26mf3zq87l00000gn/T/4048394A-7448-49AA-A991-C8E65738D633/resources, NSUnderlyingError=0x7545eb33c0 {Error Domain=NSPOSIXErrorDomain Code=17 \"File exists\"}}\" of type NSError was thrown instead",
+      "✘ Test stagesOnlyGeoBytesWithPrivatePermissionsAndRejectsOverwrite() recorded an issue at RuntimeResourceStagerTests.swift:26:9: Expectation failed: expected error \".revisionCollision\" of type SnapshotError, but \"Error Domain=NSCocoaErrorDomain Code=516 \"The file “resources” couldn’t be saved in the folder “AF7B3B14-683C-4F0E-BC44-5F3AAED26302” because a file with the same name already exists.\" UserInfo={NSFilePath=/var/folders/k5/9zhw09sx52v6s26mf3zq87l00000gn/T/AF7B3B14-683C-4F0E-BC44-5F3AAED26302/resources, NSURL=file:///var/folders/k5/9zhw09sx52v6s26mf3zq87l00000gn/T/AF7B3B14-683C-4F0E-BC44-5F3AAED26302/resources, NSUnderlyingError=0x7545f68090 {Error Domain=NSPOSIXErrorDomain Code=17 \"File exists\"}}\" of type NSError was thrown instead"
+    ],
+    "notes": null
+  },
+  {
+    "path": "/private/tmp/velune-v043-swift-stager-confirmation.log",
+    "sha256": "a7bafac7cede17f89bc4e36385253511221309161b6ed11692901062922d99ba",
+    "swiftResults": [
+      "✔ Test run with 63 tests in 14 suites passed after 2.040 seconds.",
+      "✔ Test run with 55 tests in 9 suites passed after 3.025 seconds.",
+      "✔ Test run with 238 tests in 44 suites passed after 8.050 seconds."
+    ],
+    "failureLines": [],
+    "notes": null
+  },
+  {
+    "path": "/private/tmp/velune-v043-signed-probe-build.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "swiftResults": [],
+    "failureLines": [],
+    "notes": null
+  },
+  {
+    "path": "/private/tmp/velune-v043-sim-launch-diagnostic.log",
+    "sha256": "b65c3908c9c450cc981111de47fe47e1804a354d9a68fd74436bc90829636dcc",
+    "swiftResults": [],
+    "failureLines": [],
+    "notes": "simulator signing diagnostic only"
+  }
+]

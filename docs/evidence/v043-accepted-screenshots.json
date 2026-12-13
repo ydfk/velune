@@ -1,0 +1,290 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-retained-dark-large-verified-digest.png",
+    "sha256": "69bb2ec325f2332732e36338bb5163ec040366033694290d8e7b3b6c4996a73b",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "D2DA3750-097D-4F3A-AE10-37578F291456.png",
+    "originalAttachmentName": "Geo-retained-dark-large-verified-digest_0_1F54BA6A-1B09-4201-878E-A5CA9C2E22F8.png",
+    "timestamp": 1797146117.134
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-retained-dark-large-declaration-viewport.png",
+    "sha256": "7e0a0b21e1d6a2788b9c3f99eaf1f9b5637f065d99093a5c039ff1d3e04cabca",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "3517FA2D-BAB5-4F33-A232-9CC860FD3CF8.png",
+    "originalAttachmentName": "Geo-retained-dark-large-declaration-viewport_0_3707CD31-53FA-482C-AC07-7B2AEC2B52B5.png",
+    "timestamp": 1797146110.993
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-retained-dark-large-list-row.png",
+    "sha256": "c7a3e56acdbe7133fe40a9d2ba48efcc436aea88e7b9e606a765d093b9deba95",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "F02A3D2C-92AA-4ED8-BB35-CE10C4C4C8F1.png",
+    "originalAttachmentName": "Geo-retained-dark-large-list-row_0_23361BE1-1F5C-433D-83A5-1C934B644CDA.png",
+    "timestamp": 1797146107.262
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-corrupt-candidate-dark-large.png",
+    "sha256": "981ae7dbf31ec0af0b60f11334a4962b8870a354e99748f919fd6ed41f70f29e",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "7B0B0D09-58D2-4F4C-9AE7-7246D6639C0E.png",
+    "originalAttachmentName": "Geo-corrupt-candidate-dark-large_0_D6755FC2-CD3D-48F8-9C37-D3A98733C3D6.png",
+    "timestamp": 1797146102.126
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-reopened-dark-large-verified-digest.png",
+    "sha256": "14577350c7644bbdf3bba243bcbe133e9bb33f7bfa63933245c04f8632d342cf",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "F3F49D6F-34D0-4D02-9AEA-217B8DB43FCF.png",
+    "originalAttachmentName": "Geo-reopened-dark-large-verified-digest_0_05CA6CF5-3954-404A-B075-03F60692C105.png",
+    "timestamp": 1797146090.88
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-reopened-dark-large-declaration-viewport.png",
+    "sha256": "1bff6a3fef8ab6ab21f9dc5624cbaa31dfff7e821cdaa97c057c2a4d3f8a1754",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "BBB86EF3-8678-4A17-8C72-29411F683C3D.png",
+    "originalAttachmentName": "Geo-reopened-dark-large-declaration-viewport_0_B0628002-C8D8-4564-91AD-D0FFBC930380.png",
+    "timestamp": 1797146084.537
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-reopened-dark-large-list-row.png",
+    "sha256": "bc324329723d675b66f8cccd9cc024c2417e89853aa78474f996406bcea370ef",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "75BB93AD-E25F-453F-BAE7-860D4F84CA4A.png",
+    "originalAttachmentName": "Geo-reopened-dark-large-list-row_0_C9BBCC51-8C32-4A34-8296-44C0DCEE774D.png",
+    "timestamp": 1797146080.786
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-MMDB-dark-large-verified-digest.png",
+    "sha256": "a2090446607ce587ccb9653b948816c592d54c3e337e0d49a224979d321b783c",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "865A60FD-78D7-4180-A961-48A227A046B9.png",
+    "originalAttachmentName": "Geo-MMDB-dark-large-verified-digest_0_CC684472-41EE-4143-B44B-955088BCCDFB.png",
+    "timestamp": 1797146061.138
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-MMDB-dark-large-declaration-viewport.png",
+    "sha256": "c61fa7131bab413a90fbb34e9754f262bdf30b50cd6418b2c9f4a1aae93cdcea",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "AF1FC271-76A6-4ADC-9EF1-544F26578D2F.png",
+    "originalAttachmentName": "Geo-MMDB-dark-large-declaration-viewport_0_3E4953FF-D1D1-4B43-ABAA-3A0AF9BFB24E.png",
+    "timestamp": 1797146055.034
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-MMDB-dark-large-list-row.png",
+    "sha256": "bc324329723d675b66f8cccd9cc024c2417e89853aa78474f996406bcea370ef",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "539C7EF2-7D89-4BCA-B605-95C5F2F9F9E9.png",
+    "originalAttachmentName": "Geo-MMDB-dark-large-list-row_0_767F3EC4-2AF1-46C0-AE55-0C3EE6DEB9B0.png",
+    "timestamp": 1797146051.282
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-DAT-dark-large-verified-digest.png",
+    "sha256": "f735e1080e995695e8f3bbb5f1f39af1011c0c05d91f6cafb8bb9502950c692d",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "B7FACACF-4DD9-4A4E-A79C-C203E56BEAD7.png",
+    "originalAttachmentName": "Geo-DAT-dark-large-verified-digest_0_EF7C3D34-33B6-4F55-8A6C-EABF792CB3D2.png",
+    "timestamp": 1797146039.875
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-DAT-dark-large-declaration-viewport.png",
+    "sha256": "7e81b9f81941ce0ee69efbf7966be53dce01b3ff67c32ca0ea2e344ad46d27e4",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "60E4B4DC-B1EE-4602-BB71-FA6C245C2967.png",
+    "originalAttachmentName": "Geo-DAT-dark-large-declaration-viewport_0_66AE46B3-ADD2-4D2F-A36A-3468DAB63CD8.png",
+    "timestamp": 1797146033.062
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-DAT-dark-large-list-row.png",
+    "sha256": "405bbcddbb8115f786ee559f42356d53ce09e0616f499021ac77cca243e71a56",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "7705C36C-283E-4E2A-A549-CCDF0F6ABFAF.png",
+    "originalAttachmentName": "Geo-DAT-dark-large-list-row_0_7984EB8F-F811-4197-AA2B-18464AFCFB91.png",
+    "timestamp": 1797146029.309
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-prepared-feedback-dark-large.png",
+    "sha256": "d903b6009af00c50cadb22e96de1d2bddaedc2cfd4ffe4b64019c16c898fda6e",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "7726C15D-57DA-4433-9945-7FB3597EC228.png",
+    "originalAttachmentName": "Geo-prepared-feedback-dark-large_0_E41FD01F-1EB4-4A15-B781-07CD1F3279D0.png",
+    "timestamp": 1797146026.437
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-unprepared-record-dark-large.png",
+    "sha256": "60ce85feee457c0c00938a1e627b87f4885672863754d53a8f15ead6096c19c3",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "D558CC71-F8C1-4789-AC9A-9D4ED1FDEBB1.png",
+    "originalAttachmentName": "Geo-unprepared-record-dark-large_0_1280D0F3-77DF-4BBD-B81C-863D87896587.png",
+    "timestamp": 1797146012.863
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-first-viewport-dark-large.png",
+    "sha256": "4892430adde543c7c310d4b32c1d602b762d2c9df9cc941552f89967ebac6182",
+    "test": "GeoResourceJourneyTests/testGeoDarkMaximumTypePreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-confirmation.xcresult",
+    "sourceFile": "D724006B-7BFA-45E4-B4C7-67401CCBD7EA.png",
+    "originalAttachmentName": "Geo-first-viewport-dark-large_0_08489DB7-72DA-453D-8EBF-62B4E2F2C2DD.png",
+    "timestamp": 1797146009.785
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-retained-light-verified-digest.png",
+    "sha256": "c54df06b18206e10534525692343ea077eed25cb8f010899e05eae7a5c84885e",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "D7EC388B-D339-40CA-B73D-08967F5FAE45.png",
+    "originalAttachmentName": "Geo-retained-light-verified-digest_0_30C3F413-84A3-4279-AAA5-D8206D40851E.png",
+    "timestamp": 1797146325.214
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-retained-light-declaration-viewport.png",
+    "sha256": "469a9664c9a5658ac0f58a6a076bce0729c2e0544461489bf88aedb9bb18ccbd",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "E2FCB5F6-22D7-42C0-984F-1E75AB84D594.png",
+    "originalAttachmentName": "Geo-retained-light-declaration-viewport_0_17C14732-337A-4FBE-B144-1704A0ED2638.png",
+    "timestamp": 1797146322.236
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-retained-light-list-row.png",
+    "sha256": "3cece83dc5a6ca0573f4cc97c21e61187240e92736af57ce2fd819a221eb7e61",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "AD6E2974-C60B-4A4C-8857-859EF38D2CF1.png",
+    "originalAttachmentName": "Geo-retained-light-list-row_0_D028E0F4-6770-4A7B-933B-C328AD330CC5.png",
+    "timestamp": 1797146321.057
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-corrupt-candidate-light.png",
+    "sha256": "937ee03eee5d52cdc5551336f2d2b6fa5d888f8cc7fe98f0519972087ace5529",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "1A0AE28A-A115-4E02-A25D-D9F8850B4184.png",
+    "originalAttachmentName": "Geo-corrupt-candidate-light_0_6B004389-86F7-4B9E-B240-02E5612E5A66.png",
+    "timestamp": 1797146319.467
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-reopened-light-verified-digest.png",
+    "sha256": "c54df06b18206e10534525692343ea077eed25cb8f010899e05eae7a5c84885e",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "19F4413D-F993-4D8E-B2B7-EA553BDFCEE5.png",
+    "originalAttachmentName": "Geo-reopened-light-verified-digest_0_19FA0AEF-E558-43AB-8DF7-EDE8EF29BEF9.png",
+    "timestamp": 1797146317.944
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-reopened-light-declaration-viewport.png",
+    "sha256": "1eb46ae35b68b3329e7941863ab3f5a487da29befb4afe11543955b501efb421",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "6DB941F2-9DDF-4FD8-BF01-87207D06092C.png",
+    "originalAttachmentName": "Geo-reopened-light-declaration-viewport_0_7A12E5F5-8301-4414-B503-69458D117594.png",
+    "timestamp": 1797146315.45
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-reopened-light-list-row.png",
+    "sha256": "651819958b08a760a76f4dabd19aa04a7828258d4b6f80325c24b6ed58ef976e",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "E96C2979-9500-4229-95D1-B7E0ED69A695.png",
+    "originalAttachmentName": "Geo-reopened-light-list-row_0_B5DF1F41-5DBD-416B-8D8E-EDE684D2405D.png",
+    "timestamp": 1797146314.263
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-MMDB-light-verified-digest.png",
+    "sha256": "c54df06b18206e10534525692343ea077eed25cb8f010899e05eae7a5c84885e",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "031281AA-C96E-4F1B-8C0F-38CF70A95DA9.png",
+    "originalAttachmentName": "Geo-MMDB-light-verified-digest_0_94B3D1E5-2078-49E5-9A1A-47FBF8380BAC.png",
+    "timestamp": 1797146304.693
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-MMDB-light-declaration-viewport.png",
+    "sha256": "5fdc91abc2a612209c8cea4416e4feb2a6c6daefc71256355a8fd846e945055b",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "284B5EA0-A0D8-4648-8C74-58305622E082.png",
+    "originalAttachmentName": "Geo-MMDB-light-declaration-viewport_0_DD66B229-615A-463F-811B-33F116B47B76.png",
+    "timestamp": 1797146302.041
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-MMDB-light-list-row.png",
+    "sha256": "092d227a5b5465647c4f883f657c05b19f130fefa04a1a6c7443a374689ab84d",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "858FA340-E29E-4996-BDBD-9C6DB1CB05DE.png",
+    "originalAttachmentName": "Geo-MMDB-light-list-row_0_C6DC0427-DDF1-4EE6-B1EA-7DB58810051E.png",
+    "timestamp": 1797146300.856
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-DAT-light-verified-digest.png",
+    "sha256": "b65fdd35a99575a677646dbe484ec4550dd73b020f43c7c75b50c0ae11e258b8",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "EBE2AEA5-2C3F-4803-995F-C6635A4C870D.png",
+    "originalAttachmentName": "Geo-DAT-light-verified-digest_0_406D77BA-D6F1-4C7D-9892-5AEB1E0E3372.png",
+    "timestamp": 1797146298.464
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-DAT-light-declaration-viewport.png",
+    "sha256": "5b0768d6d5f398ee567ca2d2078c5c68d78995cfe41ac3f0f30e99f6c1f54969",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "DA5A2240-6C21-4A06-AA0E-93FDCEB4AFF1.png",
+    "originalAttachmentName": "Geo-DAT-light-declaration-viewport_0_A55063D2-6F37-4901-87C4-DD3B851289B0.png",
+    "timestamp": 1797146295.488
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-DAT-light-list-row.png",
+    "sha256": "76816297226cfbb1048e0da3af4def55b9fa07a6f8e9ea3512ad94528f1c86b5",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "04A164A7-5416-4B14-AE55-3F91E8065809.png",
+    "originalAttachmentName": "Geo-DAT-light-list-row_0_6E32CAB7-BDDB-4A19-B859-5416E6774948.png",
+    "timestamp": 1797146294.293
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-prepared-feedback-light.png",
+    "sha256": "6107811f031ce004a4928970d2322ceb973320790f4312ea43036d9e01343eb5",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "B9E159ED-13E9-47DF-80D0-B4BADF39BF9B.png",
+    "originalAttachmentName": "Geo-prepared-feedback-light_0_48C450DD-BAE9-4119-8B32-E3494388F6E4.png",
+    "timestamp": 1797146292.807
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-unprepared-record-light.png",
+    "sha256": "5235871926536122611473a44ed98547adbd3dc4c570551aa9b2c93705222771",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "BE5078D2-8597-4473-BFD8-814F52F6D8F2.png",
+    "originalAttachmentName": "Geo-unprepared-record-light_0_2320EB41-E535-460D-AA74-2B3D35509ACA.png",
+    "timestamp": 1797146292.102
+  },
+  {
+    "path": "docs/evidence/screenshots/v043-geo-accepted/Geo-first-viewport-light.png",
+    "sha256": "5235871926536122611473a44ed98547adbd3dc4c570551aa9b2c93705222771",
+    "test": "GeoResourceJourneyTests/testGeoPreparationReopenAndCorruptCandidate()",
+    "sourceResultBundle": ".build/v043-native-light-helper-confirmation.xcresult",
+    "sourceFile": "A93E0D8E-DFB9-4039-88A6-A7CC68B4D4C2.png",
+    "originalAttachmentName": "Geo-first-viewport-light_0_2FC65540-0A67-4233-826B-F6DF5B0C8EA2.png",
+    "timestamp": 1797146291.93
+  }
+]

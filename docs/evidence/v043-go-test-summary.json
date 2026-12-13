@@ -1,0 +1,722 @@
+{
+  "full": {
+    "path": "/private/tmp/velune-v043-go-final-race.jsonl",
+    "sha256": "e231e4749c6bee512381865a67a494015409e3859b492be86b126107b9b4e117",
+    "topLevel": [
+      {
+        "test": "TestCatalogUsesPreparedProviderMembersWithoutSecretsOrHealthRequests",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestCatalogRefusesActiveCoreWithoutChangingMode",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestCatalogRequiresPreparedInputsAndBoundsGroupCount",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestSourceIssueUsesActualParserLineWithoutLeakingInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueFindsOriginalEntryDespiteCommentsAndUnicode",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueFindsRulesAndDuplicateNames",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueHasNoInventedLocationForOtherCoreFailures",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueRejectsStructureTypeMultipleDocumentsAndExpansion",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueHandlesAliasReferencesAndCRLF",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueParallelReportsRemainSourceBound",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueHonorsProviderListOverrideAndWeakBooleanDecoding",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestLiveConnectionReadAndCloseThroughPacketStack",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestConnectionCursorBudgetPrivacyAndSessionTotals",
+        "result": "pass",
+        "elapsed": 0.05
+      },
+      {
+        "test": "TestUDPConnectionReadAndClose",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestConcurrentControlStateReadsAndWrites",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestControlPagesSelectionModeAndTraffic",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestControlDelayStatusTimeoutAndPrivacy",
+        "result": "pass",
+        "elapsed": 0.11
+      },
+      {
+        "test": "TestControlDelayConcurrencyAndStopCancellation",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestControlModesChangeRouting",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestEncryptedDNSAnswersAndCacheOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestEncryptedDNSPendingRequestsCloseBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.12
+      },
+      {
+        "test": "TestEncryptedDNSPendingHandshakesDrainBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.05
+      },
+      {
+        "test": "TestEncryptedDNSRejectsUntrustedAndWrongName",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestGeoDNSPolicyAndFallbackUsePreparedDatabases",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestGeoDependenciesIncludeLogicalDNSAndLateClassicalRules",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestGeoManifestAndStagedBytesRejectTamperingWithoutLeakingScopes",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestEmbeddedMMDBOwnershipRejectsBusyAndRetiredRelease",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoPlanningDefaultsRemainIndependentOfActiveDATMode",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestLogSubscriptionRedactsBeforeStorageAndCapturesRealCore",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestLogRingPaginationClearAndCaptureLevel",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestLogBurstStopDrainsSubscriberAndRestartIsolatesStream",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestOldStackCallbacksCannotBorrowTheNewPacketSession",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketSessionCancelsPendingDNSBeforeRestart",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestAutomaticHealthCheckIsCancelledBeforeRestart",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketSessionDrainsPendingQUICBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestCustomTrustIsScopedBeforeProxyParsingAndResetForNextSource",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketOwnershipAndBackpressure",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestCloseUnblocksConsumers",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketValidation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPublicStackLifecycle",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestCloseDiscardsQueuedPackets",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestModernProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.1
+      },
+      {
+        "test": "TestModernProtocolAuthenticationAndCertificateRejection",
+        "result": "pass",
+        "elapsed": 8.58
+      },
+      {
+        "test": "TestMainstreamProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.08
+      },
+      {
+        "test": "TestDelayHistoryQueueConcurrentAccess",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceInventoryIncludesInlineAndExternalWithoutSensitiveFields",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceInventoryFrozenCountsRequireMatchingInlineProviders",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestMRSIPRangesRejectInvalidOrderFamilyAndLengths",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestMRSPreparationFreezesCanonicalRulesAndInventory",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestMRSFrozenRulesCarryActualIPv4IPv6TCPUDP",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestMRSRejectsMalformedCompressedHeadersAndStructures",
+        "result": "pass",
+        "elapsed": 0.22
+      },
+      {
+        "test": "TestFrozenResourceRulesSearchOrderPaginationAndBehaviors",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestFrozenResourceRuleFullUTF8TextAndDisplayControls",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestFrozenResourceRulesRejectUnfrozenMalformedAndInvalidQueries",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourcePlanAndFrozenRuntimeTraffic",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestResourceFailuresAndIsolation",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestResourcePlanLimitsAndUnsupportedInputs",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceYAMLAnchorsAndCompiledSizeBound",
+        "result": "pass",
+        "elapsed": 1.69
+      },
+      {
+        "test": "TestParsedRulesScopesOrderSearchAndReadOnlyCounters",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestRuleTextTraversesAllUTF8WithoutTruncationAndRejectsBadOffsets",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestRulePreviewsBoundUnicodeAndEscapeUnsafeDisplayCharacters",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestRuntimeTraffic",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestRuntimeDNS",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestConfigurationBoundaries",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestRuntimeExclusivityAndRestart",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestInvalidParsedConfigurationThenRestart",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "FuzzGeoBinaryBoundaries",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "FuzzMRSDecodedStructures",
+        "result": "pass",
+        "elapsed": 0.01
+      }
+    ],
+    "regularTopLevelPassed": 74,
+    "fuzzTopLevelPassed": 2,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 16,
+    "dnsPassed": 24,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 14.072
+      }
+    ],
+    "diagnostics": []
+  },
+  "fiveRounds": {
+    "path": "/private/tmp/velune-v043-geodata-five-rounds.jsonl",
+    "sha256": "5a28e6f2754295ed6f213bc36b351f06aa9eeea821eb7e65445c42c58219d43d",
+    "topLevel": [
+      {
+        "test": "TestGeoDNSPolicyAndFallbackUsePreparedDatabases",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestGeoDependenciesIncludeLogicalDNSAndLateClassicalRules",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestGeoManifestAndStagedBytesRejectTamperingWithoutLeakingScopes",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestEmbeddedMMDBOwnershipRejectsBusyAndRetiredRelease",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoPlanningDefaultsRemainIndependentOfActiveDATMode",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDNSPolicyAndFallbackUsePreparedDatabases",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestGeoDependenciesIncludeLogicalDNSAndLateClassicalRules",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestGeoManifestAndStagedBytesRejectTamperingWithoutLeakingScopes",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestEmbeddedMMDBOwnershipRejectsBusyAndRetiredRelease",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoPlanningDefaultsRemainIndependentOfActiveDATMode",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.08
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDNSPolicyAndFallbackUsePreparedDatabases",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestGeoDependenciesIncludeLogicalDNSAndLateClassicalRules",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestGeoManifestAndStagedBytesRejectTamperingWithoutLeakingScopes",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestEmbeddedMMDBOwnershipRejectsBusyAndRetiredRelease",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoPlanningDefaultsRemainIndependentOfActiveDATMode",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.08
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDNSPolicyAndFallbackUsePreparedDatabases",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestGeoDependenciesIncludeLogicalDNSAndLateClassicalRules",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestGeoManifestAndStagedBytesRejectTamperingWithoutLeakingScopes",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestEmbeddedMMDBOwnershipRejectsBusyAndRetiredRelease",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoPlanningDefaultsRemainIndependentOfActiveDATMode",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.08
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDNSPolicyAndFallbackUsePreparedDatabases",
+        "result": "pass",
+        "elapsed": 0.07
+      },
+      {
+        "test": "TestGeoDependenciesIncludeLogicalDNSAndLateClassicalRules",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestGeoManifestAndStagedBytesRejectTamperingWithoutLeakingScopes",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestEmbeddedMMDBOwnershipRejectsBusyAndRetiredRelease",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoPlanningDefaultsRemainIndependentOfActiveDATMode",
+        "result": "pass",
+        "elapsed": 0.03
+      },
+      {
+        "test": "TestGeoFrozenRulesCarryIPv4AndIPv6TCPAndUDP",
+        "result": "pass",
+        "elapsed": 0.08
+      },
+      {
+        "test": "TestGeoReadersAndMatchersUseNewDatasetAfterRestart",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestGeoBinaryValidationAcceptsPinnedDatabaseShapes",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBRejectsDangerousRecordShapesAndTrees",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoDATRejectsInvalidCIDRRegexWireAndMissingCN",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeoMMDBUsesAddressWidthRatherThanVersionForTreeDepth",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      }
+    ],
+    "regularTopLevelPassed": 60,
+    "fuzzTopLevelPassed": 0,
+    "failures": [],
+    "raceReportCount": 0,
+    "trafficPassed": 80,
+    "dnsPassed": 120,
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "result": "pass",
+        "elapsed": 3.298
+      }
+    ],
+    "diagnostics": []
+  }
+}

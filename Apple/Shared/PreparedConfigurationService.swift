@@ -62,7 +62,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             let files = try LocalResourceRequirement.matching(stored?.resources ?? [], requirements: context.requirements, requireComplete: true)
             let compiled = try await preparer.prepare(source, localResources: files)
             try await requireCurrent(record, ticket: ticket, context: context)
-            let catalogResult = await buildCatalog(compiled.yaml)
+            let catalogResult = await buildCatalog(compiled.yaml, resources: compiled.resources)
             try await requireCurrent(record, ticket: ticket, context: context)
             let saved = try await cache.save(profileID: profileID, sourceRevisionID: record.revisionID,
                                             source: source, yaml: compiled.yaml, resources: compiled.resources,
@@ -271,11 +271,12 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         guard generations[record.id] == ticket else { throw CancellationError() }
     }
 
-    private func buildCatalog(_ yaml: Data) async -> (OfflineNodeCatalog?, CatalogAvailability) {
+    private func buildCatalog(_ yaml: Data, resources: [SnapshotResource]) async -> (OfflineNodeCatalog?, CatalogAvailability) {
         let workspace = directory.appendingPathComponent("catalog-" + UUID().uuidString)
         do {
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             defer { try? FileManager.default.removeItem(at: workspace) }
+            try RuntimeResourceStager.stage(resources, in: workspace)
             let encoded: (Int32, Data) = await Task.detached {
                 var output = Data(repeating: 0, count: OfflineNodeCatalog.maximumBytes)
                 let capacity = Int32(output.count)
