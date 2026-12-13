@@ -133,6 +133,7 @@ import Observation
             var subscriptionFetcher: any SubscriptionFetching = SubscriptionDownloader()
             #if DEBUG && targetEnvironment(simulator)
             if let revisionFixture { subscriptionFetcher = revisionFixture }
+            if QRCodeImportUITestSupport.enabled { subscriptionFetcher = QRCodeImportUITestFetcher() }
             #endif
             let validator = try CoreProfileValidator(directory: support.appendingPathComponent("validation"), fetcher: resourceFetcher)
             library = try ProfileLibrary(

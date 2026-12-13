@@ -9,10 +9,7 @@ public struct SubscriptionLinkSnapshot: Sendable, Equatable {
 
     public init(record: ProfileRecord, source: URL) throws {
         guard record.source == .subscription else { throw ProfileLibraryError.notSubscription }
-        guard ["http", "https"].contains(source.scheme?.lowercased() ?? ""), source.host != nil,
-              source.user == nil, source.password == nil, source.absoluteString.utf8.count <= 16384 else {
-            throw ProfileLibraryError.invalidSource
-        }
+        try SubscriptionAddress.validate(source)
         profileID = record.id; revisionID = record.revisionID; text = source.absoluteString
     }
 }

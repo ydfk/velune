@@ -37,3 +37,7 @@ Mac 上的 Vision 对当前浅色、深色最大字号两张模拟器屏幕和�
 ## 参考
 
 生成使用 [Apple CIQRCodeGenerator](https://developer.apple.com/documentation/coreimage/ciqrcodegenerator)；验证使用 [Apple DetectBarcodesRequest](https://developer.apple.com/documentation/vision/detectbarcodesrequest)。图片为功能二维码，不是生成式品牌素材；原生测试截图保留原始附件与 SHA-256 来源。
+
+## 后续接收路径
+
+v0.46 已接入[系统文件选择的静态二维码图片识别](QR_IMAGE_IMPORT.md)，由用户明确选择订阅候选后再执行正常导入。该增量不改变本记录的历史证据，也不表示照片／相机扫描、节点 URI 或外部系统接收已完成。

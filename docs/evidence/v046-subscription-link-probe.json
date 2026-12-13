@@ -1,0 +1,24 @@
+[
+  {
+    "bytes" : 66,
+    "decodedPayloadExact" : true,
+    "decoder" : "CoreImage-simulator",
+    "imageReaderExact" : true,
+    "libraryUnchanged" : true,
+    "modules" : 39,
+    "pngPixelSide" : 282,
+    "pngTransferExact" : true,
+    "textTransferExact" : true
+  },
+  {
+    "bytes" : 524,
+    "decodedPayloadExact" : true,
+    "decoder" : "CoreImage-simulator",
+    "imageReaderExact" : true,
+    "libraryUnchanged" : true,
+    "modules" : 91,
+    "pngPixelSide" : 594,
+    "pngTransferExact" : true,
+    "textTransferExact" : true
+  }
+]

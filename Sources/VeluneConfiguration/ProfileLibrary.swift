@@ -344,12 +344,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
         return trimmed
     }
 
-    private func validateSource(_ url: URL) throws {
-        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
-              url.user == nil, url.password == nil, url.absoluteString.utf8.count <= 16384 else {
-            throw ProfileLibraryError.invalidSource
-        }
-    }
+    private func validateSource(_ url: URL) throws { try SubscriptionAddress.validate(url) }
 
     private func entities() throws -> [StoredProfile] { try context.fetch(FetchDescriptor<StoredProfile>()) }
 

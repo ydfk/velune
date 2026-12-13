@@ -16,6 +16,7 @@ enum SubscriptionLinkProbe {
         let pngPixelSide: Int
         let textTransferExact: Bool
         let pngTransferExact: Bool
+        let imageReaderExact: Bool
         let decoder: String
         let decodedPayloadExact: Bool
         let libraryUnchanged: Bool
@@ -36,6 +37,10 @@ enum SubscriptionLinkProbe {
             let transferred = try await SubscriptionLinkShareItem(snapshot: snapshot).exported(as: .plainText)
             let qr = try SubscriptionQRCode.generate(snapshot)
             let png = try await SubscriptionQRShareItem(code: qr).exported(as: .png)
+            let received = try await SystemQRCodeImageReader().payloads(in: png)
+            guard received.map(\.text) == [source], received.first?.subscriptionURL?.absoluteString == source else {
+                throw ProfileLibraryError.invalidContent
+            }
             let decoded: [String], decoder: String
             #if targetEnvironment(simulator)
             guard let image = CIImage(data: png),
@@ -53,7 +58,7 @@ enum SubscriptionLinkProbe {
                   try await library.records() == records, try await library.pendingSyncChanges() == journal,
                   try await library.selectedProfileID() == record.id else { throw ProfileLibraryError.invalidContent }
             outcomes.append(Outcome(bytes: transferred.count, modules: qr.modules, pngPixelSide: qr.pixelSide,
-                textTransferExact: true, pngTransferExact: true, decoder: decoder, decodedPayloadExact: true, libraryUnchanged: true))
+                textTransferExact: true, pngTransferExact: true, imageReaderExact: true, decoder: decoder, decodedPayloadExact: true, libraryUnchanged: true))
             let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             try png.write(to: documents.appendingPathComponent("subscription-link-probe-" + String(outcomes.count) + ".png"), options: .atomic)
             _ = try await library.remove(record.id)

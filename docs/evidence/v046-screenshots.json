@@ -1,0 +1,155 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-first-viewport-dark-large.png",
+    "sha256": "562215d46ee031d55b686216ed6193a59b75be8a30e98d0cee2044f67773da5f",
+    "test": "QRCodeImportJourneyTests/testDarkMaximumTypeReplacementCancelConfirmAndPickerCancel()",
+    "sourceResultBundle": ".build/v046-native-first.xcresult",
+    "sourceFile": "1333D79E-16E2-421C-BA4E-159E7DE421F3.png",
+    "originalAttachmentName": "QR-import-first-viewport-dark-large_0_A959DE28-3F68-43DB-89BA-BF67AD32899C.png",
+    "timestamp": 1797164654.815
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-actual-system-PNG-save-valid-dark-large.png",
+    "sha256": "4a5363a3b2f82aa921982b5e7cd5cc1bc8915c554bd795a13c1fc151c81d8cdb",
+    "test": "QRCodeImportJourneyTests/testDarkMaximumTypeReplacementCancelConfirmAndPickerCancel()",
+    "sourceResultBundle": ".build/v046-native-first.xcresult",
+    "sourceFile": "4E07163B-F737-47AB-A37F-D527CF5C8088.png",
+    "originalAttachmentName": "QR-import-actual-system-PNG-save-valid-dark-large_0_A162F358-C42D-4DF7-B038-99E92AB19884.png",
+    "timestamp": 1797164671.996
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-explicit-payload-dark-large.png",
+    "sha256": "332a6adc4d03938498617b2baf314a44281beadb1066d661596d1b0945dca565",
+    "test": "QRCodeImportJourneyTests/testDarkMaximumTypeReplacementCancelConfirmAndPickerCancel()",
+    "sourceResultBundle": ".build/v046-native-first.xcresult",
+    "sourceFile": "F8EB85E3-E268-44C2-84C5-ECB4CE4D8A88.png",
+    "originalAttachmentName": "QR-import-explicit-payload-dark-large_0_651404DA-8862-4D90-82E2-FB120B0B7168.png",
+    "timestamp": 1797164778.083
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-replacement-confirmation-dark-large.png",
+    "sha256": "26663626e10ca94b114435d1a08ffe3cc59fb01d6c098c271e032a6a1ade4549",
+    "test": "QRCodeImportJourneyTests/testDarkMaximumTypeReplacementCancelConfirmAndPickerCancel()",
+    "sourceResultBundle": ".build/v046-native-first.xcresult",
+    "sourceFile": "C005615E-F78A-4D47-8A68-EA7221E7F14B.png",
+    "originalAttachmentName": "QR-import-replacement-confirmation-dark-large_0_6E063153-67B4-4F54-96DF-B1D1D2E58FB0.png",
+    "timestamp": 1797164783.412
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-replacement-applied-no-download-dark-large.png",
+    "sha256": "a35ddd2dd7c4174990c92f6d7bd89544f33dc57b80115ff83b31c22df151aa29",
+    "test": "QRCodeImportJourneyTests/testDarkMaximumTypeReplacementCancelConfirmAndPickerCancel()",
+    "sourceResultBundle": ".build/v046-native-first.xcresult",
+    "sourceFile": "8803AC22-EDF8-45C9-8F99-49E918FFF0D2.png",
+    "originalAttachmentName": "QR-import-replacement-applied-no-download-dark-large_0_33F6A5CB-5F60-4255-9E40-2993A56E59DD.png",
+    "timestamp": 1797165058.446
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-cancelled-no-profile-dark-large.png",
+    "sha256": "c0d2d70f8eb72535e49ca4022d7ffbb2bdcb04cb6a5f6d4d400af2cb8f2f4f02",
+    "test": "QRCodeImportJourneyTests/testDarkMaximumTypeReplacementCancelConfirmAndPickerCancel()",
+    "sourceResultBundle": ".build/v046-native-first.xcresult",
+    "sourceFile": "34826241-C240-4EDD-B8E1-9A1540A4931D.png",
+    "originalAttachmentName": "QR-import-cancelled-no-profile-dark-large_0_A4B0BCAF-CE06-417B-B66E-FBFC3D444667.png",
+    "timestamp": 1797165165.524
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-first-viewport-light.png",
+    "sha256": "c60ca430cb86c7b49ffe600d9b816582a9800421989759d4e479d4d3bea1b193",
+    "test": "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "AA147C5E-8055-4E9E-B47F-1E08AD73AD62.png",
+    "originalAttachmentName": "QR-import-first-viewport-light_0_AAB81A50-F19C-4C30-9202-13B49D0F2835.png",
+    "timestamp": 1797165570.382
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-actual-system-PNG-save-valid-light.png",
+    "sha256": "6e995893b57f262395dfa888f9f31810dd729c3195ff3ff1d25941f841dfed8f",
+    "test": "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "34C609A2-EFA2-45E7-882C-A85770C40D43.png",
+    "originalAttachmentName": "QR-import-actual-system-PNG-save-valid-light_0_203BFA65-3797-45D0-9865-7827BD39AC00.png",
+    "timestamp": 1797165576.593
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-explicit-payload-light.png",
+    "sha256": "d4265b8f39bfaada3e8c607de0b087aea29eac89abe9898b259f2725725174c7",
+    "test": "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "0D834A00-C11F-48A6-99AB-53F80878A908.png",
+    "originalAttachmentName": "QR-import-explicit-payload-light_0_FF84E734-227C-46B1-A917-17E37DE54336.png",
+    "timestamp": 1797165594.954
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-applied-still-no-download-light.png",
+    "sha256": "aee896384b3979f2f209832f54d0ffbfc2986c2a86294daf23434a8cfa522a1c",
+    "test": "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "D939AF02-AE09-4990-99BF-22422279A7D3.png",
+    "originalAttachmentName": "QR-import-applied-still-no-download-light_0_BE7EFC1F-3242-4248-90D9-F6724ED47628.png",
+    "timestamp": 1797165601.27
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-saved-keychain-address-light.png",
+    "sha256": "f5998b9b413d9f52dcd11de7f09ed32d9a92126eaff645300878504526f80086",
+    "test": "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "FC1B90F4-5F29-43C9-8367-51A3EE206658.png",
+    "originalAttachmentName": "QR-import-saved-keychain-address-light_0_0E5603AB-0F8D-457F-A357-9E1F61B6E927.png",
+    "timestamp": 1797165607.206
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-reopened-library-light.png",
+    "sha256": "d4f203c06aaa42e493831a09022ff04a48e39afc951edf5e4550e3b42b470984",
+    "test": "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "B22E8F81-687A-4CCA-9A80-A5F21766DA70.png",
+    "originalAttachmentName": "QR-import-reopened-library-light_0_D5BF7451-E970-451E-89DE-11F1B0162239.png",
+    "timestamp": 1797165614.433
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-reopened-no-automatic-fetch-light.png",
+    "sha256": "f1b4edf06a1998dc914d780b3454df6f47db60165a4a6e917e8cbc5bed256158",
+    "test": "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "7869C0A9-83CF-4393-9F07-DB7F02F1838C.png",
+    "originalAttachmentName": "QR-import-reopened-no-automatic-fetch-light_0_804DED74-A4E5-4DA2-BF14-8324A0BDCF3D.png",
+    "timestamp": 1797165621.754
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-actual-system-PNG-save-blank-light.png",
+    "sha256": "00e84dbabc88bda923508842f480fa99b4909eee3ec51f142677ef718271c74f",
+    "test": "QRCodeImportJourneyTests/testBlankImageKeepsDraftAndLibrary()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "5EA54B6B-0622-4D88-B457-0D8603C2849A.png",
+    "originalAttachmentName": "QR-import-actual-system-PNG-save-blank-light_0_DD3DA407-0EE8-4B30-8530-8D703FCB55D0.png",
+    "timestamp": 1797165636.669
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-blank-recovery-light.png",
+    "sha256": "d2e8e06b40451eec86643ef3313e6ccde34852639b6ef823a15c7017b22b00fd",
+    "test": "QRCodeImportJourneyTests/testBlankImageKeepsDraftAndLibrary()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "075773FF-58BA-4851-B6D1-BFB3263EAEA4.png",
+    "originalAttachmentName": "QR-import-blank-recovery-light_0_6660FC8F-6263-43B5-BB45-7C2E7EFD5A8D.png",
+    "timestamp": 1797165654.102
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-actual-system-PNG-save-unsupported-light.png",
+    "sha256": "c87e4b1a6f0aa6e90a72cb0179b0b3e5830a564c940ca29ccd6ec721e1bce57a",
+    "test": "QRCodeImportJourneyTests/testUnsupportedQRDoesNotOpenOrImportItsContent()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "7AC10F71-2118-4539-9CBC-7F7244E0A8B1.png",
+    "originalAttachmentName": "QR-import-actual-system-PNG-save-unsupported-light_0_C7042C76-4FA3-4EF9-AFA5-353FDE8EA60E.png",
+    "timestamp": 1797165783.12
+  },
+  {
+    "path": "docs/evidence/screenshots/v046-qr-image-import/QR-import-unsupported-recovery-light.png",
+    "sha256": "67070a2f3f4b8351c85a8452e9d86213ad482a7a660cd3c8ca66c2e9d08c3b39",
+    "test": "QRCodeImportJourneyTests/testUnsupportedQRDoesNotOpenOrImportItsContent()",
+    "sourceResultBundle": ".build/v046-native-confirmation.xcresult",
+    "sourceFile": "27E6D2B1-DD39-4469-89A2-CFAF4688DEA0.png",
+    "originalAttachmentName": "QR-import-unsupported-recovery-light_0_93ED98A0-3887-483B-839D-CE29A0BE3F14.png",
+    "timestamp": 1797165801.072
+  }
+]

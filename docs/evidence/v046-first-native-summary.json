@@ -1,0 +1,83 @@
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "98532245-FB05-4C1F-A857-F8C865697A64",
+        "deviceName" : "Velune iPhone 15 Pro Max",
+        "modelName" : "iPhone 15 Pro Max",
+        "osBuildNumber" : "23F77",
+        "osVersion" : "26.5",
+        "platform" : "iOS Simulator"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 2,
+      "passedTests" : 2,
+      "skippedTests" : 0,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "Velune-iOS · Built with macOS 27.2.1",
+  "expectedFailures" : 0,
+  "failedTests" : 2,
+  "finishTime" : 1797165203.374,
+  "passedTests" : 2,
+  "result" : "Failed",
+  "runtimeWarnings" : [
+    {
+      "issueType" : "Runtime Warning",
+      "message" : "Invalid frame dimension (negative or non-finite).",
+      "sourceURL" : "file:///Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+    },
+    {
+      "issueType" : "Runtime Warning",
+      "message" : "Invalid frame dimension (negative or non-finite).",
+      "sourceURL" : "file:///Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+    },
+    {
+      "issueType" : "Runtime Warning",
+      "message" : "Invalid frame dimension (negative or non-finite).",
+      "sourceURL" : "file:///Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+    }
+  ],
+  "skippedTests" : 0,
+  "startTime" : 1797164336.76,
+  "statistics" : [
+
+  ],
+  "testFailures" : [
+    {
+      "failureText" : "failed - 二维码导入控件未完整显示",
+      "targetName" : "Velune-iOS-UITests",
+      "testIdentifier" : 1,
+      "testIdentifierString" : "QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen()",
+      "testIdentifierURL" : "test://com.apple.xcode/VelunePrototype/Velune-iOS-UITests/QRCodeImportJourneyTests/testActualImagePickerPreviewExplicitImportAndReopen",
+      "testName" : "testActualImagePickerPreviewExplicitImportAndReopen()"
+    },
+    {
+      "failureText" : "failed - 二维码导入控件未完整显示",
+      "targetName" : "Velune-iOS-UITests",
+      "testIdentifier" : 2,
+      "testIdentifierString" : "QRCodeImportJourneyTests/testBlankImageKeepsDraftAndLibrary()",
+      "testIdentifierURL" : "test://com.apple.xcode/VelunePrototype/Velune-iOS-UITests/QRCodeImportJourneyTests/testBlankImageKeepsDraftAndLibrary",
+      "testName" : "testBlankImageKeepsDraftAndLibrary()"
+    }
+  ],
+  "title" : "Test - Velune-iOS",
+  "topInsights" : [
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "2 runs of 2 tests failed with failed: caught error: \"Error Domain=VeluneQRImportUITests Code=1 \"(null)\"\""
+    },
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "2 runs of 2 tests failed with failed - 二维码导入控件未完整显示"
+    }
+  ],
+  "totalTestCount" : 4
+}
