@@ -1,6 +1,6 @@
-# 节点 URI 导入实施约束（待实施）
+# 节点 URI 导入实施约束
 
-2026-12-13。此记录为 P5-04 后续设计，当前没有接入 URI 转换 API 或界面，不代表已支持 URI 导入。现有 Mihomo YAML 的协议能力与 URI 表达的转换能力分别验收。
+2026-12-13。此记录为 P5-04 增量设计；v0.47 已接通 [SS／VLESS／Trojan 的 Go、C ABI、Swift 快照与控制器底座](NODE_URI_CONVERSION.md)，通过本机真实服务和 Apple ABI／资料库验证；正式宿主入口尚未接入。其余主流 URI 分支和界面仍按下述顺序实施。现有 Mihomo YAML 的协议能力与 URI 表达的转换能力分别验收。
 
 ## 路径
 

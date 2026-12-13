@@ -23,7 +23,8 @@ enum LibraryProbe {
             _ = try await library.remove(copy.id)
             try await YAMLExportProbe.verify(library: library)
             try await SubscriptionLinkProbe.verify()
-            return "实际内核校验、资料操作、原文导出和订阅链接/二维码/Transferable 往返通过"
+            try await NodeURIProbe.verify()
+            return "实际内核校验、资料操作、原文导出和订阅链接/二维码/Transferable 与节点 URI 往返通过"
         } catch {
             return "配置资料库验证失败"
         }
