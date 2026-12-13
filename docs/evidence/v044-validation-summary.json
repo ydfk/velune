@@ -1,0 +1,26 @@
+{
+  "swift": {
+    "Tunnel": 63,
+    "Sync": 55,
+    "Configuration": 245,
+    "total": 363
+  },
+  "go": "unchanged; v0.43 archive/race/vet evidence reused",
+  "debugProducts": "six products passed across initial components and corrected/final hosts/probes",
+  "releaseProducts": "iOS and macOS host/extension Release builds passed",
+  "nativeFirst": {
+    "passed": 0,
+    "failed": 2,
+    "skipped": 0
+  },
+  "nativeConfirmation": {
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "probeChecks": 16,
+  "encodingCases": 3,
+  "externalDeliveryVerified": false,
+  "physicalDeviceVerified": false,
+  "macVisualVerified": false
+}

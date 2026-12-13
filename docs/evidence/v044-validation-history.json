@@ -1,0 +1,70 @@
+[
+  {
+    "path": "/private/tmp/velune-v044-swift-export-first.log",
+    "sha256": "0978376b05103cf2cb5288ec3b86e40b7d0e9eaf307b4f4295e8d37af4152f9e",
+    "swiftResults": [],
+    "errors": [
+      "error: SwiftCompile normal arm64 /Volumes/WorkSSD/Projects/github-my/velune/Tests/VeluneConfigurationTests/ProfileRevisionControllerTests.swift failed with a nonzero exit code. Command line:     cd /Volumes/WorkSSD/Projects/github-my",
+      "error: SwiftCompile normal arm64 /Volumes/WorkSSD/Projects/github-my/velune/Tests/VeluneConfigurationTests/ProfileYAMLExportTests.swift failed with a nonzero exit code. Command line:     cd /Volumes/WorkSSD/Projects/github-my",
+      "error: SwiftCompile normal arm64 /Volumes/WorkSSD/Projects/github-my/velune/Tests/VeluneConfigurationTests/RuntimeResourceStagerTests.swift failed with a nonzero exit code. Command line:     cd /Volumes/WorkSSD/Projects/github-my",
+      "error: SwiftCompile normal arm64 /Volumes/WorkSSD/Projects/github-my/velune/Tests/VeluneConfigurationTests/SnapshotResourceTests.swift failed with a nonzero exit code. Command line:     cd /Volumes/WorkSSD/Projects/github-my",
+      "macro expansion #expect:1:72: error: call to actor-isolated instance method 'selectedProfileID()' in a synchronous nonisolated context [#ActorIsolatedCall]",
+      "    |  |                                                                        `- error: call to actor-isolated instance method 'selectedProfileID()' in a synchronous nonisolated context [#ActorIsolatedCall]",
+      "error: Build failed",
+      "error: fatalError"
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v044-swift-export-confirmation.log",
+    "sha256": "be0fd935b6c24ed8c70a1d5f41ccd0034e792377770616edba4bff7be3d1e5a9",
+    "swiftResults": [
+      "✔ Test run with 63 tests in 14 suites passed after 2.033 seconds.",
+      "✔ Test run with 55 tests in 9 suites passed after 3.036 seconds.",
+      "✔ Test run with 244 tests in 46 suites passed after 7.833 seconds."
+    ],
+    "errors": []
+  },
+  {
+    "path": "/private/tmp/velune-v044-swift-export-encodings.log",
+    "sha256": "1b4561090d5d5377d5439c224664842b941b6074f230ed950651bdf5afaa1b8c",
+    "swiftResults": [
+      "✔ Test run with 63 tests in 14 suites passed after 2.045 seconds.",
+      "✔ Test run with 55 tests in 9 suites passed after 3.094 seconds.",
+      "✔ Test run with 245 tests in 46 suites passed after 7.886 seconds."
+    ],
+    "errors": []
+  },
+  {
+    "path": "/private/tmp/velune-v044-ios-host-build.log",
+    "sha256": "9004fdce23a3cec497c714d1ed06767f80f75da8d6f608d5c2a150517553c435",
+    "swiftResults": [],
+    "errors": []
+  },
+  {
+    "path": "/private/tmp/velune-v044-mac-host-build.log",
+    "sha256": "a07ebb00546a4c4ff5a7b02f0ac5f2130f473b01a7ee57ee023f417b16327fdd",
+    "swiftResults": [],
+    "errors": []
+  },
+  {
+    "path": "/private/tmp/velune-v044-signed-probe-final-build.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "swiftResults": [],
+    "errors": []
+  },
+  {
+    "path": "/private/tmp/velune-v044-native-first.log",
+    "sha256": "4ecead46b48f57d9fde4eee722b682f408c5f93036337d8a2670632d2c246c4f",
+    "swiftResults": [],
+    "errors": [
+      " xcrun: error: unable to find utility \"simctl\", not a developer tool or in PATH",
+      "** TEST FAILED **"
+    ]
+  },
+  {
+    "path": "/private/tmp/velune-v044-native-confirmation.log",
+    "sha256": "7e2dd0c25b5868c1774551ac988f5f8f7ec9dc3043fe42831d5f76b04d62078f",
+    "swiftResults": [],
+    "errors": []
+  }
+]

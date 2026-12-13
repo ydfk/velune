@@ -53,6 +53,13 @@ struct ProfileDetailView: View {
                     .accessibilityIdentifier("profile-resources-link").disabled(editor?.busy == true)
                 }
             }
+            if let library = model.library {
+                Section("导出") {
+                    NavigationLink("导出与分享") {
+                        ProfileExportView(model: model, profileID: profile.id, provider: library)
+                    }.accessibilityIdentifier("profile-export-link").disabled(editor?.busy == true)
+                }
+            }
             if let editor {
                 ProfileRevisionSection(editor: editor, current: current, externalBusy: model.isBusy, onChanged: {
                     await model.profileRevisionChanged(profile.id)

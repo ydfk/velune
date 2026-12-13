@@ -1,0 +1,37 @@
+{
+  "cases" : [
+    {
+      "bytes" : 60,
+      "digest" : "44ddec88a8a416ee5099dc0198db089d313048ad0b18754f45be98a15fe24dd3",
+      "encoding" : "UTF8",
+      "exportLeftSelectionAndJournalUnchanged" : true,
+      "filename" : "Velune-导出验证-UTF8.yaml",
+      "originalAndRoundTripExact" : true,
+      "staleRevisionRejected" : true,
+      "transferableBytesExact" : true
+    },
+    {
+      "bytes" : 106,
+      "digest" : "70e19e01ecf8370be4db4a928ff7dbc9aa6ce42cea4fb65f68c7ac21e28f819a",
+      "encoding" : "UTF16LE",
+      "exportLeftSelectionAndJournalUnchanged" : true,
+      "filename" : "Velune-导出验证-UTF16LE.yaml",
+      "originalAndRoundTripExact" : true,
+      "staleRevisionRejected" : true,
+      "transferableBytesExact" : true
+    },
+    {
+      "bytes" : 106,
+      "digest" : "c433997aef848baa687c0839b22a8e3e27bce6d699bcbbafccf17aab648c4357",
+      "encoding" : "UTF16BE",
+      "exportLeftSelectionAndJournalUnchanged" : true,
+      "filename" : "Velune-导出验证-UTF16BE.yaml",
+      "originalAndRoundTripExact" : true,
+      "staleRevisionRejected" : true,
+      "transferableBytesExact" : true
+    }
+  ],
+  "passed" : true,
+  "schemaVersion" : 1,
+  "scope" : "saved-yaml-export"
+}

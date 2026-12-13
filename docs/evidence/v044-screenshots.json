@@ -1,0 +1,110 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-first-viewport-dark-large.png",
+    "sha256": "7ea802de996f4155c5a9dff968ec2a865bca725b3e83bb3727d8d0455d64a097",
+    "test": "ProfileExportJourneyTests/testDarkMaximumTypeSystemExportAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "4B47CF50-065D-4B2C-B6EC-122752735F89.png",
+    "originalAttachmentName": "YAML-export-first-viewport-dark-large_0_A51C0817-BCC5-4495-B55D-FDFD2EFB5450.png",
+    "timestamp": 1797148383.336
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-digest-dark-large.png",
+    "sha256": "a399e395e83478b17d4de74f5da0f6bc56faecfc169a66b312276d606d74b5c8",
+    "test": "ProfileExportJourneyTests/testDarkMaximumTypeSystemExportAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "98E26A73-3E3E-4426-A656-15B7DC8D8F4E.png",
+    "originalAttachmentName": "YAML-export-digest-dark-large_0_DADAAE87-274E-43D5-A318-0945AF73ED6D.png",
+    "timestamp": 1797148395.484
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-system-save-before-cancel-dark-large-1.png",
+    "sha256": "8f5953e7a1b3d3707ce8830806869bbe2b8fd2b4403a507aad4876392d714197",
+    "test": "ProfileExportJourneyTests/testDarkMaximumTypeSystemExportAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "BFFCA247-A653-4A37-8275-965AEEB63E78.png",
+    "originalAttachmentName": "YAML-export-system-cancel-dark-large_0_11CCD629-261D-457E-A016-5856C39A52FA.png",
+    "timestamp": 1797148400.771
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-system-save-before-cancel-dark-large-2.png",
+    "sha256": "311d96cc874d0cfb46604702cfd27b13a67f4642afc56836f6cbf4559dcd783b",
+    "test": "ProfileExportJourneyTests/testDarkMaximumTypeSystemExportAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "CC7341AD-581D-47CB-93F4-DDECEA379899.png",
+    "originalAttachmentName": "YAML-export-system-cancel-dark-large_0_74F21065-E439-40C5-8771-F106E7643BA9.png",
+    "timestamp": 1797148409.333
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-system-share-dark-large.png",
+    "sha256": "5b1c3f39160c4b940bb3ee280e454bbdcf3dbbff9fe066203fc8cebdd6f4936b",
+    "test": "ProfileExportJourneyTests/testDarkMaximumTypeSystemExportAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "B831A362-A707-409F-968D-5CE4F6A493E2.png",
+    "originalAttachmentName": "YAML-export-system-share-dark-large_0_38C0743A-E99B-4F86-BA13-F2F82F5970F9.png",
+    "timestamp": 1797148418.241
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-first-viewport-light.png",
+    "sha256": "6aafe60b2167092cf34271d3ae5cc77ac24156849247424b33d6d7571bddfa7a",
+    "test": "ProfileExportJourneyTests/testSystemYAMLSaveImportReopenAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "65F5FD97-2409-4AD5-A6FB-12927540BCED.png",
+    "originalAttachmentName": "YAML-export-first-viewport-light_0_0E8C9747-ABFE-4C31-A62A-B83BAA019B6C.png",
+    "timestamp": 1797148439.044
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-original-digest-light.png",
+    "sha256": "6aafe60b2167092cf34271d3ae5cc77ac24156849247424b33d6d7571bddfa7a",
+    "test": "ProfileExportJourneyTests/testSystemYAMLSaveImportReopenAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "A634697C-9E37-4FB1-BA1D-807FA7A572BC.png",
+    "originalAttachmentName": "YAML-export-original-digest-light_0_6A8B6E76-DEB3-4A2D-902B-6BD02E98FFEA.png",
+    "timestamp": 1797148439.376
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-actual-system-save-panel-light.png",
+    "sha256": "761816f97ed5061922228e5db80bd36799765eda80326bf8ab300f53ff6a846b",
+    "test": "ProfileExportJourneyTests/testSystemYAMLSaveImportReopenAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "DBAD71EA-3550-4698-A645-3B233AC3813F.png",
+    "originalAttachmentName": "YAML-export-actual-system-save_0_B55FA47C-D7BC-467B-8545-29A71295581D.png",
+    "timestamp": 1797148445.451
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-saved-feedback-light.png",
+    "sha256": "dbb32a932c8343c3cb6d362c7fc8103376abe4e396fe04498de72860a25fe64b",
+    "test": "ProfileExportJourneyTests/testSystemYAMLSaveImportReopenAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "FA696901-D685-47D4-8F7B-A64525993562.png",
+    "originalAttachmentName": "YAML-export-saved-feedback-light_0_61C5F765-C7B5-4B4D-9245-F4D7CC532A1F.png",
+    "timestamp": 1797148448.678
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-imported-digest-light.png",
+    "sha256": "585dd27b78e388a8684f7050779d7202e58f5d9213ee2b28c44d952b1eb832cf",
+    "test": "ProfileExportJourneyTests/testSystemYAMLSaveImportReopenAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "D0BC1BD9-5268-4157-9C8D-A30768E5F8F6.png",
+    "originalAttachmentName": "YAML-export-imported-digest-light_0_D63AAEDF-2FD7-4687-AC9D-A1755947515F.png",
+    "timestamp": 1797148464.286
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-system-share-light.png",
+    "sha256": "fde169daaac02b0d149ad6798b78db4779a8dc38cea251880ef6434774336294",
+    "test": "ProfileExportJourneyTests/testSystemYAMLSaveImportReopenAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "6DA2EA0B-0591-484D-8423-4F1260FF3C94.png",
+    "originalAttachmentName": "YAML-export-system-share-light_0_5DC3B89D-C046-4FDA-88E1-3C01202AF3E6.png",
+    "timestamp": 1797148467.537
+  },
+  {
+    "path": "docs/evidence/screenshots/v044-yaml-export/YAML-export-reopened-digest-light.png",
+    "sha256": "585dd27b78e388a8684f7050779d7202e58f5d9213ee2b28c44d952b1eb832cf",
+    "test": "ProfileExportJourneyTests/testSystemYAMLSaveImportReopenAndShareCancellation()",
+    "sourceResultBundle": ".build/v044-native-confirmation.xcresult",
+    "sourceFile": "E8C34060-B791-4C5B-85D5-C359E69E51CB.png",
+    "originalAttachmentName": "YAML-export-reopened-digest-light_0_7D4846C0-A7EF-4E6E-B32B-D9E0EDC9CCC2.png",
+    "timestamp": 1797148480.525
+  }
+]
