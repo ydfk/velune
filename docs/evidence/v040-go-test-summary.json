@@ -1,0 +1,496 @@
+{
+  "full": {
+    "path": "/private/tmp/velune-v040-go-confirmation-race.jsonl",
+    "sha256": "af3a70cd535df431a44a6ecfb6bb82789b8c7759ff2008f8912da86483fdd203",
+    "topLevel": [
+      {
+        "test": "TestCatalogUsesPreparedProviderMembersWithoutSecretsOrHealthRequests",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestCatalogRefusesActiveCoreWithoutChangingMode",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestCatalogRequiresPreparedInputsAndBoundsGroupCount",
+        "result": "pass",
+        "elapsed": 0.05
+      },
+      {
+        "test": "TestSourceIssueUsesActualParserLineWithoutLeakingInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueFindsOriginalEntryDespiteCommentsAndUnicode",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueFindsRulesAndDuplicateNames",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueHasNoInventedLocationForOtherCoreFailures",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueRejectsStructureTypeMultipleDocumentsAndExpansion",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueHandlesAliasReferencesAndCRLF",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueParallelReportsRemainSourceBound",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestSourceIssueHonorsProviderListOverrideAndWeakBooleanDecoding",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestLiveConnectionReadAndCloseThroughPacketStack",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestConnectionCursorBudgetPrivacyAndSessionTotals",
+        "result": "pass",
+        "elapsed": 0.05
+      },
+      {
+        "test": "TestUDPConnectionReadAndClose",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestConcurrentControlStateReadsAndWrites",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestControlPagesSelectionModeAndTraffic",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestControlDelayStatusTimeoutAndPrivacy",
+        "result": "pass",
+        "elapsed": 0.11
+      },
+      {
+        "test": "TestControlDelayConcurrencyAndStopCancellation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestControlModesChangeRouting",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestLogSubscriptionRedactsBeforeStorageAndCapturesRealCore",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestLogRingPaginationClearAndCaptureLevel",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestLogBurstStopDrainsSubscriberAndRestartIsolatesStream",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestOldStackCallbacksCannotBorrowTheNewPacketSession",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketSessionCancelsPendingDNSBeforeRestart",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestAutomaticHealthCheckIsCancelledBeforeRestart",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketSessionDrainsPendingQUICBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestCustomTrustIsScopedBeforeProxyParsingAndResetForNextSource",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketOwnershipAndBackpressure",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestCloseUnblocksConsumers",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketValidation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPublicStackLifecycle",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestCloseDiscardsQueuedPackets",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestModernProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestModernProtocolAuthenticationAndCertificateRejection",
+        "result": "pass",
+        "elapsed": 8.57
+      },
+      {
+        "test": "TestMainstreamProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.06
+      },
+      {
+        "test": "TestDelayHistoryQueueConcurrentAccess",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceInventoryIncludesInlineAndExternalWithoutSensitiveFields",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceInventoryFrozenCountsRequireMatchingInlineProviders",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestFrozenResourceRulesSearchOrderPaginationAndBehaviors",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestFrozenResourceRuleFullUTF8TextAndDisplayControls",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestFrozenResourceRulesRejectUnfrozenMalformedAndInvalidQueries",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestGeodataRequiresExplicitPreparation",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourcePlanAndFrozenRuntimeTraffic",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestResourceFailuresAndIsolation",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestResourcePlanLimitsAndUnsupportedInputs",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestResourceYAMLAnchorsAndCompiledSizeBound",
+        "result": "pass",
+        "elapsed": 1.62
+      },
+      {
+        "test": "TestParsedRulesScopesOrderSearchAndReadOnlyCounters",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestRuleTextTraversesAllUTF8WithoutTruncationAndRejectsBadOffsets",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestRulePreviewsBoundUnicodeAndEscapeUnsafeDisplayCharacters",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestRuntimeTraffic",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestRuntimeDNS",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestConfigurationBoundaries",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestRuntimeExclusivityAndRestart",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestInvalidParsedConfigurationThenRestart",
+        "result": "pass",
+        "elapsed": 0.02
+      }
+    ],
+    "traffic": {
+      "positive-pass": 28,
+      "negative-pass": 14
+    },
+    "failures": [],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge/cmd/appleprobe",
+        "test": "",
+        "result": "skip",
+        "elapsed": 0
+      },
+      {
+        "package": "velune.local/corebridge",
+        "test": "",
+        "result": "pass",
+        "elapsed": 12.146
+      }
+    ]
+  },
+  "repeated": {
+    "path": "/private/tmp/velune-v040-repeated-confirmation-race.jsonl",
+    "sha256": "154bc2258431dc3476197b4a30d78f4534a59e924f0e04a25f191d01908d0e7c",
+    "topLevel": [
+      {
+        "test": "TestOldStackCallbacksCannotBorrowTheNewPacketSession",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionCancelsPendingDNSBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestAutomaticHealthCheckIsCancelledBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDrainsPendingQUICBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestModernProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.1
+      },
+      {
+        "test": "TestModernProtocolAuthenticationAndCertificateRejection",
+        "result": "pass",
+        "elapsed": 8.54
+      },
+      {
+        "test": "TestOldStackCallbacksCannotBorrowTheNewPacketSession",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionCancelsPendingDNSBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestAutomaticHealthCheckIsCancelledBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDrainsPendingQUICBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestModernProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.1
+      },
+      {
+        "test": "TestModernProtocolAuthenticationAndCertificateRejection",
+        "result": "pass",
+        "elapsed": 8.59
+      },
+      {
+        "test": "TestOldStackCallbacksCannotBorrowTheNewPacketSession",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestPacketSessionCancelsPendingDNSBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestAutomaticHealthCheckIsCancelledBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDrainsPendingQUICBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestModernProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestModernProtocolAuthenticationAndCertificateRejection",
+        "result": "pass",
+        "elapsed": 8.59
+      },
+      {
+        "test": "TestOldStackCallbacksCannotBorrowTheNewPacketSession",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionCancelsPendingDNSBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestAutomaticHealthCheckIsCancelledBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDrainsPendingQUICBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestModernProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.09
+      },
+      {
+        "test": "TestModernProtocolAuthenticationAndCertificateRejection",
+        "result": "pass",
+        "elapsed": 8.59
+      },
+      {
+        "test": "TestOldStackCallbacksCannotBorrowTheNewPacketSession",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionCancelsPendingDNSBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput",
+        "result": "pass",
+        "elapsed": 0
+      },
+      {
+        "test": "TestAutomaticHealthCheckIsCancelledBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.01
+      },
+      {
+        "test": "TestPacketSessionDrainsPendingQUICBeforeRestart",
+        "result": "pass",
+        "elapsed": 0.02
+      },
+      {
+        "test": "TestModernProtocolsOverPacketFlow",
+        "result": "pass",
+        "elapsed": 0.1
+      },
+      {
+        "test": "TestModernProtocolAuthenticationAndCertificateRejection",
+        "result": "pass",
+        "elapsed": 8.6
+      }
+    ],
+    "traffic": {
+      "positive-pass": 140,
+      "negative-pass": 70
+    },
+    "failures": [],
+    "packageResults": [
+      {
+        "package": "velune.local/corebridge",
+        "test": "",
+        "result": "pass",
+        "elapsed": 45.424
+      }
+    ]
+  }
+}

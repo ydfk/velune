@@ -6,6 +6,7 @@ import (
 	"io"
 	"path/filepath"
 
+	"github.com/metacubex/mihomo/component/ca"
 	"github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
@@ -117,6 +118,13 @@ func prepareConfiguration(content []byte, directory, outboundInterface string) (
 	}
 	raw.DNS.Listen = ""
 	C.SetHomeDir(directory)
+	// QUIC 代理在解析时捕获证书池，必须先建立本次原文的信任范围。
+	ca.ResetCertificate()
+	for _, certificate := range raw.TLS.CustomTrustCert {
+		if ca.AddCertificate(certificate) != nil {
+			return nil, nil, ErrConfiguration
+		}
+	}
 	parsed, err := config.ParseRawConfig(raw)
 	if err != nil {
 		return nil, nil, ErrConfiguration

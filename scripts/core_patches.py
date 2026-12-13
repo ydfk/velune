@@ -90,3 +90,17 @@ PATCH_RULES = [
                        1)]},
 
 ]
+
+# TUIC 的已关闭连接指针保持不可变，关闭状态使用原子值。
+PATCH_RULES.append({'source': 'transport/tuic/v5/packet.go',
+ 'sha256': '714cc1e86fa9b4af2527f6badc614ed0faa95914d95daf435dff1dfc78324825',
+ 'patch': '0005-tuic-packet-close-race.patch',
+ 'format': True,
+ 'replacements': [('closed    bool', 'closed    atomic.Bool', 1),
+                  ('q.closed = true', 'q.closed.Store(true)', 1),
+                  ('\n\t\tq.inputConn = nil', '', 1),
+                  ('if q.closed {', 'if q.closed.Load() {', 1)]})
+
+from core_packet_session_patch import PACKET_SESSION_PATCH, PACKET_SESSION_DNS_PATCHES
+PATCH_RULES.append(PACKET_SESSION_PATCH)
+PATCH_RULES.extend(PACKET_SESSION_DNS_PATCHES)

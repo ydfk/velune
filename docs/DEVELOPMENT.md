@@ -95,8 +95,10 @@ CloudKit 事件代理与受限资产路径见 [传输层](CLOUDKIT_TRANSPORT.md)
 
 不同密文碰撞的显式恢复、退休导出与重开顺序见 [碰撞恢复](UPLOAD_COLLISION_RECOVERY.md)。
 
-加密备份与恢复的协议、离线检查和事务见 [实现记录](BACKUP_RESTORE_IMPLEMENTATION.md)，执行顺序见 [备份方案](BACKUP_RESTORE_DESIGN.md)。Swift 固定向量由独立 Go 标准库生成，verify-backup-vector.py 同时以 Python 标准库复核 KDF；不要随意重生成并覆盖既有 v1 夹具。Probe 的第 14 项执行实际核心与备份业务，原生 BackupJourneyTests 使用显式隔离文件代替系统文件面板；不将它计为 Files/iCloud Drive 实际验收。
+加密备份与恢复的协议、离线检查和事务见 [实现记录](BACKUP_RESTORE_IMPLEMENTATION.md)，执行顺序见 [备份方案](BACKUP_RESTORE_DESIGN.md)。Swift 固定向量由独立 Go 标准库生成，verify-backup-vector.py 同时以 Python 标准库复核 KDF；不要随意重生成并覆盖既有 v1 夹具。Probe 当前共 16 项，Backup 项执行实际核心与备份业务，原生 BackupJourneyTests 使用显式隔离文件代替系统文件面板；不将它计为 Files/iCloud Drive 实际验收。
 
 系统导出器崩溃修复、实际保存/取消/重新选择及只读独立认证见 [系统备份文件流程](SYSTEM_BACKUP_FILES.md)。BackupSystemFilesTests 不设置受控备份替代开关；verify-system-backup.py 必须指定模拟器和本次合成文件的精确名称，不处理真实口令或设备。
 
 备份容量、v1 字节兼容、128 份批量和空库恢复见 [验证记录](BACKUP_CAPACITY_AND_EMPTY_RESTORE.md)。容量测试命令为 `python3 scripts/test-swift.py --filter BackupCapacityTests`；实际空库流程为 `BackupSystemFilesTests/testSystemBackupRestoresIntoEmptyLibraryWithoutSelectingProfile`，测试会新建另一个隔离资料库，不卸载应用或操作真实设备。
+
+现代协议的双栈受控流量、明确握手拒绝、DNS/健康检查排空及六份必要补丁见[现代协议与生命周期](MODERN_PROTOCOLS_AND_LIFECYCLE.md)。专项执行命令为 `scripts/core-go.sh test -race -count=5 -timeout 180s -tags no_easytier,with_low_memory -run 'TestPacketSession|TestOldStack|TestAutomaticHealth|TestModernProtocol' .`；完整流水线仍使用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer scripts/verify-local.sh`。最新产物/源码摘要与历史失败见[阶段机器证据](evidence/p3-modern-protocols-and-lifecycle.json)，本机受控结果不替代新协议的 Apple 实际流量或系统 TUN 验收。

@@ -27,6 +27,7 @@ type Runtime struct {
 	logs           *logJournal
 	flow           *PacketFlow
 	stack          tun.Stack
+	packetSession  *tunnel.PacketSession
 	configuration  *config.Config
 	changes        []string
 	controlContext context.Context
@@ -70,12 +71,22 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 			journal.stop()
 		}
 	}()
+	packetSession, err := tunnel.BeginPacketSession()
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if !committed {
+			packetSession.StopAndWait()
+		}
+	}()
 	cfg, changes, err := prepareConfiguration(content, directory, outboundInterface)
 	if err != nil {
 		return nil, err
 	}
 	defer func() {
 		if !committed {
+			packetSession.StopAndWait()
 			closeConfiguration(cfg)
 		}
 	}()
@@ -83,21 +94,23 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 	if err != nil {
 		return nil, err
 	}
-	stack, err := NewPacketStack(flow)
+	stack, err := newPacketStack(flow, packetSession)
 	if err != nil {
 		flow.Close()
 		return nil, err
 	}
 	executor.ApplyConfig(cfg, true)
 	if err = stack.Start(); err != nil {
+		packetSession.Cancel()
 		flow.Close()
 		stack.Close()
+		packetSession.StopAndWait()
 		tunnel.OnSuspend()
 		executor.Shutdown()
 		return nil, err
 	}
-	controlContext, controlCancel := context.WithCancel(context.Background())
-	runtime := &Runtime{logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, configuration: cfg, changes: changes}
+	controlContext, controlCancel := context.WithCancel(packetSession.Context())
+	runtime := &Runtime{logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes}
 	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
 	journal.append(L.INFO, "runtimeReady", "none")
 	activeRuntime = runtime
@@ -126,8 +139,10 @@ func (r *Runtime) Stop() error {
 	r.logs.append(L.INFO, "runtimeStopping", "none")
 	r.controlCancel()
 	tunnel.OnSuspend()
+	r.packetSession.Cancel()
 	r.flow.Close()
 	err := r.stack.Close()
+	r.packetSession.StopAndWait()
 	statistic.DefaultManager.Range(func(connection statistic.Tracker) bool { connection.Close(); return true })
 	r.controlJobs.Wait()
 	resolver.ResetConnection()

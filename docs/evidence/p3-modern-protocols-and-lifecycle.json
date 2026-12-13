@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "version": "0.40",
+  "date": "2026-12-13",
+  "gitBase": "5ad994d",
+  "gitRemoteConfigured": false,
+  "pullPerformed": false,
+  "scope": "Modern protocol traffic, trust, and owned packet-session stop/restart",
+  "upstream": "Mihomo1.19.34",
+  "auditedPatchCount": 6,
+  "newPatches": [
+    "0005-tuic-packet-close-race.patch",
+    "0006-packet-session-drain.patch"
+  ],
+  "firstFourPatchesUnchanged": true,
+  "publicCABIChanged": false,
+  "dependenciesChanged": false,
+  "productViewsChanged": false,
+  "swift": {
+    "fullPassed": 351,
+    "tunnel": 63,
+    "sync": 55,
+    "configuration": 233
+  },
+  "go": {
+    "fullTopLevelPassed": 55,
+    "newTopLevelChecks": 8,
+    "modernPositiveTrafficPassed": 28,
+    "modernNegativeTrafficPassed": 14,
+    "repeatedRounds": 5,
+    "repeatedTopLevelPassed": 35,
+    "summary": "v040-go-test-summary.json",
+    "vetLog": {
+      "path": "/private/tmp/velune-v040-go-confirmation-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "completeLocalVerification": {
+    "command": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer scripts/verify-local.sh",
+    "exitCode": 0,
+    "logPath": "/private/tmp/velune-v040-verify-local.log",
+    "logSHA256": "afd5e99e2fba06652e36dffde1eea740299b06afab8a4d8186965f3c83bb8f62",
+    "productBuildCount": 6,
+    "coreArchivePlatforms": [
+      "macos",
+      "ios-simulator",
+      "ios"
+    ],
+    "bundleChecks": [
+      "v040-ios-bundle.json",
+      "v040-macos-bundle.json"
+    ],
+    "macABI": "v040-mac-cabi.txt"
+  },
+  "simulatorProbe": {
+    "udid": "98532245-FB05-4C1F-A857-F8C865697A64",
+    "model": "iPhone 15 Pro Max",
+    "os": "26.5",
+    "bundle": "dev.velune.prototype",
+    "launchedPID": 54754,
+    "localChecksPassed": 16,
+    "report": "v040-local-probe.txt",
+    "modernProtocolsInSimulatorValidated": false,
+    "systemTUNOrCloudKitVerified": false
+  },
+  "buildGuards": "v040-build-guards.json",
+  "retainedHistory": "v040-validation-history.json",
+  "physicalDeviceOperated": false,
+  "visualVerificationRerun": false,
+  "unverified": [
+    "Real system iPhone TUN",
+    "Mac extension activation and visual acceptance",
+    "Modern protocol flows inside Apple apps and real service-provider endpoints",
+    "All protocol variants/Reality/Vision/WS/gRPC",
+    "Outer IPv6/NAT64/mobility/long-duration load",
+    "Physical memory and power",
+    "Cross-device CloudKit",
+    "Full localization/VoiceOver",
+    "Previously unattributed SwiftUI frame warnings",
+    "Specific stop/drain acceptance for DNS over TLS/HTTPS/QUIC"
+  ],
+  "finalUserManual": "P8-06 remains pending overall implementation and platform acceptance"
+}

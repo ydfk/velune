@@ -1,6 +1,6 @@
 # ADR：Mihomo 必要并发修复
 
-日期：2026-12-08。状态：固定上游 v1.19.34，四处补丁已应用并通过竞争检测。当前产物不能描述为“零修改内核”。
+更新：2026-12-13。状态：固定上游 v1.19.34，六份必要补丁已应用并通过竞争检测，原四份补丁字节保持不变。当前产物不能描述为“零修改内核”。
 
 ## 问题与证据
 
@@ -27,6 +27,14 @@ TestConcurrentControlStateReadsAndWrites 在固定原始模式/选择代码上�
 
 [0004 队列补丁](../patches/mihomo/0004-lock-queue-empty-check.patch) 将 Last 的判空移入读锁，并将存在同类问题的 Pop 判空移入写锁；判空与索引访问保持在同一次持锁期间。Put、Copy、Len 和队列数据结构不变，不修改协议、测速算法或代理选择算法。宿主锁无法保护健康检查自己的写入，因此不能仅通过桥接串行调用规避此问题。
 
+### TUIC 关闭与会话生命周期（v0.40）
+
+真实 TUIC v5 UDP 回环在读取 inputConn 时，与停止连接将该指针置空发生竞争。其 bool closed 也会由写入路径并发访问。[0005 补丁](../patches/mihomo/0005-tuic-packet-close-race.patch) 将关闭标志改为已有原子布尔，构造后的 inputConn 保持不可变；底层连接仍由 sync.Once 关闭。
+
+错误 QUIC/UDP 请求还复现 Stop 返回后继续拨号，与下一次解析/应用 hosts、IPv6 等全局字段竞争。外层 DNS 取消后，上游 singleflight、缓存刷新和重试监视器也可能继续运行。[0006 补丁](../patches/mihomo/0006-packet-session-drain.patch) 提供可选 PacketSession，登记入队/拨号/转发/读回；DNS 上下文绑定后台任务，健康检查在构造时固定会话并登记整批执行。普通未启用该上下文的上游行为保留。薄桥接固定包栈回调归属、取消和排空后才释放旧配置/应用新状态，不采用延迟睡眠规避竞争。
+
+QUIC 的自定义根信任顺序在桥接层通过公开 ca 接口修正，无需额外协议补丁。8 项新增顶层 Go 检查、28 个现代协议双栈正向流量子场景、14 个负向流量子场景，以及挂起 QUIC/DNS、自动健康、旧回调和容量释放均验证；原始失败、五轮确认与平台边界见[阶段记录](MODERN_PROTOCOLS_AND_LIFECYCLE.md)。
+
 ## 固定上游与校验边界
 
 | 文件 | 未修改上游 SHA-256 |
@@ -35,16 +43,20 @@ TestConcurrentControlStateReadsAndWrites 在固定原始模式/选择代码上�
 | tunnel/tunnel.go | bd0818dddd04779aad3f078819b3ca050bd8bdce29ba57e5a377770539278596 |
 | adapter/outboundgroup/selector.go | db50ca838305e1fef4cad4b1d2a070b7043af6a61ef1192bf5516cb9553b6019 |
 | common/queue/queue.go | dce56d5c8e57c4a5df35c2960ced52ee19b4441864e9908692c3321be84e71de |
+| transport/tuic/v5/packet.go | 714cc1e86fa9b4af2527f6badc614ed0faa95914d95daf435dff1dfc78324825 |
+| component/resolver/resolver.go | b3c418fa65fce62a71a73bad7544831d0ca6b7b470a7b809825124a84f8bc9f3 |
+| dns/resolver.go | 400765c7dde15950c324ab8fce1a7dc1d7730b3c7f3bff6a85fd64e4238e2b48 |
+| adapter/provider/healthcheck.go | b3108ef1530c2bb28ff75928c64dc7150e68e2bb38f4f82e110ebdaff1801c64 |
 
-scripts/core_patches.py 记录每个文件的固定哈希、替换文本及准确出现次数。scripts/prepare-core-source.py：
+scripts/core_patches.py 及 core_packet_session_patch.py 记录每个文件的固定哈希、替换文本及准确出现次数。scripts/prepare-core-source.py：
 
 1. 从固定模块读取原文，逐文件验证上述哈希。
 2. 保留原有 EXPECTED_HASH 锚点并检查其与日志补丁规则一致。
-3. 验证生成 diff 与已提交 patch 完全相同。
+3. tunnel.go 显式验证 0002 后的链式基准 4293b2570867fa0d9270697dd99cb76e75a9023f14e58e8ccf06b90dcd7a2ce0；同一补丁按显式源列表聚合多个文件，验证完整 diff 与已提交 patch 一致。
 4. 在 .build/core-source 生成独立副本，比较全部文件摘要；只有列出的补丁可以不同。
 5. 通过独立 modfile 构建，不修改 Go 模块缓存或原始研究检出。
 
-构建清单列出全部四份 patch 的哈希与产物哈希。任何上游源文件、替换条件或补丁内容发生未审查变化，构建都会拒绝继续。没有删除、跳过或放宽原始源码哈希检查。
+构建清单列出全部六份 patch 的哈希与产物哈希。任何上游源文件、替换条件或补丁内容发生未审查变化，构建都会拒绝继续。没有删除、跳过或放宽原始源码哈希检查。
 
 ## 验证与撤回
 

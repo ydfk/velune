@@ -1,0 +1,334 @@
+--- a/tunnel/tunnel.go
++++ b/tunnel/tunnel.go
+@@ -70,6 +70,80 @@
+ 	ruleUpdateCallback = utils.NewCallback[P.RuleProvider]()
+ )
+ 
++type PacketSession struct {
++	mutex    sync.Mutex
++	context  context.Context
++	cancel   context.CancelFunc
++	jobs     sync.WaitGroup
++	closing  bool
++	done     chan struct{}
++	doneOnce sync.Once
++}
++
++var packetSessionMutex sync.Mutex
++var currentPacketSession *PacketSession
++
++// BeginPacketSession 由嵌入方在旧会话排空后、接收新包之前调用。
++func BeginPacketSession() (*PacketSession, error) {
++	packetSessionMutex.Lock()
++	defer packetSessionMutex.Unlock()
++	if currentPacketSession != nil {
++		select {
++		case <-currentPacketSession.done:
++		default:
++			return nil, errors.New("previous packet session has not drained")
++		}
++	}
++	ctx, cancel := context.WithCancel(context.Background())
++	session := &PacketSession{context: ctx, cancel: cancel, done: make(chan struct{})}
++	session.context = resolver.WithAsyncWorkTracker(ctx, session)
++	resolver.SetAsyncWorkContext(session.context)
++	currentPacketSession = session
++	return session, nil
++}
++func (s *PacketSession) retain() (context.Context, func(), bool) {
++	if s == nil {
++		return context.Background(), func() {}, true
++	}
++	s.mutex.Lock()
++	defer s.mutex.Unlock()
++	if s.closing {
++		return s.context, func() {}, false
++	}
++	s.jobs.Add(1)
++	return s.context, s.jobs.Done, true
++}
++func retainCurrentPacketSession() (*PacketSession, context.Context, func(), bool) {
++	packetSessionMutex.Lock()
++	defer packetSessionMutex.Unlock()
++	session := currentPacketSession
++	ctx, release, ok := session.retain()
++	return session, ctx, release, ok
++}
++
++// StopAndWait 阻止新增任务，取消拨号并等待队列、转发和清理全部结束。
++func (s *PacketSession) Context() context.Context                 { return s.context }
++func (s *PacketSession) Acquire() (context.Context, func(), bool) { return s.retain() }
++func (s *PacketSession) Cancel() {
++	s.mutex.Lock()
++	if !s.closing {
++		s.closing = true
++		s.cancel()
++	}
++	s.mutex.Unlock()
++}
++func (s *PacketSession) StopAndWait() {
++	s.Cancel()
++	s.jobs.Wait()
++	s.doneOnce.Do(func() { close(s.done) })
++}
++
++type sessionPacketAdapter struct {
++	C.PacketAdapter
++	session *PacketSession
++	release func()
++}
++
+ type tunnel struct{}
+ 
+ var Tunnel = tunnel{}
+@@ -97,9 +171,14 @@
+ }
+ 
+ func (t tunnel) HandleUDPPacket(packet C.UDPPacket, metadata *C.Metadata) {
++	session, _, release, accepted := retainCurrentPacketSession()
++	if !accepted {
++		packet.Drop()
++		return
++	}
+ 	udpInit.Do(initUDP)
+ 
+-	packetAdapter := C.NewPacketAdapter(packet, metadata)
++	packetAdapter := &sessionPacketAdapter{C.NewPacketAdapter(packet, metadata), session, release}
+ 	key := packetAdapter.Key()
+ 
+ 	hash := utils.MapHash(key)
+@@ -108,6 +187,7 @@
+ 	select {
+ 	case udpQueues[queueNo] <- packetAdapter:
+ 	default:
++		release()
+ 		packet.Drop()
+ 	}
+ }
+@@ -418,6 +498,15 @@
+ }
+ 
+ func handleUDPConn(packet C.PacketAdapter) {
++	var session *PacketSession
++	if framed, ok := packet.(*sessionPacketAdapter); ok {
++		session = framed.session
++		defer framed.release()
++		if session != nil && session.context.Err() != nil {
++			packet.Drop()
++			return
++		}
++	}
+ 	if !isHandle(packet.Metadata().Type) {
+ 		packet.Drop()
+ 		return
+@@ -446,6 +535,13 @@
+ 		return sender
+ 	})
+ 	if !loaded {
++		packetContext, release, accepted := session.retain()
++		if !accepted {
++			sender.Close()
++			natTable.Delete(key)
++			packet.Drop()
++			return
++		}
+ 		dial := func() (C.PacketConn, C.WriteBackProxy, error) {
+ 			originMetadata := metadata  // save origin metadata
+ 			metadata = metadata.Clone() // don't modify PacketAdapter's metadata
+@@ -464,7 +560,7 @@
+ 			}
+ 
+ 			dialMetadata := metadata.Pure()
+-			ctx, cancel := context.WithTimeout(context.Background(), C.DefaultUDPTimeout)
++			ctx, cancel := context.WithTimeout(packetContext, C.DefaultUDPTimeout)
+ 			defer cancel()
+ 			rawPc, err := retry(ctx, func(ctx context.Context) (C.PacketConn, error) {
+ 				return proxy.ListenPacketContext(ctx, dialMetadata)
+@@ -482,11 +578,22 @@
+ 			oAddrPort := dialMetadata.AddrPort()
+ 			writeBackProxy := nat.NewWriteBackProxy(packet)
+ 
+-			go handleUDPToLocal(writeBackProxy, pc, sender, key, oAddrPort)
++			readContext, readDone, accepted := session.retain()
++			if !accepted {
++				_ = pc.Close()
++				return nil, nil, context.Canceled
++			}
++			stopRead := context.AfterFunc(readContext, func() { sender.Close(); _ = pc.Close() })
++			go func() {
++				defer readDone()
++				defer stopRead()
++				handleUDPToLocal(writeBackProxy, pc, sender, key, oAddrPort)
++			}()
+ 			return pc, writeBackProxy, nil
+ 		}
+ 
+ 		go func() {
++			defer release()
+ 			pc, proxy, err := dial()
+ 			if err != nil {
+ 				sender.Close()
+@@ -500,6 +607,14 @@
+ }
+ 
+ func handleTCPConn(connCtx C.ConnContext) {
++	_, packetContext, release, accepted := retainCurrentPacketSession()
++	if !accepted {
++		_ = connCtx.Conn().Close()
++		return
++	}
++	defer release()
++	stopConnection := context.AfterFunc(packetContext, func() { _ = connCtx.Conn().Close() })
++	defer stopConnection()
+ 	if !isHandle(connCtx.Metadata().Type) {
+ 		_ = connCtx.Conn().Close()
+ 		return
+@@ -571,7 +686,7 @@
+ 	var peekBytes []byte
+ 	var peekLen int
+ 
+-	ctx, cancel := context.WithTimeout(context.Background(), C.DefaultTCPTimeout)
++	ctx, cancel := context.WithTimeout(packetContext, C.DefaultTCPTimeout)
+ 	defer cancel()
+ 	remoteConn, err := retry(ctx, func(ctx context.Context) (remoteConn C.Conn, err error) {
+ 		remoteConn, err = proxy.DialContext(ctx, dialMetadata)
+--- a/component/resolver/resolver.go
++++ b/component/resolver/resolver.go
+@@ -5,6 +5,7 @@
+ 	"errors"
+ 	"fmt"
+ 	"net/netip"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/metacubex/mihomo/common/utils"
+@@ -13,6 +14,39 @@
+ 	"github.com/metacubex/randv2"
+ 	"github.com/miekg/dns"
+ )
++
++type AsyncWorkTracker interface {
++	Acquire() (context.Context, func(), bool)
++}
++type asyncWorkTrackerKey struct{}
++
++// WithAsyncWorkTracker 将后台解析任务绑定到嵌入方会话，不改变普通解析器行为。
++func WithAsyncWorkTracker(ctx context.Context, tracker AsyncWorkTracker) context.Context {
++	return context.WithValue(ctx, asyncWorkTrackerKey{}, tracker)
++}
++func RetainAsyncWork(ctx context.Context) (context.Context, func(), bool) {
++	if tracker, ok := ctx.Value(asyncWorkTrackerKey{}).(AsyncWorkTracker); ok {
++		return tracker.Acquire()
++	}
++	return context.Background(), func() {}, true
++}
++
++var asyncWorkContextMutex sync.RWMutex
++var asyncWorkContext context.Context
++
++func SetAsyncWorkContext(ctx context.Context) {
++	asyncWorkContextMutex.Lock()
++	defer asyncWorkContextMutex.Unlock()
++	asyncWorkContext = ctx
++}
++func AsyncWorkContext() context.Context {
++	asyncWorkContextMutex.RLock()
++	defer asyncWorkContextMutex.RUnlock()
++	if asyncWorkContext == nil {
++		return context.Background()
++	}
++	return asyncWorkContext
++}
+ 
+ var (
+ 	// DefaultResolver aim to resolve ip
+--- a/dns/resolver.go
++++ b/dns/resolver.go
+@@ -156,8 +156,13 @@
+ 	continueFetch := false
+ 	defer func() {
+ 		if continueFetch || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
++			workContext, done, accepted := resolver.RetainAsyncWork(ctx)
++			if !accepted {
++				return
++			}
+ 			go func() {
+-				ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout)
++				defer done()
++				ctx, cancel := context.WithTimeout(workContext, resolver.DefaultDNSTimeout)
+ 				defer cancel()
+ 				_, _ = r.exchangeWithoutCache(ctx, m) // ignore result, just for putMsgToCache
+ 			}()
+@@ -189,7 +194,12 @@
+ 	retryNum := 0
+ 	retryMax := 3
+ 	fn := func() (result *D.Msg, err error) {
+-		ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout) // reset timeout in singleflight
++		workContext, done, accepted := resolver.RetainAsyncWork(ctx)
++		if !accepted {
++			return &D.Msg{MsgHdr: D.MsgHdr{Opcode: retryMax}}, context.Canceled
++		}
++		defer done()
++		ctx, cancel := context.WithTimeout(workContext, resolver.DefaultDNSTimeout) // 为共享查询独立计时，仍保留原会话取消。
+ 		defer cancel()
+ 		cache := false
+ 
+@@ -232,7 +242,12 @@
+ 		case result = <-ch: // maybe ctxDone and chFinish in same time, get DoChan's result as much as possible
+ 			break
+ 		default:
+-			go func() { // start a retrying monitor in background
++			_, done, accepted := resolver.RetainAsyncWork(ctx)
++			if !accepted {
++				return nil, ctx.Err()
++			}
++			go func() { // 重试监视器也属于原会话。
++				defer done()
+ 				result := <-ch
+ 				ret, err, shared := result.Val, result.Err, result.Shared
+ 				if err != nil && !shared && ret.Opcode < retryMax { // retry
+@@ -375,7 +390,13 @@
+ 
+ func (r *Resolver) asyncExchange(ctx context.Context, client []dnsClient, msg *D.Msg) <-chan *result {
+ 	ch := make(chan *result, 1)
++	_, done, accepted := resolver.RetainAsyncWork(ctx)
++	if !accepted {
++		ch <- &result{Error: context.Canceled}
++		return ch
++	}
+ 	go func() {
++		defer done()
+ 		res, _, err := batchExchange(ctx, client, msg)
+ 		ch <- &result{Msg: res, Error: err}
+ 	}()
+--- a/adapter/provider/healthcheck.go
++++ b/adapter/provider/healthcheck.go
+@@ -9,6 +9,7 @@
+ 	"github.com/metacubex/mihomo/common/atomic"
+ 	"github.com/metacubex/mihomo/common/singledo"
+ 	"github.com/metacubex/mihomo/common/utils"
++	"github.com/metacubex/mihomo/component/resolver"
+ 	C "github.com/metacubex/mihomo/constant"
+ 	"github.com/metacubex/mihomo/log"
+ 
+@@ -121,6 +122,11 @@
+ }
+ 
+ func (hc *HealthCheck) check() {
++	_, done, accepted := resolver.RetainAsyncWork(hc.ctx)
++	if !accepted {
++		return
++	}
++	defer done()
+ 	if len(hc.proxies) == 0 {
+ 		return
+ 	}
+@@ -200,7 +206,7 @@
+ 	if timeout == 0 {
+ 		timeout = 5000
+ 	}
+-	ctx, cancel := context.WithCancel(context.Background())
++	ctx, cancel := context.WithCancel(resolver.AsyncWorkContext())
+ 
+ 	return &HealthCheck{
+ 		ctx:            ctx,

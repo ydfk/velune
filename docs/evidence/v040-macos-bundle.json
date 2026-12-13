@@ -1,0 +1,12 @@
+{
+  "platform": "macos",
+  "host": "dev.velune",
+  "provider": "dev.velune.tunnel",
+  "extensionPath": "Contents/Library/SystemExtensions/dev.velune.tunnel.systemextension",
+  "architectures": [
+    "arm64"
+  ],
+  "backupDocumentType": "dev.velune.backup",
+  "testBackupFixtureAbsent": true,
+  "signingAndActivationVerified": false
+}

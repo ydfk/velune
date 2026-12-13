@@ -36,12 +36,18 @@ def main():
     if PATCH_RULES[0]["source"] != "log/log.go" or PATCH_RULES[0]["sha256"] != EXPECTED_HASH:
         raise SystemExit("Fixed log-source hash guard differs from patch rules")
     patched_sources = {}
+    patch_differences = {}
     for rule in PATCH_RULES:
         source = Path(module["Dir"])/rule["source"]
         original = source.read_text()
         if hashlib.sha256(source.read_bytes()).hexdigest() != rule["sha256"]:
             raise SystemExit("Pinned source changed; review patch: "+rule["source"])
-        patched = original
+        base = patched_sources.get(rule["source"], original) if rule.get("baseSHA256") else original
+        if rule.get("baseSHA256") and hashlib.sha256(base.encode()).hexdigest() != rule["baseSHA256"]:
+            raise SystemExit("Chained patch base differs: "+rule["source"])
+        if rule["source"] in patched_sources and not rule.get("baseSHA256"):
+            raise SystemExit("Repeated source requires explicit chained base: "+rule["source"])
+        patched = base
         for before, after, count in rule["replacements"]:
             if patched.count(before) != count:
                 raise SystemExit("Patch precondition failed: "+rule["source"])
@@ -49,15 +55,18 @@ def main():
         if rule.get("format"):
             patched = subprocess.check_output(["gofmt"], input=patched, text=True)
         difference = "".join(difflib.unified_diff(
-            original.splitlines(True), patched.splitlines(True),
+            base.splitlines(True), patched.splitlines(True),
             "a/"+rule["source"], "b/"+rule["source"]
         ))
-        patch = ROOT/"patches/mihomo"/rule["patch"]
+        patch_differences[rule["patch"]] = patch_differences.get(rule["patch"], "") + difference
+        patched_sources[rule["source"]] = patched
+
+    for name, difference in patch_differences.items():
+        patch = ROOT/"patches/mihomo"/name
         if "--write-patch" in sys.argv:
             atomic_write(patch, difference)
         if not patch.exists() or patch.read_text() != difference:
-            raise SystemExit("Checked-in patch differs from generated source: "+rule["patch"])
-        patched_sources[rule["source"]] = patched
+            raise SystemExit("Checked-in patch differs from generated source: "+name)
 
     # Go 禁止覆盖 GOMODCACHE，使用本地构建副本和独立 modfile。
     copied = ROOT/".build/core-source/mihomo"

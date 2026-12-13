@@ -1,0 +1,36 @@
+--- a/transport/tuic/v5/packet.go
++++ b/transport/tuic/v5/packet.go
+@@ -29,14 +29,14 @@
+ 
+ 	closeOnce sync.Once
+ 	closeErr  error
+-	closed    bool
++	closed    atomic.Bool
+ 
+ 	deFragger
+ }
+ 
+ func (q *quicStreamPacketConn) Close() error {
+ 	q.closeOnce.Do(func() {
+-		q.closed = true
++		q.closed.Store(true)
+ 		q.closeErr = q.close()
+ 	})
+ 	return q.closeErr
+@@ -53,7 +53,6 @@
+ 	}
+ 	if q.inputConn != nil {
+ 		_ = q.inputConn.Close()
+-		q.inputConn = nil
+ 
+ 		buf := pool.GetBuffer()
+ 		defer pool.PutBuffer(buf)
+@@ -139,7 +138,7 @@
+ 	if len(p) > 0xffff { // uint16 max
+ 		return 0, &quic.DatagramTooLargeError{MaxDatagramPayloadSize: 0xffff}
+ 	}
+-	if q.closed {
++	if q.closed.Load() {
+ 		return 0, net.ErrClosed
+ 	}
+ 	if q.writeClosed != nil && q.writeClosed.Load() {
