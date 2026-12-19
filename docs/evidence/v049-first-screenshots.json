@@ -1,0 +1,86 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v049-first-history/Node-URI-first-viewport-dark-large.png",
+    "sha256": "1d513b80b4b4c2fde50a9cc15312e497c31d6341a5680b173113ef7ca2861b07",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-first.xcresult",
+    "sourceFile": "4C2A39FE-E657-472F-97CA-0196184A367B.png",
+    "originalAttachmentName": "Node-URI-first-viewport-dark-large_0_059D8AB1-8321-4BC1-8EF3-363F33FCC5BB.png",
+    "timestamp": 1797210300.181,
+    "status": "historical-before-viewport-fix"
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-first-history/Node-URI-YAML-draft-preserved-light.png",
+    "sha256": "663aee2ede9e07b8b0c55b10721ab1ceff768508dfb6ec08e50edb2f7e4006dc",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-first.xcresult",
+    "sourceFile": "F44E0562-6619-4834-AD4A-8D5E69A099C9.png",
+    "originalAttachmentName": "Node-URI-YAML-draft-preserved-light_0_E0630C6D-DD04-430A-BC58-3EFBE6B9D155.png",
+    "timestamp": 1797210468.77,
+    "status": "historical-before-viewport-fix"
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-first-history/Node-URI-unknown-QR-recovery-light.png",
+    "sha256": "59132405e1eee52c29cd44a460714b7a68d0aba2473aab2ea0c4a428a8a36432",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-first.xcresult",
+    "sourceFile": "909274B4-C064-44CD-949A-C633CCEF07AE.png",
+    "originalAttachmentName": "Node-URI-unknown-QR-recovery-light_0_5D3062AC-CA6A-4D2C-A7CD-0EB1F03EA692.png",
+    "timestamp": 1797210444.489,
+    "status": "historical-before-viewport-fix"
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-first-history/Node-URI-actual-system-PNG-save-unsupported.png",
+    "sha256": "7cb7ae2c90cbf6288441c1522ea50886945e4bdf87f933c9aa460b90759d5112",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-first.xcresult",
+    "sourceFile": "AF890565-833E-467C-8E34-9F08EF13EC7E.png",
+    "originalAttachmentName": "Node-URI-actual-system-PNG-save-unsupported_0_2C622B9C-5C2E-4256-B88C-AEBDB7764676.png",
+    "timestamp": 1797210430.585,
+    "status": "historical-before-viewport-fix"
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-first-history/Node-URI-atomic-error-light.png",
+    "sha256": "a0170df02c500d1109a86333fdeef69eee5e734c1318581082185cfec74a8a03",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-first.xcresult",
+    "sourceFile": "15932CA8-8C0E-487B-B724-B90D97B2DA65.png",
+    "originalAttachmentName": "Node-URI-atomic-error-light_0_26D11E8F-6115-484A-9B02-8A03E74E6D61.png",
+    "timestamp": 1797210422.446,
+    "status": "historical-before-viewport-fix"
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-first-history/Node-URI-input-light.png",
+    "sha256": "151bea921d7b3810b9d2290447fbf29f7e4c119c6175fddd5c0e34baadf39e4d",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testTextMixedProtocolsPreviewImportAndReopenPreservesSelection()",
+    "sourceResultBundle": ".build/v049-native-first.xcresult",
+    "sourceFile": "7290C82C-2EED-4D61-8AC1-4265132A854D.png",
+    "originalAttachmentName": "Node-URI-input-light_0_ADB6E1F2-8D2D-48A0-B552-8C8C7DBEA635.png",
+    "timestamp": 1797210625.659,
+    "status": "historical-before-viewport-fix"
+  }
+]

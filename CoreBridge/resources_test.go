@@ -208,3 +208,25 @@ func TestResourceYAMLAnchorsAndCompiledSizeBound(t *testing.T) {
 		t.Fatal("expanded runtime size bound missing", err)
 	}
 }
+
+func TestTunnelRuleCompatibility(t *testing.T) {
+	original := []byte("rule-providers:\n  test: {type: file, path: rules.txt, behavior: classical, format: text}\nrules: [\"RULE-SET,test,DIRECT\", \"MATCH,REJECT\"]\n")
+	compile := func(payload string) ([]byte, error) {
+		directory := stagedResources(t, original, map[string][]byte{"rule": []byte(payload)})
+		return CompileResourceConfiguration(original, directory)
+	}
+	compiled, err := compile("URL-REGEX,^https://example.invalid\nDEST-PORT,443\nDOMAIN,example.invalid\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# velune-skipped-url-regex: 1\n", "DST-PORT,443", "DOMAIN,example.invalid", "enable: true"} {
+		if !bytes.Contains(compiled, []byte(want)) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, bad := range []string{"URL-REGEX,abc", "DOMAIN,example.invalid\nUNKNOWN,x", "DOMAIN,example.invalid\nURL-REGEX,"} {
+		if _, err := compile(bad); err == nil {
+			t.Error("unexpectedly accepted invalid rule set")
+		}
+	}
+}

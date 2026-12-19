@@ -18,6 +18,7 @@ import Observation
     public init(converter: any NodeURIConverting) { self.converter = converter }
     public func close() { input = ""; invalidate() }
     public func cancel() { invalidate(); failure = "转换已取消，输入仍保留。" }
+    public func deactivate() { invalidate() }
 
     public func convert() async {
         invalidate()

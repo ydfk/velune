@@ -1,0 +1,210 @@
+[
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-cancel-reopen-empty-dark-large.png",
+    "sha256": "5211099d4ee7ea6e8ce375714927b85d136a753ed2d0b7a65cc7545a37f320e6",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "B8F79664-9C87-4E70-AE3B-A363B29BF755.png",
+    "originalAttachmentName": "Node-URI-cancel-reopen-empty-dark-large_0_CC5B6E60-F4FD-4D85-8956-4E7628D243E7.png",
+    "timestamp": 1797211244.126
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-edit-invalidates-preview-dark-large.png",
+    "sha256": "2cddf4793aeeb1f5e8ccb20b6710fa168e3bbe8fd7ab7a8e823891295c8d0708",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "2AFAF6BF-0DFB-4295-AA18-FE21DB423F01.png",
+    "originalAttachmentName": "Node-URI-edit-invalidates-preview-dark-large_0_35476D78-3F9D-4855-A768-426839864FCA.png",
+    "timestamp": 1797211210.228
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-certificate-option-dark-large.png",
+    "sha256": "6c1734737cc8ccfd6cf88837dd0e89462598c04f0d68740dae61df4f6cd5141b",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "4CFB6603-6B71-4850-B45D-219D288955C1.png",
+    "originalAttachmentName": "Node-URI-certificate-option-dark-large_0_33586278-7A97-4A10-9838-13CA405F17FC.png",
+    "timestamp": 1797211152.563
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-QR-replacement-alert-dark-large.png",
+    "sha256": "1bc514e886078dea21f4f1b377d197ce0c0f5870f850cc2696b8518e84a4499e",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "EEC23B58-C73A-474A-8197-94F3343782C5.png",
+    "originalAttachmentName": "Node-URI-QR-replacement-alert-dark-large_0_36E6F4E6-C8C0-4B8D-8219-EA162B160164.png",
+    "timestamp": 1797211084.013
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-QR-candidate-dark-large.png",
+    "sha256": "1907fa2dc73bd49bc5c9822c5b78c978c7e51c8fcddaf91831e0359f1873790d",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "63608ADC-FEEB-4931-BD29-DC6282600D66.png",
+    "originalAttachmentName": "Node-URI-QR-candidate-dark-large_0_062DC975-F715-4286-B0B5-700CC7A83D6C.png",
+    "timestamp": 1797211078.386
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-actual-system-PNG-save-nodes.png",
+    "sha256": "f65170bfb045eaa82aa49f0baf7826dcda4ad2f72c043455f7581370327241ed",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "A1C61E83-ABF2-4433-A4A5-F6156C3A391D.png",
+    "originalAttachmentName": "Node-URI-actual-system-PNG-save-nodes_0_70E0526D-7243-4A16-BC6D-A5BACFA80A9D.png",
+    "timestamp": 1797211042.194
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-input-dark-large.png",
+    "sha256": "678eafb013312ffa503b1fafc45fe68baa9ff45766e9e83503c5f6ae70b648e6",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "9F3D2F95-52A6-4D17-955B-56BEDABA4611.png",
+    "originalAttachmentName": "Node-URI-input-dark-large_0_6D20322F-B74E-4DB7-BB37-51136BF6AE8C.png",
+    "timestamp": 1797211022.433
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-YAML-draft-preserved-light.png",
+    "sha256": "30f6df1bbb346f427af58d9a341ff30d925eab9be0a1c283dda75f83aa818d2a",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "BB278153-6314-4752-A3CA-14BD05D541D8.png",
+    "originalAttachmentName": "Node-URI-YAML-draft-preserved-light_0_5337B96C-A83F-436E-B71E-A891A9F8F040.png",
+    "timestamp": 1797211324.329
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-unknown-QR-recovery-light.png",
+    "sha256": "920e787393417a5bf592f4d9d955af029ab7072796c63d0d427aea0e3cd0af12",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "CF775448-5AB1-4078-9A31-4E7D574731BF.png",
+    "originalAttachmentName": "Node-URI-unknown-QR-recovery-light_0_C73EED93-5A45-4C95-A7E3-CA8C32AA5A17.png",
+    "timestamp": 1797211303.217
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-actual-system-PNG-save-unsupported.png",
+    "sha256": "499fb606604db953331c292fcdbc31ff5f97c35f1c8d5d411d6a795b7ad9a23c",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "FA63D780-A207-4A9A-B2BE-B1AFBF68A416.png",
+    "originalAttachmentName": "Node-URI-actual-system-PNG-save-unsupported_0_0DB5A601-AB70-47B6-AD31-EEEA80F3B1A5.png",
+    "timestamp": 1797211288.793
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-atomic-error-light.png",
+    "sha256": "70b0c223d21b573b23e4bf0328e9d560855ad57682ae9bdb8495b4e2258a7b7c",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testInvalidMixedInputAndUnknownQRKeepSeparateYAMLDraft()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "E61535B6-4453-48DD-9C17-384D83706E18.png",
+    "originalAttachmentName": "Node-URI-atomic-error-light_0_0D47D00A-2205-458E-B15F-030806826DF7.png",
+    "timestamp": 1797211281.651
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-node-page2-light.png",
+    "sha256": "1333bfe20700eb3aa1a30d0799bc14cc3c8f21bbd3b8d473ee6d7f1919d0cc11",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testNodeAndGeneratedYAMLPagesAreBoundedAndResetOnPreview()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "D44A2FCD-4BA7-48DC-A766-4BA6AA07899F.png",
+    "originalAttachmentName": "Node-URI-node-page2-light_0_5D8B57E3-2EDD-4C89-AD0D-6A2029167B7E.png",
+    "timestamp": 1797211362.534
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-production-controls-preview-dark-large.png",
+    "sha256": "fdceeb5fb17218c60a6ff88cd3bf3c71ff2be95230b6dc43d4f68ecd254150b1",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testProductionControlsAtDarkMaximumTypeWithoutFixtureBanner()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "170B3A67-F65D-4E59-A172-3CBF8A53974F.png",
+    "originalAttachmentName": "Node-URI-production-controls-preview-dark-large_0_95BD1CE9-3DC1-4C0B-9C1F-6FCE84A33A49.png",
+    "timestamp": 1797211413.056
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-production-controls-initial-dark-large.png",
+    "sha256": "69174646703803df415dde17e6a5f7ce571a8e0d6933084ef8037eaeddce61d0",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testProductionControlsAtDarkMaximumTypeWithoutFixtureBanner()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "65AEDCBC-5CAB-417B-9EE5-023479E5B63A.png",
+    "originalAttachmentName": "Node-URI-production-controls-initial-dark-large_0_4618FF99-5370-4352-8374-18BAD8DE07D2.png",
+    "timestamp": 1797211385.94
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-checked-no-import-light.png",
+    "sha256": "6ea0c67f7b45d57b177d0e8c0dc2d43d1503df834b563d750d8a499530871840",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testTextMixedProtocolsPreviewImportAndReopenPreservesSelection()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "D64583C5-3028-494E-9580-69D50F7F0008.png",
+    "originalAttachmentName": "Node-URI-checked-no-import-light_0_E3D18BB2-051D-4704-BE1D-01EEE7188FBF.png",
+    "timestamp": 1797211479.212
+  },
+  {
+    "path": "docs/evidence/screenshots/v049-node-uri-import/Node-URI-input-light.png",
+    "sha256": "4eeaf84ddeef43e299fe2a1643ffaba2cd9dfd0fc9f706cc3f0dd7728d3c6cc3",
+    "dimensions": [
+      1290,
+      2796
+    ],
+    "test": "NodeURIImportJourneyTests/testTextMixedProtocolsPreviewImportAndReopenPreservesSelection()",
+    "sourceResultBundle": ".build/v049-native-confirmation.xcresult",
+    "sourceFile": "A2F02BF2-24C7-49B3-89AA-592043CFA9BC.png",
+    "originalAttachmentName": "Node-URI-input-light_0_647FB1D1-E3C5-4ED1-B8E7-3302D6DECF64.png",
+    "timestamp": 1797211465.685
+  }
+]

@@ -38,6 +38,9 @@ struct VeluneRootView: View {
         .onChange(of: model.tunnel.confirmedSession, initial: true) { _, report in model.nodes.bind(report) }
         .onChange(of: model.nodes.session, initial: true) { _, report in model.connections.bind(report); model.logHistory.bind(report) }
         .sheet(isPresented: $model.importPresented) { ImportProfileView(model: model) }
+        .alert("配置已导入", isPresented: Binding(get: { model.importNotice != nil && !model.importPresented }, set: { if !$0 { model.importNotice = nil } })) {
+            Button("知道了") { model.importNotice = nil }
+        } message: { Text(model.importNotice ?? "") }
         .alert("未完成操作", isPresented: Binding(get: { model.errorMessage != nil && !model.importPresented }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("好", role: .cancel) { model.errorMessage = nil }
         } message: { Text(model.errorMessage ?? "") }
@@ -73,29 +76,24 @@ struct VeluneOverviewView: View {
     var body: some View {
         Form {
             Section {
-                VStack(spacing: 20) {
-                    Image(systemName: "water.waves")
-                        .font(.system(.largeTitle, design: .rounded))
-                        .foregroundStyle(.tint)
-                        .accessibilityHidden(true)
-                    Text(statusTitle).font(.title2.weight(.semibold))
-                    if model.tunnel.canDisconnect {
-                        Button("断开连接", systemImage: "power") { Task { await model.tunnel.disconnect() } }
-                            .buttonStyle(.glass)
-                            .controlSize(.large)
-                    } else {
-                        Button("连接", systemImage: "power") { Task { await model.connect() } }
-                            .buttonStyle(.glassProminent)
-                            .controlSize(.large)
-                            .disabled(model.selected == nil || !model.tunnel.canConnect || model.isBusy)
-                    }
-                    if model.tunnel.phase == .unavailable {
-                        Text("模拟器可管理配置，连接需使用真实设备。")
-                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                LabeledContent {
+                    Text(statusTitle).fontWeight(.medium)
+                } label: {
+                    Label("连接状态", systemImage: "water.waves").foregroundStyle(.tint)
+                }
+                if let profile = model.running ?? model.selected {
+                    LabeledContent(model.running == nil ? "已选配置" : "正在使用", value: profile.name)
+                    LabeledContent("来源", value: profile.source == .subscription ? "订阅" : "本地")
+                    LabeledContent("上次更新") { Text(profile.updatedAt, format: .dateTime.month().day().hour().minute()) }
+                    if let usage = profile.usage {
+                        if let used = usage.used {
+                            LabeledContent("已用流量", value: ByteCountFormatter.string(fromByteCount: Int64(clamping: used), countStyle: .file))
+                        }
+                        if let expiry = usage.expiresAt { LabeledContent("到期时间") { Text(expiry, style: .date) } }
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 28)
+            } footer: {
+                if model.tunnel.phase == .unavailable { Text("模拟器可管理配置，连接需使用真实设备。") }
             }
             #if DEBUG && targetEnvironment(simulator)
             if SyntheticLibraryFeedback.enabled {
@@ -130,7 +128,6 @@ struct VeluneOverviewView: View {
                     }
                     .accessibilityIdentifier("next-connection-profile")
                     .disabled(model.isBusy)
-                    if let running = model.running { LabeledContent("正在使用", value: running.name) }
                 }
             }
             if let failure = model.tunnel.failure, failure != .unsupportedEnvironment {
@@ -142,7 +139,22 @@ struct VeluneOverviewView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("微澜")
-        .toolbar { Button("导入配置", systemImage: "plus") { model.importPresented = true }.accessibilityIdentifier("import-profile") }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Toggle("连接", isOn: Binding(get: { model.tunnel.canDisconnect }, set: { enabled in
+                    Task {
+                        if enabled { await model.connect() }
+                        else { await model.tunnel.disconnect() }
+                    }
+                }))
+                .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                .disabled(!model.tunnel.canDisconnect && (model.selected == nil || !model.tunnel.canConnect || model.isBusy))
+                .accessibilityIdentifier("overview-connect")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("导入配置", systemImage: "plus") { model.importPresented = true }.accessibilityIdentifier("import-profile")
+            }
+        }
     }
 
     private var statusTitle: String {

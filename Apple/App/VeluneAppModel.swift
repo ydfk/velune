@@ -12,8 +12,11 @@ import Observation
     let preselection = PreselectionController()
     let sync = SyncSettingsController()
     private(set) var backupService: BackupService?
+    private(set) var nodeURIConverter: (any NodeURIConverting)?
     private(set) var localQueueService: LocalSyncQueueService?
     var preparationNotice: String?
+    var importNotice: String?
+    var importMissingAttachment = false
     var runningLibraryState = RunningProfileLibraryState.unchanged
     var conflictRecoveries: [ConflictRecoverySummary] = []
     @ObservationIgnored private var libraryPresentationReady = false
@@ -136,6 +139,7 @@ import Observation
             if QRCodeImportUITestSupport.enabled { subscriptionFetcher = QRCodeImportUITestFetcher() }
             #endif
             let validator = try CoreProfileValidator(directory: support.appendingPathComponent("validation"), fetcher: resourceFetcher)
+            nodeURIConverter = try CoreNodeURIConverter(directory: support.appendingPathComponent("node-uri-conversion"))
             library = try ProfileLibrary(
                 root: support.appendingPathComponent("library"), secrets: KeychainProfileSecrets(),
                 fetcher: subscriptionFetcher, validator: validator
@@ -255,6 +259,33 @@ import Observation
         }
     }
 
+    func performImport(deferred: Bool, action: @MainActor (ProfileLibrary) async throws -> ProfileRecord) async -> Bool {
+        importMissingAttachment = false
+        return await ImportPreparation.$current.withValue(ImportPreparation()) {
+            await perform { library in
+                let profile: ProfileRecord
+                do { profile = try await action(library) }
+                catch ResourcePreparationError.missingAttachment {
+                    importMissingAttachment = true
+                    throw ResourcePreparationError.missingAttachment
+                }
+                if try await library.selectedProfileID() == nil { try await library.select(profile.id) }
+                if deferred {
+                    preparationNotice = "已保存原文。请在配置资源中补齐本地附件后再连接。"
+                } else if let preparationService {
+                    do {
+                        let outcome = try await preparationService.prepareProfile(profile.id)
+                        preparationNotice = PreparedConfiguration.compatibilityNotice(outcome.profile.snapshot.yaml)
+                        if let preparationNotice { importNotice = "已导入「\(profile.name)」。" + preparationNotice }
+                    } catch {
+                        preparationNotice = "配置已保存，资源缓存未完成。连接时将重试。"
+                        importNotice = preparationNotice
+                    }
+                }
+            }
+        }
+    }
+
     func syncAccountChanged() async {
         guard !sync.isSynthetic, sync.state.phase == .enabled || sync.state.phase == .waitingForKey else { return }
         await sync.inspect()
@@ -280,7 +311,9 @@ import Observation
                 guard let sharedContainer else { throw AppSetupError.sharedContainerMissing }
                 let outcome = try await preparationService.prepareProfile(id, force: false)
                 let prepared = outcome.profile.snapshot
-                preparationNotice = outcome.usingPreviousAfterFailure ? "资源刷新未完成，本次使用最近校验的准备结果。" : nil
+                let fallback = outcome.usingPreviousAfterFailure ? "资源刷新未完成，本次使用最近校验的准备结果。" : nil
+                let notices = [fallback, PreparedConfiguration.compatibilityNotice(prepared.yaml)].compactMap { $0 }
+                preparationNotice = notices.isEmpty ? nil : notices.joined()
                 guard try await library.records().first(where: { $0.id == id })?.revisionID == record.revisionID else {
                     throw ProfileLibraryError.revisionConflict
                 }

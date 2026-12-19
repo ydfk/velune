@@ -28,6 +28,7 @@ public struct QRCodePayload: Identifiable, Sendable, Equatable {
         id = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
     public var subscriptionURL: URL? { try? SubscriptionAddress.parse(text) }
+    public var containsNodeLinks: Bool { NodeURITextHint.recognizes(text) }
 }
 public protocol QRCodeImageReading: Sendable {
     func payloads(in image: Data) async throws -> [QRCodePayload]

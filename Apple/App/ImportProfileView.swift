@@ -5,7 +5,7 @@ struct ImportProfileView: View {
     @Bindable var model: VeluneAppModel
     @Environment(\.dismiss) private var dismiss
     @State private var method = 0
-    @State private var allowUnpreparedResources = false
+    @State private var textKind = 0
     @State private var name = ""
     @State private var source = ""
     @State private var yaml = ""
@@ -14,12 +14,15 @@ struct ImportProfileView: View {
     @State private var choosingFile = false
     @State private var pickingImage = false
     @State private var qr = QRCodeImportController()
+    @State private var nodeImport: NodeURIImportController?
     @State private var imageTask: Task<Void, Never>?
-    @State private var replacement: String?
+    @State private var previewTask: Task<Void, Never>?
+    private enum Replacement { case subscription(String), nodes(String) }
+    @State private var replacement: Replacement?
     @State private var confirmingReplacement = false
     @State private var visible = false
     @Environment(\.scenePhase) private var scenePhase
-    private enum Field: Hashable { case name, source, yaml }
+    private enum Field: Hashable { case name, source, yaml, nodes }
     @FocusState private var editingField: Field?
     #if DEBUG && targetEnvironment(simulator)
     @State private var fixtureDocument = QRFixtureDocument()
@@ -33,7 +36,7 @@ struct ImportProfileView: View {
                 #if DEBUG && targetEnvironment(simulator)
                 if QRCodeImportUITestSupport.enabled {
                     Section {
-                        Text("合成图片导入测试：使用实际系统文件面板和二维码识别。订阅响应为合成内容，资料库与钥匙串使用实际实现；不访问真实订阅或 CloudKit，不建立系统隧道。").foregroundStyle(.secondary)
+                        Text("合成导入测试：使用实际系统文件面板、二维码识别与节点转换。订阅响应为合成内容，资料库与钥匙串使用实际实现；不访问真实订阅或 CloudKit，不建立系统隧道。").foregroundStyle(.secondary)
                     }
                 }
                 #endif
@@ -43,38 +46,25 @@ struct ImportProfileView: View {
                         Text("文件").tag(1)
                         Text("文本").tag(2)
                     }.pickerStyle(.segmented).accessibilityIdentifier("import-method")
-                    TextField("配置名称", text: $name).accessibilityIdentifier("import-name").focused($editingField, equals: .name)
                 }
-                Section {
-                    switch method {
-                    case 0:
-                        #if os(iOS)
-                        TextField("HTTPS 订阅地址", text: $source)
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($editingField, equals: .source)
-                        #else
-                        TextField("HTTPS 订阅地址", text: $source).autocorrectionDisabled().focused($editingField, equals: .source)
-                        #endif
-                        Text("地址保存在本机钥匙串中。").font(.footnote).foregroundStyle(.secondary)
-                    case 1:
-                        Button(file?.lastPathComponent ?? "选择 YAML 文件") { pickingImage = false; choosingFile = true }
-                    default:
-                        TextEditor(text: $yaml).focused($editingField, equals: .yaml).accessibilityIdentifier("import-yaml").autocorrectionDisabled().font(.system(.body, design: .monospaced)).frame(minHeight: 220)
-                    }
+                inputSection
+                if method == 2, textKind == 1, let nodeImport {
+                    NodeURIImportSection(controller: nodeImport, importing: model.isBusy, onPreview: {
+                        editingField = nil; previewTask?.cancel()
+                        previewTask = Task { await nodeImport.convert() }
+                    })
                 }
-                if method == 0 {
+                if method == 0 || (method == 2 && textKind == 1) {
                     QRCodeImportSection(controller: qr, onPick: {
                         editingField = nil; pickingImage = true; choosingFile = true
-                    }, onUse: useQRCode)
+                    }, onUse: useQRCode, onUseNodes: useNodeQRCode)
                 }
-                Section {
-                    Toggle("导入后再准备资源", isOn: $allowUnpreparedResources).accessibilityIdentifier("import-defer-resources")
-                    if allowUnpreparedResources {
-                        Text("只检查可离线核对的配置结构，保存原文后再到“配置资源”补齐附件并完整准备。此时不代表配置已可连接。").foregroundStyle(.secondary)
-                    }
-                }
-                if let error = model.errorMessage { Section { Text(error).foregroundStyle(.secondary) } }
-                if model.isBusy { ProgressView("正在检查配置") }
                 #if DEBUG && targetEnvironment(simulator)
+                if NodeURIImportUITestSupport.enabled {
+                    NodeURIImportUITestFixtureView(onFill: {
+                        editingField = nil; method = 2; textKind = 1; nodeImport?.input = NodeURIImportUITestSupport.largeInput
+                    })
+                }
                 if QRCodeImportUITestSupport.enabled {
                     QRCodeImportUITestFixtureView(libraryCount: model.profiles.count, notice: fixtureNotice, onExport: {
                         do {
@@ -85,13 +75,25 @@ struct ImportProfileView: View {
                 }
                 #endif
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).accessibilityIdentifier("import-form")
+            .disabled(model.isBusy)
             .navigationTitle("导入配置")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { importTask?.cancel(); model.errorMessage = nil; dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("导入") { importTask = Task { await importProfile() } }.accessibilityIdentifier("import-confirm").disabled(!canImport || model.isBusy)
+                    Button("导入") { beginImport() }.accessibilityIdentifier("import-confirm").disabled(!canImport || model.isBusy)
                 }
+            }
+            .alert(model.importMissingAttachment ? "缺少本地资源" : "导入未完成", isPresented: Binding(
+                get: { model.errorMessage != nil && importTask == nil },
+                set: { if !$0 { model.errorMessage = nil } }
+            )) {
+                if model.importMissingAttachment {
+                    Button("仅保存原文") { beginImport(deferred: true) }
+                }
+                Button("返回", role: .cancel) { model.errorMessage = nil }
+            } message: {
+                Text(model.importMissingAttachment ? "配置引用了本地文件。可以先保存原文，再到「配置资源」添加附件。补齐前无法连接。" : model.errorMessage ?? "")
             }
             .fileImporter(isPresented: $choosingFile, allowedContentTypes: pickingImage ? [.image] : [
                 UTType(filenameExtension: "yaml") ?? .plainText,
@@ -114,16 +116,24 @@ struct ImportProfileView: View {
                 fixtureDocument = QRFixtureDocument()
             } onCancellation: { fixtureDocument = QRFixtureDocument() }
             #endif
-            .alert("替换订阅地址？", isPresented: $confirmingReplacement) {
+            .alert(replacingNodes ? "替换节点链接？" : "替换订阅地址？", isPresented: $confirmingReplacement) {
                 Button("取消", role: .cancel) { replacement = nil }
-                Button("使用识别的地址") { if let replacement { applyQRCode(replacement) }; replacement = nil }
+                Button(replacingNodes ? "使用识别的节点链接" : "使用识别的地址") {
+                    if let replacement { applyQRCode(replacement) }; replacement = nil
+                }
             } message: {
-                Text("当前输入的订阅地址将被识别结果替换。此操作不会下载或导入配置。")
+                Text(replacingNodes
+                     ? "当前节点链接草稿将被识别结果替换。此操作不会转换、导入或连接；已有 YAML 草稿仍保留。"
+                     : "当前输入的订阅地址将被识别结果替换。此操作不会下载或导入配置。")
             }
-            .onAppear { visible = true }
-            .onDisappear { visible = false; importTask?.cancel(); clearQR() }
-            .onChange(of: method) { _, _ in clearQR() }
-            .onChange(of: scenePhase) { _, phase in if phase == .background { clearQR() } }
+            .onAppear {
+                visible = true; model.importMissingAttachment = false
+                if nodeImport == nil, let converter = model.nodeURIConverter { nodeImport = NodeURIImportController(converter: converter) }
+            }
+            .onDisappear { visible = false; importTask?.cancel(); clearQR(); deactivateNodes(); nodeImport?.close() }
+            .onChange(of: method) { _, _ in clearQR(); deactivateNodes(); editingField = nil }
+            .onChange(of: textKind) { _, _ in clearQR(); deactivateNodes(); editingField = nil }
+            .onChange(of: scenePhase) { _, phase in if phase == .background { clearQR(); deactivateNodes() } }
             #if os(iOS)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -139,40 +149,134 @@ struct ImportProfileView: View {
             .frame(minWidth: 480, minHeight: 420)
             #endif
         }
+        .overlay {
+            if model.isBusy {
+                Color.black.opacity(0.14).ignoresSafeArea()
+                VStack(spacing: 14) {
+                    ProgressView()
+                    Text("正在检查配置").font(.headline)
+                    Text("自动获取所需规则和数据库").font(.footnote).foregroundStyle(.secondary)
+                    Button("取消") { importTask?.cancel() }.buttonStyle(.bordered)
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+                .accessibilityIdentifier("import-progress")
+            }
+        }
     }
 
+    private var inputSection: some View {
+        Section {
+            switch method {
+            case 0:
+                #if os(iOS)
+                TextField("HTTPS 订阅地址", text: $source)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($editingField, equals: .source)
+                #else
+                TextField("HTTPS 订阅地址", text: $source).autocorrectionDisabled().focused($editingField, equals: .source)
+                #endif
+                Text("地址保存在本机钥匙串中。").font(.footnote).foregroundStyle(.secondary)
+            case 1:
+                Button(file?.lastPathComponent ?? "选择 YAML 文件") { pickingImage = false; choosingFile = true }
+            default:
+                Picker("文本内容", selection: $textKind) {
+                    Text("YAML 配置").tag(0)
+                    Text("节点链接").tag(1)
+                }.pickerStyle(.menu).accessibilityIdentifier("import-text-kind")
+                if textKind == 1 {
+                    if let nodeImport {
+                        TextEditor(text: Binding(get: { nodeImport.input }, set: { nodeImport.input = $0 }))
+                            .focused($editingField, equals: .nodes).accessibilityIdentifier("import-node-uris")
+                            .autocorrectionDisabled().font(.body.monospaced()).frame(height: 280).disabled(model.isBusy)
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            #endif
+                    } else { Text("节点转换暂不可用，请关闭导入页面并重试。").foregroundStyle(.secondary) }
+                } else {
+                    TextEditor(text: $yaml).focused($editingField, equals: .yaml).accessibilityIdentifier("import-yaml")
+                        .autocorrectionDisabled().font(.body.monospaced()).frame(height: 280)
+                }
+            }
+            TextField("配置名称（选填）", text: $name)
+                .accessibilityIdentifier("import-name").focused($editingField, equals: .name)
+        }
+    }
+
+    private var replacingNodes: Bool { if case .some(.nodes(_)) = replacement { return true }; return false }
     private func clearQR() {
         imageTask?.cancel(); imageTask = nil; qr.close(); replacement = nil; confirmingReplacement = false
     }
+    private func deactivateNodes() { previewTask?.cancel(); previewTask = nil; nodeImport?.deactivate() }
     private func useQRCode(_ value: String) {
         editingField = nil
-        if !source.isEmpty, source != value { replacement = value; confirmingReplacement = true }
-        else { applyQRCode(value) }
+        if !source.isEmpty, !source.utf8.elementsEqual(value.utf8) { replacement = .subscription(value); confirmingReplacement = true }
+        else { applyQRCode(.subscription(value)) }
     }
-    private func applyQRCode(_ value: String) {
-        source = value; clearQR()
+    private func useNodeQRCode(_ value: String) {
+        editingField = nil
+        guard let nodeImport else { model.errorMessage = "节点转换暂不可用，请关闭导入页面并重试。"; return }
+        if !nodeImport.input.isEmpty, !nodeImport.input.utf8.elementsEqual(value.utf8) { replacement = .nodes(value); confirmingReplacement = true }
+        else { applyQRCode(.nodes(value)) }
+    }
+    private func applyQRCode(_ value: Replacement) {
+        switch value {
+        case .subscription(let text): method = 0; source = text
+        case .nodes(let text): method = 2; textKind = 1; nodeImport?.input = text
+        }
+        clearQR()
     }
 
     private var canImport: Bool {
         if method == 1 { return file != nil }
-        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return method == 0 ? URL(string: source)?.host != nil : !yaml.isEmpty
+        if method == 0 { return (try? SubscriptionAddress.parse(trimmedAddress)) != nil }
+        return textKind == 1 ? nodeImport?.snapshot != nil : !yaml.isEmpty
     }
 
-    private func importProfile() async {
-        let success = await model.perform { library in
+    private var trimmedAddress: String { source.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var resolvedName: String {
+        let custom = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard custom.isEmpty, method != 1 else { return custom }
+        let base = method == 0 ? "我的订阅" : (textKind == 1 ? "节点配置" : "本地配置")
+        let names = Set(model.profiles.map(\.name))
+        var candidate = base, number = 1
+        while names.contains(candidate) { number += 1; candidate = "\(base) \(number)" }
+        return candidate
+    }
+
+    private func beginImport(deferred: Bool = false) {
+        guard importTask == nil else { return }
+        editingField = nil
+        importTask = Task {
+            defer { importTask = nil }
+            await importProfile(allowDeferred: deferred)
+        }
+    }
+
+    private func importProfile(allowDeferred: Bool) async {
+        // 在首个 await 前固定实际提交内容，等待期间切换草稿不改变本次输入。
+        let selectedMethod = method, selectedTextKind = textKind, importName = resolvedName, address = trimmedAddress, selectedFile = file
+        let content: Data
+        if selectedMethod == 2 && selectedTextKind == 1 {
+            guard let nodeImport, let snapshot = nodeImport.snapshot else { model.errorMessage = "请先重新预览节点。"; return }
+            do { try snapshot.validate(source: Data(nodeImport.input.utf8)) }
+            catch { model.errorMessage = "输入已变化，请重新预览节点后导入。"; return }
+            content = snapshot.yaml
+        } else { content = selectedMethod == 2 ? Data(yaml.utf8) : Data() }
+        let success = await model.performImport(deferred: allowDeferred) { library in
             let profile: ProfileRecord
-            switch method {
+            switch selectedMethod {
             case 0:
-                guard let url = URL(string: source) else { throw ProfileLibraryError.invalidSource }
-                profile = try await library.addSubscription(name: name, url: url, allowUnpreparedResources: allowUnpreparedResources)
+                let url = try SubscriptionAddress.parse(address)
+                profile = try await library.addSubscription(name: importName, url: url, allowUnpreparedResources: allowDeferred)
             case 1:
-                guard let file else { throw ProfileLibraryError.fileUnavailable }
-                profile = try await library.importFile(file, name: name.isEmpty ? nil : name, allowUnpreparedResources: allowUnpreparedResources)
+                guard let selectedFile else { throw ProfileLibraryError.fileUnavailable }
+                profile = try await library.importFile(selectedFile, name: importName.isEmpty ? nil : importName, allowUnpreparedResources: allowDeferred)
             default:
-                profile = try await library.importLocal(name: name, content: Data(yaml.utf8), allowUnpreparedResources: allowUnpreparedResources)
+                profile = try await library.importLocal(name: importName, content: content,
+                    allowUnpreparedResources: selectedTextKind == 1 ? false : allowDeferred)
             }
-            if try await library.selectedProfileID() == nil { try await library.select(profile.id) }
+            return profile
         }
         if success { dismiss() }
     }

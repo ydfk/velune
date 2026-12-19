@@ -3,6 +3,18 @@ import XCTest
 final class QRCodeImportJourneyTests: XCTestCase {
     private let address = "https://example.invalid/qr?token=synthetic%2Bimage"
     private let previous = "https://example.invalid/existing"
+    @MainActor func testURLOnlyImportWithAutomaticName() throws {
+        let app = application(); app.launch(); try openImport(app)
+        let field = app.textFields["HTTPS 订阅地址"]
+        field.tap(); field.typeText(address); done(app)
+        XCTAssertFalse(app.switches["import-defer-resources"].exists)
+        let submit = app.buttons["import-confirm"]
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "profile-row-", "我的订阅")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 25))
+    }
+
     @MainActor func testActualImagePickerPreviewExplicitImportAndReopen() throws {
         let app = application(); app.launch(); try openImport(app)
         capture(app, "QR-import-first-viewport-light")

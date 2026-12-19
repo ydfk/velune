@@ -60,7 +60,12 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             let stored = try await attachments.load(for: context.state.binding)
             guard stored?.revisionID == context.state.matchingRevisionID else { throw ProfileResourceFailure.attachmentChanged }
             let files = try LocalResourceRequirement.matching(stored?.resources ?? [], requirements: context.requirements, requireComplete: true)
-            let compiled = try await preparer.prepare(source, localResources: files)
+            let compiled: PreparedConfiguration
+            if !force, files.isEmpty, let verified = await ImportPreparation.current?.take(matching: source) {
+                compiled = verified
+            } else {
+                compiled = try await preparer.prepare(source, localResources: files)
+            }
             try await requireCurrent(record, ticket: ticket, context: context)
             let catalogResult = await buildCatalog(compiled.yaml, resources: compiled.resources)
             try await requireCurrent(record, ticket: ticket, context: context)

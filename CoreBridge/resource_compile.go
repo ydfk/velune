@@ -2,6 +2,8 @@ package corebridge
 
 import (
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/metacubex/mihomo/config"
 	"go.yaml.in/yaml/v3"
@@ -73,6 +75,62 @@ func inlineProviderDocument(content []byte, directory string) (map[string]any, *
 	}
 	return document, raw, total, nil
 }
+
+// 只改运行副本。兼容其他客户端的端口别名，无法匹配完整 URL 的规则须向用户提示。
+// 未知规则仍由内核和条数校验拒绝，禁止把整个规则集降级为空。
+func adaptTunnelDocument(document map[string]any, raw *config.RawConfig) (int, error) {
+	dns, _ := document["dns"].(map[string]any)
+	if dns == nil {
+		dns = make(map[string]any)
+	}
+	dns["enable"] = true
+	if len(raw.DNS.NameServer) == 0 {
+		dns["nameserver"] = config.DefaultRawConfig().DNS.NameServer
+	}
+	document["dns"] = dns
+	skipped := 0
+	for _, provider := range raw.RuleProvider {
+		if provider["behavior"] != "classical" {
+			continue
+		}
+		var values []string
+		switch payload := provider["payload"].(type) {
+		case []string:
+			values = payload
+		case []any:
+			for _, item := range payload {
+				value, ok := item.(string)
+				if !ok {
+					return 0, ErrResource
+				}
+				values = append(values, value)
+			}
+		default:
+			return 0, ErrResource
+		}
+		kept := values[:0]
+		for _, value := range values {
+			kind, rest, _ := strings.Cut(value, ",")
+			switch kind {
+			case "DEST-PORT":
+				value = "DST-PORT," + rest
+			case "URL-REGEX":
+				if strings.TrimSpace(rest) == "" {
+					return 0, ErrResource
+				}
+				skipped++
+				continue
+			}
+			kept = append(kept, value)
+		}
+		if len(kept) == 0 {
+			return 0, ErrResource
+		}
+		provider["payload"] = kept
+	}
+	return skipped, nil
+}
+
 func marshalResourceDocument(document map[string]any) ([]byte, error) {
 	content, err := yaml.Marshal(document)
 	if err != nil || len(content) > MaxConfigurationSize {
@@ -129,9 +187,19 @@ func CompileResourceConfiguration(content []byte, directory string) ([]byte, err
 		document["geodata-loader"] = "memconservative"
 		document["geox-url"] = map[string]string{"geoip": "", "geosite": "", "mmdb": "", "asn": ""}
 	}
+	skipped, err := adaptTunnelDocument(document, raw)
+	if err != nil {
+		return nil, err
+	}
 	compiled, err := marshalResourceDocument(document)
 	if err != nil {
 		return nil, err
+	}
+	if skipped > 0 {
+		compiled = append([]byte("# velune-skipped-url-regex: "+strconv.Itoa(skipped)+"\n"), compiled...)
+		if len(compiled) > MaxConfigurationSize {
+			return nil, ErrConfigurationLimit
+		}
 	}
 	if _, err := ValidateConfiguration(compiled, directory); err != nil {
 		return nil, err

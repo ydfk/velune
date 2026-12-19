@@ -20,8 +20,9 @@ enum QRCodeImportUITestSupport {
             return try SubscriptionQRCode.generate(SubscriptionLinkSnapshot(record: record, source: URL(string: address)!)).png
         }
         let picture: CIImage
-        if kind == "unsupported" {
-            let filter = CIFilter.qrCodeGenerator(); filter.message = Data("ss://synthetic-unsupported-content".utf8); filter.correctionLevel = "M"
+        if kind == "unsupported" || kind == "nodes" {
+            let payload = kind == "nodes" ? NodeURIImportUITestSupport.qrAddress : "unknown-velune://synthetic-unsupported-content"
+            let filter = CIFilter.qrCodeGenerator(); filter.message = Data(payload.utf8); filter.correctionLevel = "M"
             guard let code = filter.outputImage else { throw QRCodeImageError.invalidImage }
             let bounds = code.extent.insetBy(dx: -4, dy: -4)
             picture = code.composited(over: CIImage(color: .white).cropped(to: bounds)).transformed(by: CGAffineTransform(scaleX: 6, y: 6))

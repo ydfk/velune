@@ -97,6 +97,15 @@ struct NodeURIConversionTests {
         converter.answer(try uriSnapshot()); await work.value
         #expect(controller.snapshot == nil && !controller.converting && controller.failure == nil)
     }
+    @Test func deactivateClearsPreviewAndKeepsDraftWhileFencingLateReply() async throws {
+        let converter = HeldNodeURIConverter(), controller = NodeURIImportController(converter: converter)
+        controller.input = String(decoding: uriTestSource, as: UTF8.self)
+        await controller.convert(); #expect(controller.snapshot != nil)
+        converter.hold = true; let work = Task { await controller.convert() }; await converter.wait()
+        controller.deactivate(); converter.answer(try uriSnapshot()); await work.value
+        #expect(controller.snapshot == nil && !controller.converting && controller.failure == nil)
+        #expect(Data(controller.input.utf8) == uriTestSource)
+    }
     @Test func canonicalEquivalentEditStillInvalidatesByteBoundSnapshot() async throws {
         let controller = NodeURIImportController(converter: HeldNodeURIConverter())
         controller.input = "trojan://synthetic@example.invalid:443#\u{e9}"

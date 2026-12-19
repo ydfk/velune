@@ -1,0 +1,91 @@
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "98532245-FB05-4C1F-A857-F8C865697A64",
+        "deviceName" : "Velune iPhone 15 Pro Max",
+        "modelName" : "iPhone 15 Pro Max",
+        "osBuildNumber" : "23F77",
+        "osVersion" : "26.5",
+        "platform" : "iOS Simulator"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 3,
+      "passedTests" : 1,
+      "skippedTests" : 0,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "Velune-iOS · Built with macOS 27.2.1",
+  "expectedFailures" : 0,
+  "failedTests" : 3,
+  "finishTime" : 1797210742.422,
+  "passedTests" : 1,
+  "result" : "Failed",
+  "runtimeWarnings" : [
+    {
+      "issueType" : "Runtime Warning",
+      "message" : "Invalid frame dimension (negative or non-finite).",
+      "sourceURL" : "file:///Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+    },
+    {
+      "issueType" : "Runtime Warning",
+      "message" : "Invalid frame dimension (negative or non-finite).",
+      "sourceURL" : "file:///Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+    },
+    {
+      "issueType" : "Runtime Warning",
+      "message" : "Invalid frame dimension (negative or non-finite).",
+      "sourceURL" : "file:///Volumes/WorkSSD/Projects/github-my/velune/Apple/App/VeluneApp.swift"
+    }
+  ],
+  "skippedTests" : 0,
+  "startTime" : 1797210259.357,
+  "statistics" : [
+
+  ],
+  "testFailures" : [
+    {
+      "failureText" : "failed - 节点导入控件未显示在可操作区域",
+      "targetName" : "Velune-iOS-UITests",
+      "testIdentifier" : 1,
+      "testIdentifierString" : "NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()",
+      "testIdentifierURL" : "test://com.apple.xcode/VelunePrototype/Velune-iOS-UITests/NodeURIImportJourneyTests/testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation",
+      "testName" : "testDarkMaximumTypeQRReplaceBackgroundAndEditInvalidation()"
+    },
+    {
+      "failureText" : "failed - 节点导入控件未显示在可操作区域",
+      "targetName" : "Velune-iOS-UITests",
+      "testIdentifier" : 3,
+      "testIdentifierString" : "NodeURIImportJourneyTests/testNodeAndGeneratedYAMLPagesAreBoundedAndResetOnPreview()",
+      "testIdentifierURL" : "test://com.apple.xcode/VelunePrototype/Velune-iOS-UITests/NodeURIImportJourneyTests/testNodeAndGeneratedYAMLPagesAreBoundedAndResetOnPreview",
+      "testName" : "testNodeAndGeneratedYAMLPagesAreBoundedAndResetOnPreview()"
+    },
+    {
+      "failureText" : "XCTAssertTrue failed",
+      "targetName" : "Velune-iOS-UITests",
+      "testIdentifier" : 4,
+      "testIdentifierString" : "NodeURIImportJourneyTests/testTextMixedProtocolsPreviewImportAndReopenPreservesSelection()",
+      "testIdentifierURL" : "test://com.apple.xcode/VelunePrototype/Velune-iOS-UITests/NodeURIImportJourneyTests/testTextMixedProtocolsPreviewImportAndReopenPreservesSelection",
+      "testName" : "testTextMixedProtocolsPreviewImportAndReopenPreservesSelection()"
+    }
+  ],
+  "title" : "Test - Velune-iOS",
+  "topInsights" : [
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "3 runs of 3 tests failed with failed: caught error: \"Error Domain=NodeURIImportUITests Code=1 \"(null)\"\""
+    },
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "3 runs of 3 tests failed with failed - 节点导入控件未显示在可操作区域"
+    }
+  ],
+  "totalTestCount" : 4
+}

@@ -3,6 +3,14 @@ import Foundation
 struct PreparedConfiguration: Sendable {
     let yaml: Data
     let resources: [SnapshotResource]
+
+    static func compatibilityNotice(_ yaml: Data) -> String? {
+        let prefix = "# velune-skipped-url-regex: "
+        guard yaml.starts(with: prefix.utf8),
+              let count = Int(String(decoding: yaml.prefix(64).dropFirst(prefix.utf8.count).prefix { $0 != 10 }, as: UTF8.self)),
+              count > 0 else { return nil }
+        return "当前内核不支持 URL-REGEX，运行时跳过 \(count) 条规则。这些请求将继续匹配后续规则，原文已保留。"
+    }
 }
 
 private struct CoreResourcePlan: Decodable {
@@ -86,36 +94,34 @@ actor CoreConfigurationPreparer {
         var resources: [SnapshotResource] = [], downloaded: [String: CoreResourcePlan.Request] = [:]
         var total = 0
         for phase in 0..<2 {
-            for request in requests {
-                try Task.checkCancellation()
+            let pending = try requests.filter { request in
                 if let previous = downloaded[request.filename] {
                     guard previous == request else { throw ResourcePreparationError.invalidResource }
-                    continue
+                    return false
                 }
-                guard resources.count < SnapshotResources.maximumCount else { throw ResourcePreparationError.limitExceeded }
-                let resource: Data
-                switch request.type {
-                case "http":
-                    guard let url = URL(string: request.source) else { throw ResourcePreparationError.invalidResource }
-                    resource = try await fetcher.fetchResource(url, headers: request.headers, maximumSize: request.maximumSize)
-                case "file":
-                    guard let attachment = localResources[request.source] else { throw ResourcePreparationError.missingAttachment }
-                    resource = attachment
-                default: throw ResourcePreparationError.unsupported
-                }
+                if request.type == "file", localResources[request.source] == nil { throw ResourcePreparationError.missingAttachment }
+                return true
+            }
+            guard resources.count + pending.count <= SnapshotResources.maximumCount else { throw ResourcePreparationError.limitExceeded }
+            for start in stride(from: 0, to: pending.count, by: 4) {
                 try Task.checkCancellation()
-                guard !resource.isEmpty, resource.count <= request.maximumSize,
-                      resource.count <= SnapshotResources.maximumTotalSize - total else { throw ResourcePreparationError.limitExceeded }
-                total += resource.count
-                let destination = resourceDirectory.appendingPathComponent(request.filename)
-                #if os(iOS) || os(tvOS)
-                try resource.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                #else
-                try resource.write(to: destination, options: .atomic)
-                #endif
-                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
-                resources.append(SnapshotResource(filename: request.filename, content: resource))
-                downloaded[request.filename] = request
+                let batch = pending[start...].prefix(4)
+                let contents = try await fetchBatch(batch, localResources: localResources)
+                for (request, resource) in zip(batch, contents) {
+                    try Task.checkCancellation()
+                    guard !resource.isEmpty, resource.count <= request.maximumSize,
+                          resource.count <= SnapshotResources.maximumTotalSize - total else { throw ResourcePreparationError.limitExceeded }
+                    total += resource.count
+                    let destination = resourceDirectory.appendingPathComponent(request.filename)
+                    #if os(iOS) || os(tvOS)
+                    try resource.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    #else
+                    try resource.write(to: destination, options: .atomic)
+                    #endif
+                    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+                    resources.append(SnapshotResource(filename: request.filename, content: resource))
+                    downloaded[request.filename] = request
+                }
             }
             if phase == 0 {
                 try Task.checkCancellation()
@@ -128,6 +134,27 @@ actor CoreConfigurationPreparer {
         let compiled = try await Self.callCore(content, workspace: workspace.path)
         try Task.checkCancellation()
         return PreparedConfiguration(yaml: compiled, resources: resources)
+    }
+
+    // 限制并发，同时按清单顺序落盘，避免完成顺序影响快照。
+    private func fetchBatch(_ batch: ArraySlice<CoreResourcePlan.Request>, localResources: [String: Data]) async throws -> [Data] {
+        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+            for (index, request) in batch.enumerated() {
+                group.addTask { [fetcher] in
+                    try Task.checkCancellation()
+                    if request.type == "file" {
+                        guard let file = localResources[request.source] else { throw ResourcePreparationError.missingAttachment }
+                        return (index, file)
+                    }
+                    guard let url = URL(string: request.source) else { throw ResourcePreparationError.invalidResource }
+                    let bytes = try await fetcher.fetchResource(url, headers: request.headers, maximumSize: request.maximumSize)
+                    return (index, bytes)
+                }
+            }
+            var ordered = Array(repeating: Data(), count: batch.count)
+            for try await (index, bytes) in group { ordered[index] = bytes }
+            return ordered
+        }
     }
 
     private static func decodePlan(_ data: Data) throws -> CoreResourcePlan {

@@ -12,6 +12,20 @@ enum CoreProfileValidationError: Error, LocalizedError {
     }
 }
 
+// 校验发生在资料库提交之前。仅在同一次导入任务内交接，避免订阅资源重复下载或被其他配置复用。
+actor ImportPreparation {
+    @TaskLocal static var current: ImportPreparation?
+    private var result: (Data, PreparedConfiguration)?
+
+    func record(source: Data, compiled: PreparedConfiguration) { result = (source, compiled) }
+
+    func take(matching source: Data) -> PreparedConfiguration? {
+        guard let result, source == result.0 else { return nil }
+        self.result = nil
+        return result.1
+    }
+}
+
 actor CoreProfileValidator: ProfileValidating, BackupProfileValidating {
     private let preparer: CoreConfigurationPreparer
 
@@ -23,6 +37,7 @@ actor CoreProfileValidator: ProfileValidating, BackupProfileValidating {
         try await preparer.validateForOfflineRestore(content)
     }
     func validate(_ content: Data) async throws {
-        _ = try await preparer.prepare(content)
+        let compiled = try await preparer.prepare(content)
+        await ImportPreparation.current?.record(source: content, compiled: compiled)
     }
 }

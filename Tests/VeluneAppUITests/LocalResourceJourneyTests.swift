@@ -88,17 +88,12 @@ final class LocalResourceJourneyTests: XCTestCase {
         rules:
           - MATCH,Choice
         """)
-        let deferred = app.switches["import-defer-resources"]; try reveal(deferred,app:app)
-        XCTAssertEqual(deferred.value as? String,"0")
+        XCTAssertFalse(app.switches["import-defer-resources"].exists)
         app.buttons["import-confirm"].tap()
-        let missing = app.staticTexts.matching(NSPredicate(format:"label CONTAINS %@", "本地资源")).firstMatch
-        XCTAssertTrue(missing.waitForExistence(timeout:15))
-        try reveal(deferred,app:app,up:false)
-        let thumb = deferred.switches.firstMatch
-        if thumb.exists { thumb.tap() } else { deferred.coordinate(withNormalizedOffset: CGVector(dx:0.9,dy:0.5)).tap() }
-        expectation(for:NSPredicate(format:"value == %@", "1"),evaluatedWith:deferred); waitForExpectations(timeout:5)
-        capture(app,"Explicit deferred import option enabled")
-        app.buttons["import-confirm"].tap()
+        let saveOnly = app.buttons["仅保存原文"]
+        XCTAssertTrue(saveOnly.waitForExistence(timeout: 15))
+        capture(app, "Explicit local attachment recovery")
+        saveOnly.tap()
         let row = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@ AND label CONTAINS %@", "profile-row-","Deferred UI import")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout:15)); row.tap()
         app.buttons["profile-resources-link"].tap()
