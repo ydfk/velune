@@ -39,9 +39,9 @@ struct LocalResourceView: View {
                     LabeledContent("需要的文件路径", value: Set(inventory.requirements.map(\.relativePath)).count.formatted())
                     LabeledContent("尚缺文件路径", value: Set(inventory.missing.map(\.relativePath)).count.formatted()).accessibilityIdentifier("local-resource-missing")
                     if let preparedAt = inventory.preparedAt {
-                        LabeledContent("核对的准备时间", value: preparedAt.formatted()).accessibilityIdentifier("local-resource-prepared-at")
+                        LabeledContent("核对的准备时间", value: preparedAt.displayDateTime).accessibilityIdentifier("local-resource-prepared-at")
                     } else { Text("此附件版本尚未有经过核对的准备结果。").foregroundStyle(.secondary).accessibilityIdentifier("local-resource-unprepared") }
-                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.formatted()) }
+                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.displayDateTime) }
                     if inventory.state.storedRevisionID != nil && inventory.state.matchingRevisionID == nil {
                         Text("旧源版本的附件不会自动用于当前配置，请重新选择文件。").foregroundStyle(.secondary)
                     }
@@ -60,9 +60,9 @@ struct LocalResourceView: View {
                     Button("取消操作", role: .cancel) { controller.cancel() }.accessibilityIdentifier("local-resource-cancel")
                 }
             }
-            if controller.stale { Section { ContentUnavailableView("配置已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回配置详情，重新打开附件页面。")) } }
+            if controller.stale { Section { ContentUnavailableView("配置已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回配置详情，重新打开附件页面。")).frame(maxWidth: .infinity, alignment: .center) } }
             else if let inventory = controller.inventory {
-                if inventory.requirements.isEmpty { Section { ContentUnavailableView("未声明本地资源", systemImage: "doc", description: Text("远程下载和内联内容不需要在此选择文件。")) } }
+                if inventory.requirements.isEmpty { Section { ContentUnavailableView("未声明本地资源", systemImage: "doc", description: Text("远程下载和内联内容不需要在此选择文件。")).frame(maxWidth: .infinity, alignment: .center) } }
                 else {
                     Section {
                         Button("准备资源") { Task { if await controller.prepare() { await onChanged() } } }

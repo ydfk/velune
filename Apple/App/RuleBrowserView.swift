@@ -16,12 +16,10 @@ struct RuleBrowserView: View {
     var body: some View {
         Form {
             if let simulationNotice { Section { Text(simulationNotice).foregroundStyle(.secondary) } }
-            Section { Text(isScopes ? "查看当前内核已加载的主规则与子规则列表；这里只读，不修改分流策略。" : "按配置顺序显示内核解析后的类型、条件和目标。只有规则模式按列表匹配；规则集条目表示引用，不是展开后的全部成员。")
-                    .foregroundStyle(.secondary) }
             if controller.sourceChanged {
-                Section { ContentUnavailableView("运行会话已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回运行规则页面重新打开。")) }
+                Section { ContentUnavailableView("运行会话已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回运行规则页面重新打开。")).frame(maxWidth: .infinity, alignment: .center) }
             } else if controller.session == nil {
-                Section { ContentUnavailableView("尚未连接", systemImage: "list.bullet.rectangle", description: Text("连接隧道后，可读取当前内核已加载的规则。")) }
+                Section { ContentUnavailableView("尚未连接", systemImage: "list.bullet.rectangle", description: Text("连接隧道后，可读取当前内核已加载的规则。")).frame(maxWidth: .infinity, alignment: .center) }
             } else {
                 if let date = controller.readAt {
                     Section {
@@ -30,7 +28,7 @@ struct RuleBrowserView: View {
                             if !query.isEmpty { LabeledContent("匹配子规则列表", value: max(0, controller.total - 1).formatted()) }
                         } else if let scope = controller.scope {
                             LabeledContent("规则列表", value: scope.title)
-                            LabeledContent("列表规则数", value: scope.ruleCount.formatted())
+                            if !query.isEmpty { LabeledContent("列表规则数", value: scope.ruleCount.formatted()) }
                             LabeledContent("匹配规则", value: controller.total.formatted()).accessibilityIdentifier("rule-total")
                             if let mode = controller.mode { LabeledContent("读取时模式", value: modeTitle(mode)) }
                             if scope.id > 0, let source = controller.session {
@@ -38,7 +36,8 @@ struct RuleBrowserView: View {
                             }
                         }
                         LabeledContent("已显示", value: (isScopes ? controller.scopes.count : controller.rules.count).formatted()).accessibilityIdentifier("rule-loaded")
-                        LabeledContent("最近一页读取", value: date.formatted(date: .omitted, time: .standard))
+                    } footer: {
+                        Text(isScopes ? "主规则和子规则 · \(date.displayClock) 更新" : "按配置顺序排列，仅规则模式按此匹配。规则集显示引用。")
                     }
                 }
                 if controller.loading && controller.readAt == nil { Section { ProgressView("正在读取规则…") } }
@@ -54,7 +53,7 @@ struct RuleBrowserView: View {
             }
         }.formStyle(.grouped).navigationTitle(isScopes ? "运行规则" : "规则列表")
         #if os(iOS)
-        .navigationBarTitleDisplayMode(isScopes ? .large : .inline)
+        .navigationBarTitleDisplayMode(.inline)
         #endif
         .searchable(text: $query, prompt: isScopes ? "搜索子规则名称" : "搜索类型、完整条件或目标")
         .toolbar { Button("刷新", systemImage: "arrow.clockwise") { Task { await controller.reload(query: query) } }
@@ -98,7 +97,7 @@ struct RuleBrowserView: View {
     @ViewBuilder private var rules: some View {
         if controller.rules.isEmpty, controller.readAt != nil, !controller.loading, controller.failure == nil {
             Section { ContentUnavailableView(query.isEmpty ? "此列表没有规则" : "没有匹配的规则", systemImage: "list.bullet.rectangle",
-                description: Text(query.isEmpty ? "这是内核报告的已加载列表。" : "尝试其他类型、条件或策略名称。")) }
+                description: Text(query.isEmpty ? "这是内核报告的已加载列表。" : "尝试其他类型、条件或策略名称。")).frame(maxWidth: .infinity, alignment: .center) }
         }
         Section {
             ForEach(controller.rules) { item in

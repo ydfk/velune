@@ -1,8 +1,6 @@
 package corebridge
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -32,8 +30,17 @@ func readStagedResource(directory string, request ResourceRequest) ([]byte, erro
 		return nil, ErrResource
 	}
 	defer file.Close()
-	content, err := io.ReadAll(io.LimitReader(file, int64(request.MaximumSize)+1))
-	if err != nil || len(content) < 1 || len(content) > request.MaximumSize {
+	// Geo 文件可达 16 MiB。按已核对的大小一次分配，避免扩容时同时保留多份数据库。
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(info, opened) || opened.Size() != info.Size() {
+		return nil, ErrResource
+	}
+	content := make([]byte, int(opened.Size()))
+	if _, err := io.ReadFull(file, content); err != nil {
+		return nil, ErrResource
+	}
+	var extra [1]byte
+	if n, err := file.Read(extra[:]); n != 0 || err != io.EOF {
 		return nil, ErrResource
 	}
 	return content, nil
@@ -68,20 +75,23 @@ func bindGeoAssets(content []byte, requests []ResourceRequest, directory string,
 	result := &geoManifest{SchemaVersion: 1, Files: []geoAssetManifest{}}
 	total := existingBytes
 	for _, request := range requests {
-		data, err := readStagedResource(directory, request)
+		path, byteCount, actualSHA, err := hashStagedGeoFile(directory, request)
 		if err != nil {
 			return nil, err
 		}
-		if len(data) > MaxResourceTotal-total {
+		if byteCount > MaxResourceTotal-total {
 			return nil, ErrConfigurationLimit
 		}
-		total += len(data)
-		digest := sha256.Sum256(data)
-		item := geoAssetManifest{Name: request.Name, Filename: request.Filename, ByteCount: len(data), SHA256: hex.EncodeToString(digest[:])}
+		total += byteCount
+		item := geoAssetManifest{Name: request.Name, Filename: request.Filename, ByteCount: byteCount, SHA256: actualSHA}
 		if old, exists := expected[item.Name]; exists && old != item {
 			return nil, ErrResource
 		}
-		if _, err := validateGeoAsset(item.Name, data); err != nil {
+		// 借助只读 mmap 进行结构校验，避免主 App 准备阶段出现数十 MiB 堆内存尖峰。
+		if err := withMmapReadOnly(path, byteCount, func(mapped []byte) error {
+			_, err := validateGeoAsset(item.Name, mapped)
+			return err
+		}); err != nil {
 			return nil, err
 		}
 		result.Files = append(result.Files, item)

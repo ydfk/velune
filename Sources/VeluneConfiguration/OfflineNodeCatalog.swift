@@ -63,11 +63,15 @@ public struct PreparedProfile: Sendable {
     public let catalog: OfflineNodeCatalog?
     public let catalogAvailability: CatalogAvailability
     public let localAttachmentRevisionID: UUID?
+    public let target: RuntimeTarget
+    public let adaptationReport: AdaptationReport?
     public init(snapshot: RuntimeSnapshot, sourceRevisionID: UUID, preparedAt: Date, catalog: OfflineNodeCatalog?,
-                catalogAvailability: CatalogAvailability, localAttachmentRevisionID: UUID? = nil) {
+                catalogAvailability: CatalogAvailability, localAttachmentRevisionID: UUID? = nil,
+                target: RuntimeTarget = .appleTunnel, adaptationReport: AdaptationReport? = nil) {
         self.snapshot = snapshot; self.sourceRevisionID = sourceRevisionID; self.preparedAt = preparedAt
         self.catalog = catalog; self.catalogAvailability = catalogAvailability; self.localAttachmentRevisionID = localAttachmentRevisionID
+        self.target = target; self.adaptationReport = adaptationReport
     }
 }
 
-public enum PreparationCacheError: Error { case invalidEntry, exceedsLimit, busy }
+public enum PreparationCacheError: Error, Equatable { case invalidEntry, exceedsLimit, busy, missing, versionMismatch, corrupted }

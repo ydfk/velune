@@ -20,7 +20,7 @@ struct LocalSyncQueueView: View {
                         Text("\(report.frozen) / \(SyncOutboxStore.maximumRecords)").monospacedDigit().accessibilityIdentifier("queue-global-frozen")
                     }
                     LabeledContent("冻结数据", value: Int64(report.frozenBytes).formatted(.byteCount(style: .file)))
-                    LabeledContent("读取时间", value: report.readAt.formatted(date: .omitted, time: .standard))
+                    LabeledContent("读取时间", value: report.readAt.displayClock)
                 }
                 if !report.isComplete {
                     Section { Label("部分记录或归属信息无法完整读取，统计可能不完整。", systemImage: "exclamationmark.circle")
@@ -29,7 +29,7 @@ struct LocalSyncQueueView: View {
                 if report.namespaces.isEmpty {
                     Section {
                         ContentUnavailableView(report.isComplete ? "还没有同步记录" : "传输记录暂不可用", systemImage: "tray",
-                            description: Text(report.isComplete ? "加入同步空间后，这里会显示本机保留的版本和队列。" : "记录继续留在本机，可稍后刷新重试。"))
+                            description: Text(report.isComplete ? "加入同步空间后，这里会显示本机保留的版本和队列。" : "记录继续留在本机，可稍后刷新重试。")).frame(maxWidth: .infinity, alignment: .center)
                             .accessibilityIdentifier("queue-empty")
                     }
                 } else {
@@ -66,7 +66,7 @@ private struct LocalSyncQueueDetail: View {
             Section {
                 LabeledContent("本机归属", value: space.isCurrent ? "当前" : "历史")
                 LabeledContent("空间标识") { Text(space.spaceID.uuidString).font(.footnote.monospaced()).textSelection(.enabled) }
-                LabeledContent("读取时间", value: readAt.formatted(date: .omitted, time: .standard))
+                LabeledContent("读取时间", value: readAt.displayClock)
             }
             if let library = space.library {
                 Section {

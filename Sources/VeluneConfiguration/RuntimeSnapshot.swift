@@ -72,17 +72,48 @@ public enum SnapshotReader {
     public static func activeConfiguration(in container: URL) throws -> SnapshotConfiguration {
         let pointer = container.appendingPathComponent("active-snapshot.json")
         guard FileManager.default.fileExists(atPath: pointer.path) else { throw SnapshotError.missingActiveSnapshot }
+        return try configuration(fromPointer: pointer, in: container)
+    }
+
+    /// 供系统设置等无参数恢复场景读取已确认可用的快照；缺失时回退 active 指针。
+    public static func lastKnownGoodConfiguration(in container: URL) throws -> SnapshotConfiguration {
+        let good = container.appendingPathComponent("last-known-good-snapshot.json")
+        if FileManager.default.fileExists(atPath: good.path) {
+            return try configuration(fromPointer: good, in: container)
+        }
+        return try activeConfiguration(in: container)
+    }
+
+    /// 供扩展按宿主显式传入的受控 revisionID 读取候选快照，不接受任意路径。
+    public static func configuration(for revisionID: UUID, in container: URL) throws -> SnapshotConfiguration {
+        let read = try readRevision(revisionID, in: container, includeResources: false)
+        let snapshot = read.snapshot
+        return SnapshotConfiguration(
+            profileID: snapshot.profileID,
+            revisionID: snapshot.revisionID,
+            yaml: snapshot.yaml,
+            sourceRevisionID: snapshot.sourceRevisionID,
+            runtimeResources: read.locations.filter { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
+        )
+    }
+
+    private static func configuration(fromPointer pointer: URL, in container: URL) throws -> SnapshotConfiguration {
         let read = try readPointer(pointer, in: container, includeResources: false)
         let snapshot = read.snapshot
-        return SnapshotConfiguration(profileID: snapshot.profileID, revisionID: snapshot.revisionID, yaml: snapshot.yaml,
-            sourceRevisionID: snapshot.sourceRevisionID, runtimeResources: read.locations.filter { RuntimeResourceStager.geodataFilenames.contains($0.filename) })
+        return SnapshotConfiguration(
+            profileID: snapshot.profileID,
+            revisionID: snapshot.revisionID,
+            yaml: snapshot.yaml,
+            sourceRevisionID: snapshot.sourceRevisionID,
+            runtimeResources: read.locations.filter { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
+        )
     }
 
     public static func revision(_ id: UUID, in container: URL) throws -> RuntimeSnapshot {
         try readRevision(id, in: container, includeResources: true).snapshot
     }
 
-    private static func readRevision(_ id: UUID, in container: URL, includeResources: Bool) throws -> ReadSnapshot {
+    fileprivate static func readRevision(_ id: UUID, in container: URL, includeResources: Bool) throws -> ReadSnapshot {
         let directory = snapshotDirectory(id, in: container)
         let manifest: SnapshotManifest
         do {
@@ -139,6 +170,14 @@ public enum SnapshotReader {
         return try readRevision(pointer.revisionID, in: container, includeResources: includeResources)
     }
 
+    fileprivate static func readPointerID(_ url: URL) -> UUID? {
+        guard FileManager.default.fileExists(atPath: url.path),
+              let data = try? limitedRead(url, maximum: 4096),
+              let pointer = try? JSONDecoder().decode(SnapshotPointer.self, from: data),
+              pointer.schemaVersion == 1 else { return nil }
+        return pointer.revisionID
+    }
+
     static func snapshotDirectory(_ id: UUID, in container: URL) -> URL {
         container.appendingPathComponent("runtime-snapshots", isDirectory: true)
             .appendingPathComponent(id.uuidString, isDirectory: true)
@@ -148,7 +187,7 @@ public enum SnapshotReader {
         SHA256.hash(data: content).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func verifyResource(_ url: URL, manifest: SnapshotResourceManifest) throws {
+    fileprivate static func verifyResource(_ url: URL, manifest: SnapshotResourceManifest) throws {
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true else { throw SnapshotError.invalidManifest }
         let file = try FileHandle(forReadingFrom: url)
@@ -195,38 +234,131 @@ public actor SnapshotStore {
         )
         let directory = SnapshotReader.snapshotDirectory(snapshot.revisionID, in: container)
         if fileManager.fileExists(atPath: directory.path) {
-            guard try SnapshotReader.revision(snapshot.revisionID, in: container) == snapshot else {
+            let existing = try SnapshotReader.readRevision(snapshot.revisionID, in: container, includeResources: false)
+            let existingManifests = existing.locations.map {
+                SnapshotResourceManifest(filename: $0.filename, byteCount: $0.byteCount, digest: $0.digest)
+            }
+            guard existing.snapshot.profileID == snapshot.profileID,
+                  existing.snapshot.sourceRevisionID == snapshot.sourceRevisionID,
+                  existing.snapshot.yaml == snapshot.yaml,
+                  existingManifests == resources else {
                 throw SnapshotError.revisionCollision
             }
             return
         }
+        try writeSnapshotDirectory(directory: directory, profileID: snapshot.profileID, revisionID: snapshot.revisionID,
+                                   sourceRevisionID: snapshot.sourceRevisionID, yaml: snapshot.yaml, manifests: resources) { resourceDir in
+            for resource in snapshot.resources {
+                try protectedWrite(resource.content, to: resourceDir.appendingPathComponent(resource.filename))
+            }
+        }
+    }
+
+    /// 复用已校验的不可变文件位置发布候选快照；同一版本目录已存在且摘要一致时零复制直接返回。
+    public func saveCandidateFromLocations(
+        profileID: UUID,
+        revisionID: UUID,
+        sourceRevisionID: UUID,
+        yaml: Data,
+        resourceLocations: [SnapshotResourceLocation]
+    ) throws {
+        guard !yaml.isEmpty, yaml.count <= SnapshotReader.maximumSize else {
+            throw SnapshotError.oversizedContent
+        }
+        let sorted = resourceLocations.sorted { $0.filename < $1.filename }
+        let manifests = sorted.map { SnapshotResourceManifest(filename: $0.filename, byteCount: $0.byteCount, digest: $0.digest) }
+        try SnapshotResources.validate(manifests)
+        try fileManager.createDirectory(
+            at: container, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
+        let directory = SnapshotReader.snapshotDirectory(revisionID, in: container)
+        if fileManager.fileExists(atPath: directory.path) {
+            let existing = try SnapshotReader.readRevision(revisionID, in: container, includeResources: false)
+            let existingManifests = existing.locations.map {
+                SnapshotResourceManifest(filename: $0.filename, byteCount: $0.byteCount, digest: $0.digest)
+            }
+            guard existing.snapshot.profileID == profileID,
+                  existing.snapshot.sourceRevisionID == sourceRevisionID,
+                  existing.snapshot.yaml == yaml,
+                  existingManifests == manifests else {
+                throw SnapshotError.revisionCollision
+            }
+            return
+        }
+        try writeSnapshotDirectory(directory: directory, profileID: profileID, revisionID: revisionID,
+                                   sourceRevisionID: sourceRevisionID, yaml: yaml, manifests: manifests) { resourceDir in
+            for (location, manifest) in zip(sorted, manifests) {
+                try SnapshotReader.verifyResource(location.source, manifest: manifest)
+                let destination = resourceDir.appendingPathComponent(location.filename)
+                do {
+                    try fileManager.linkItem(at: location.source, to: destination)
+                } catch {
+                    try fileManager.copyItem(at: location.source, to: destination)
+                }
+                try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+            }
+        }
+    }
+
+    private func writeSnapshotDirectory(
+        directory: URL,
+        profileID: UUID,
+        revisionID: UUID,
+        sourceRevisionID: UUID?,
+        yaml: Data,
+        manifests: [SnapshotResourceManifest],
+        populateResources: (URL) throws -> Void
+    ) throws {
         let parent = directory.deletingLastPathComponent()
         try fileManager.createDirectory(at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let staging = parent.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fileManager.removeItem(at: staging) }
         let manifest = SnapshotManifest(
-            schemaVersion: snapshot.sourceRevisionID == nil ? 2 : 3, profileID: snapshot.profileID, revisionID: snapshot.revisionID,
-            byteCount: snapshot.yaml.count, digest: SnapshotReader.digest(snapshot.yaml), resources: resources,
-            sourceRevisionID: snapshot.sourceRevisionID
+            schemaVersion: sourceRevisionID == nil ? 2 : 3,
+            profileID: profileID,
+            revisionID: revisionID,
+            byteCount: yaml.count,
+            digest: SnapshotReader.digest(yaml),
+            resources: manifests,
+            sourceRevisionID: sourceRevisionID
         )
-        if !snapshot.resources.isEmpty {
+        if !manifests.isEmpty {
             let resourceDirectory = staging.appendingPathComponent("resources", isDirectory: true)
             try fileManager.createDirectory(at: resourceDirectory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            for resource in snapshot.resources {
-                try protectedWrite(resource.content, to: resourceDirectory.appendingPathComponent(resource.filename))
-            }
+            try populateResources(resourceDirectory)
         }
-        try protectedWrite(snapshot.yaml, to: staging.appendingPathComponent("config.yaml"))
+        try protectedWrite(yaml, to: staging.appendingPathComponent("config.yaml"))
         try protectedWrite(try JSONEncoder().encode(manifest), to: staging.appendingPathComponent("manifest.json"))
         // 同一文件系统内重命名后，读取者才可能看到完整目录。
         try fileManager.moveItem(at: staging, to: directory)
     }
 
+    public func setCandidatePointer(_ revisionID: UUID) throws {
+        _ = try SnapshotReader.readRevision(revisionID, in: container, includeResources: false)
+        let encoded = try JSONEncoder().encode(SnapshotPointer(schemaVersion: 1, revisionID: revisionID))
+        try protectedWrite(encoded, to: container.appendingPathComponent("candidate-snapshot.json"))
+    }
+
+    public func clearCandidatePointer(ifMatches revisionID: UUID) {
+        let url = container.appendingPathComponent("candidate-snapshot.json")
+        if SnapshotReader.readPointerID(url) == revisionID {
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
+    /// 仅在会话与系统接入均已确认一致后更新“上次确认可用”指针。
+    public func markConfirmedGood(_ revisionID: UUID) throws {
+        _ = try SnapshotReader.readRevision(revisionID, in: container, includeResources: false)
+        let encoded = try JSONEncoder().encode(SnapshotPointer(schemaVersion: 1, revisionID: revisionID))
+        try protectedWrite(encoded, to: container.appendingPathComponent("last-known-good-snapshot.json"))
+        clearCandidatePointer(ifMatches: revisionID)
+    }
+
     public func activate(_ revisionID: UUID) throws {
-        _ = try SnapshotReader.revision(revisionID, in: container)
+        _ = try SnapshotReader.readRevision(revisionID, in: container, includeResources: false)
         let pointer = container.appendingPathComponent("active-snapshot.json")
-        if let current = try? SnapshotReader.active(in: container) {
+        if let current = try? SnapshotReader.activeConfiguration(in: container) {
             if current.revisionID == revisionID { return }
             let previous = try Data(contentsOf: pointer)
             try protectedWrite(previous, to: container.appendingPathComponent("previous-snapshot.json"))
@@ -244,12 +376,39 @@ public actor SnapshotStore {
     }
 
     public func rollback(ifActiveRevisionID expected: UUID) throws -> RuntimeSnapshot? {
-        guard try SnapshotReader.active(in: container).revisionID == expected else { return nil }
+        guard let activeID = SnapshotReader.readPointerID(container.appendingPathComponent("active-snapshot.json")),
+              activeID == expected else { return nil }
         return try rollback()
     }
 
     public func active() throws -> RuntimeSnapshot {
         try SnapshotReader.active(in: container)
+    }
+
+    /// 回收无指针引用的孤儿快照目录和中断遗留的暂存目录，防止磁盘持续增长。
+    @discardableResult
+    public func prune(retaining pinned: Set<UUID> = []) throws -> Int {
+        let parent = container.appendingPathComponent("runtime-snapshots", isDirectory: true)
+        guard fileManager.fileExists(atPath: parent.path) else { return 0 }
+        var kept = pinned
+        for name in ["active-snapshot.json", "previous-snapshot.json", "last-known-good-snapshot.json", "candidate-snapshot.json"] {
+            if let id = SnapshotReader.readPointerID(container.appendingPathComponent(name)) {
+                kept.insert(id)
+            }
+        }
+        var removed = 0
+        for item in try fileManager.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) {
+            let name = item.lastPathComponent
+            if name.hasPrefix(".staging-") {
+                try? fileManager.removeItem(at: item)
+                removed += 1
+                continue
+            }
+            guard let id = UUID(uuidString: name), !kept.contains(id) else { continue }
+            try fileManager.removeItem(at: item)
+            removed += 1
+        }
+        return removed
     }
 
     private func protectedWrite(_ content: Data, to destination: URL) throws {

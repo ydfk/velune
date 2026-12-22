@@ -46,7 +46,7 @@ extension ConfigurationJourneyTests {
         app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
         app.launchEnvironment["VELUNE_UI_TEST_NODES"] = "1"
         app.launch()
-        let tab = app.tabBars.buttons["节点"]
+        let tab = app.tabBars.buttons["代理"]
         XCTAssertTrue(tab.waitForExistence(timeout: 15))
         tab.tap()
         XCTAssertTrue(app.staticTexts["合成配置测试，不建立系统隧道。"].waitForExistence(timeout: 10))
@@ -62,6 +62,13 @@ extension ConfigurationJourneyTests {
         try reveal(node, in: app)
         XCTAssertTrue(node.exists)
         node.tap()
+        // 对齐 Clash Mi：底部弹窗选中节点后自动收起，并同步更新策略组当前节点摘要。
+        let choiceRow = app.buttons["group-row-Choice"]
+        XCTAssertTrue(choiceRow.waitForExistence(timeout: 8))
+        let rowUpdated = NSPredicate(format: "label CONTAINS %@", "B")
+        expectation(for: rowUpdated, evaluatedWith: choiceRow)
+        waitForExpectations(timeout: 10)
+        choiceRow.tap()
         let selected = app.descendants(matching: .any)["current-node"].firstMatch
         try reveal(selected, in: app, upward: false, needsHitTarget: false)
         let acknowledged = NSPredicate(format: "value == %@", "B")
@@ -76,7 +83,7 @@ extension ConfigurationJourneyTests {
         XCTAssertTrue(favorite.exists)
         favorite.tap()
         XCTAssertTrue(app.buttons["取消收藏 B"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["关闭"].tap()
         try reveal(app.staticTexts["收藏"], in: app, needsHitTarget: false)
         XCTAssertTrue(app.staticTexts["收藏"].exists)
         let groupRow = app.buttons["group-row-Choice"]
@@ -90,8 +97,8 @@ extension ConfigurationJourneyTests {
         XCTAssertTrue(app.staticTexts["固定"].exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["节点"].tap()
+        XCTAssertTrue(app.tabBars.buttons["代理"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["代理"].tap()
         let restoredMode = app.buttons["proxy-mode"]
         let global = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "全局", "全局")
         expectation(for: global, evaluatedWith: restoredMode)
@@ -153,18 +160,15 @@ extension ConfigurationJourneyTests {
         app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
         app.launchEnvironment["VELUNE_UI_TEST_OFFLINE"] = "1"
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["节点"].tap()
-        try reveal(app.staticTexts["尚未连接"], in: app, needsHitTarget: false)
-        XCTAssertTrue(app.staticTexts["尚未连接"].exists)
-        let open = app.buttons["open-offline-catalog"]
-        try reveal(open, in: app)
-        open.tap()
+        XCTAssertTrue(app.tabBars.buttons["代理"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["代理"].tap()
+        try reveal(app.buttons["prepare-offline-catalog"], in: app)
         app.buttons["prepare-offline-catalog"].tap()
         let group = app.buttons["offline-group-Choice"]
         try reveal(group, in: app)
         XCTAssertTrue(group.exists)
         group.tap()
+        XCTAssertTrue(app.buttons["关闭"].waitForExistence(timeout: 8))
         let favorite = app.buttons["收藏 B"]
         try reveal(favorite, in: app)
         favorite.tap()
@@ -175,6 +179,13 @@ extension ConfigurationJourneyTests {
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: preselect)
         waitForExpectations(timeout: 10)
         preselect.tap()
+        // 对齐 Clash Mi：离线预选弹窗选中后自动收起，重新打开核对下次连接节点。
+        XCTAssertTrue(app.buttons["offline-group-Choice"].waitForExistence(timeout: 8))
+        let queuedRowPredicate = NSPredicate(format: "label CONTAINS %@", "B")
+        expectation(for: queuedRowPredicate, evaluatedWith: app.buttons["offline-group-Choice"])
+        waitForExpectations(timeout: 10)
+        app.buttons["offline-group-Choice"].tap()
+        XCTAssertTrue(app.buttons["关闭"].waitForExistence(timeout: 8))
         let queued = app.descendants(matching: .any)["queued-node"].firstMatch
         try reveal(queued, in: app, upward: false, needsHitTarget: false)
         expectation(for: NSPredicate(format: "value == %@", "B"), evaluatedWith: queued)
@@ -185,14 +196,11 @@ extension ConfigurationJourneyTests {
         add(prepared)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["节点"].tap()
-        try reveal(app.staticTexts["尚未连接"], in: app, needsHitTarget: false)
-        XCTAssertTrue(app.staticTexts["尚未连接"].exists)
-        try reveal(app.buttons["open-offline-catalog"], in: app)
-        app.buttons["open-offline-catalog"].tap()
+        XCTAssertTrue(app.tabBars.buttons["代理"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["代理"].tap()
         try reveal(app.buttons["offline-group-Choice"], in: app)
         app.buttons["offline-group-Choice"].tap()
+        XCTAssertTrue(app.buttons["关闭"].waitForExistence(timeout: 8))
         try reveal(app.buttons["取消收藏 B"], in: app)
         XCTAssertTrue(app.buttons["取消收藏 B"].exists)
         XCTAssertFalse(app.buttons["选择 B"].exists)
@@ -200,12 +208,28 @@ extension ConfigurationJourneyTests {
         try reveal(restoredQueue, in: app, upward: false, needsHitTarget: false)
         expectation(for: NSPredicate(format: "value == %@", "B"), evaluatedWith: restoredQueue)
         waitForExpectations(timeout: 10)
+        // 底部弹窗开启时遮挡标签栏，先关闭弹窗再切换至「概览」。
+        app.buttons["关闭"].tap()
+        app.tabBars.buttons["概览"].tap()
+        let mode = app.segmentedControls["preselect-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 10))
+        mode.buttons["直连"].tap()
+        XCTAssertTrue(app.staticTexts["直连模式下流量不经过代理节点。"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["overview-offline-group"].exists)
+        dashboardCapture(app, "Velune-offline-direct")
+        mode.buttons["全局"].tap()
+        XCTAssertTrue(app.buttons["overview-offline-group"].waitForExistence(timeout: 8))
+        XCTAssertTrue(mode.buttons["全局"].isSelected)
+        dashboardCapture(app, "Velune-offline-mode")
         app.terminate()
         app.launchEnvironment["VELUNE_UI_TEST_NODES"] = "1"
         app.launchEnvironment["VELUNE_UI_TEST_APPLY_PRESELECTION"] = "1"
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["节点"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["节点"].tap()
+        let confirmed = app.segmentedControls["overview-mode"]
+        XCTAssertTrue(confirmed.waitForExistence(timeout: 15))
+        XCTAssertTrue(confirmed.buttons["全局"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["代理"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["代理"].tap()
         try reveal(app.staticTexts["本次启动已应用 1 个离线预选。"], in: app, needsHitTarget: false)
         try reveal(app.buttons["group-row-Choice"], in: app)
         app.buttons["group-row-Choice"].tap()
@@ -310,7 +334,7 @@ extension ConfigurationJourneyTests {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "Running snapshot retained after library update"
         attachment.lifetime = .keepAlways; add(attachment)
-        app.tabBars.buttons["节点"].tap()
+        app.tabBars.buttons["代理"].tap()
         let deletion = app.buttons["feedback-delete"]
         try reveal(deletion, in: app, upward: false); deletion.tap()
         app.tabBars.buttons["概览"].tap()
@@ -366,7 +390,7 @@ extension ConfigurationJourneyTests {
         return app
     }
     @MainActor private func openFeedbackNodes(_ app: XCUIApplication) throws {
-        let tab = app.tabBars.buttons["节点"]
+        let tab = app.tabBars.buttons["代理"]
         XCTAssertTrue(tab.waitForExistence(timeout: 15)); tab.tap()
         XCTAssertTrue(app.buttons["feedback-favorites"].waitForExistence(timeout: 10))
     }
@@ -418,5 +442,45 @@ extension ConfigurationJourneyTests {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sync-upload-collision-")).firstMatch.exists)
         app.tabBars.buttons["配置"].tap()
         XCTAssertTrue(app.buttons["open-conflict-recoveries"].waitForExistence(timeout: 10))
+    }
+}
+
+extension ConfigurationJourneyTests {
+    @MainActor private func dashboardCapture(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor func testDashboardRoutesAndMode() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELUNE_UI_TEST_ROOT"] = UUID().uuidString
+        app.launchEnvironment["VELUNE_UI_TEST_NODES"] = "1"
+        app.launch()
+        let mode = app.segmentedControls["overview-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 20))
+        let group = app.buttons["overview-group"]
+        XCTAssertTrue(group.waitForExistence(timeout: 8))
+        dashboardCapture(app, "Velune-control-overview")
+        mode.buttons["直连"].tap()
+        XCTAssertTrue(app.staticTexts["直连模式下流量不经过代理节点。"].waitForExistence(timeout: 5))
+        XCTAssertFalse(group.exists)
+        mode.buttons["规则"].tap()
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        group.tap()
+        let select = app.buttons["选择 B"]
+        XCTAssertTrue(select.waitForExistence(timeout: 8))
+        select.tap()
+        let current = app.descendants(matching: .any)["current-node"].firstMatch
+        expectation(for: NSPredicate(format: "value == %@", "B"), evaluatedWith: current)
+        waitForExpectations(timeout: 10)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(group.waitForExistence(timeout: 8))
+        XCTAssertTrue(group.label.contains("B"))
+        app.buttons["all-nodes"].tap()
+        XCTAssertTrue(app.buttons["delay-sort-toggle"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["group-row-Choice"].waitForExistence(timeout: 8))
+        dashboardCapture(app, "Velune-nodes")
     }
 }

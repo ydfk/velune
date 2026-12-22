@@ -35,7 +35,7 @@ struct SubscriptionLinkView: View {
                 if controller.loading { ProgressView("正在读取链接…") }
                 if let snapshot = controller.snapshot {
                     LabeledContent("链接大小", value: snapshot.content.count.formatted(.byteCount(style: .file)))
-                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.formatted()) }
+                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.displayDateTime) }
                     Button(revealed ? "隐藏完整链接" : "显示完整链接") { revealed.toggle() }
                         .accessibilityIdentifier("subscription-link-reveal")
                     if revealed {

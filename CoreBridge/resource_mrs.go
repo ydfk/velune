@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"io"
 	"net/netip"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/klauspost/compress/zstd"
@@ -14,7 +15,7 @@ import (
 )
 
 const maxMRSDecodedSize = 16 * 1024 * 1024
-const maxMRSRules = 100000
+const maxMRSRules = 350000
 const maxMRSNodes = 2 * 1024 * 1024
 const maxMRSDomainDepth = 4096
 
@@ -154,6 +155,7 @@ type mrsStrategy interface {
 }
 
 func mrsResourcePayload(content []byte, behavior string) ([]string, error) {
+	behavior = strings.ToLower(strings.TrimSpace(behavior))
 	if behavior != "domain" && behavior != "ipcidr" {
 		return nil, ErrResourceUnsupported
 	}
@@ -241,13 +243,14 @@ func mrsResourcePayload(content []byte, behavior string) ([]string, error) {
 }
 
 func validateRuleResourceFormat(mapping map[string]any) error {
-	format, _ := mapping["format"].(string)
+	format := normalizedStringField(mapping, "format")
 	switch format {
-	case "", "yaml", "text":
+	case "", "yaml", "yml", "text":
 		return nil
 	case "mrs":
-		behavior, _ := mapping["behavior"].(string)
-		if mapping["type"] != "inline" && (behavior == "domain" || behavior == "ipcidr") {
+		behavior := normalizedStringField(mapping, "behavior")
+		providerType := normalizedStringField(mapping, "type")
+		if providerType != "inline" && (behavior == "domain" || behavior == "ipcidr") {
 			return nil
 		}
 	}

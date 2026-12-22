@@ -4,7 +4,11 @@ final class QRCodeImportJourneyTests: XCTestCase {
     private let address = "https://example.invalid/qr?token=synthetic%2Bimage"
     private let previous = "https://example.invalid/existing"
     @MainActor func testURLOnlyImportWithAutomaticName() throws {
-        let app = application(); app.launch(); try openImport(app)
+        let app = application(); app.launch()
+        XCTAssertTrue(app.buttons["overview-connect"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["当前配置"].exists)
+        capture(app, "Velune-empty-home")
+        try openImport(app)
         let field = app.textFields["HTTPS 订阅地址"]
         field.tap(); field.typeText(address); done(app)
         XCTAssertFalse(app.switches["import-defer-resources"].exists)
@@ -13,6 +17,79 @@ final class QRCodeImportJourneyTests: XCTestCase {
         submit.tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "profile-row-", "我的订阅")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 25))
+        row.tap()
+        XCTAssertTrue(app.buttons["revision-open"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["revision-submit"].exists)
+        XCTAssertFalse(app.staticTexts["revision-source"].exists)
+        XCTAssertFalse(app.switches["revision-force-update"].exists)
+        XCTAssertFalse(app.buttons["subscription-link-navigation"].exists)
+        capture(app, "Velune-profile-summary")
+        let manage = app.buttons["管理与分享"]
+        try reveal(manage, app: app); manage.tap()
+        let linkButton = app.buttons["subscription-link-navigation"]
+        try reveal(linkButton, app: app)
+        XCTAssertTrue(linkButton.exists)
+        app.tabBars.buttons["概览"].tap()
+        let summary = app.descendants(matching: .any)["overview-profile-summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.label.contains("我的订阅"))
+        XCTAssertFalse(app.staticTexts["当前配置"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "当前内核")).firstMatch.exists)
+        capture(app, "Velune-selected-home")
+    }
+
+    @MainActor func testDashboardImportShortcutsDarkLarge() throws {
+        let app = application(darkLarge: true)
+        // 本用例只检查导入入口，保留隔离资料库，不注入二维码测试说明和下载替身。
+        app.launchEnvironment.removeValue(forKey: "VELUNE_UI_TEST_QR_IMPORT")
+        app.launch()
+        let file = app.buttons["start-file-import"]
+        XCTAssertTrue(file.waitForExistence(timeout: 15))
+        capture(app, "Velune-large-empty")
+        try reveal(file, app: app)
+        file.tap()
+        XCTAssertTrue(app.navigationBars["导入配置"].waitForExistence(timeout: 10))
+        try reveal(app.buttons["选择 YAML 文件"], app: app)
+        XCTAssertTrue(app.segmentedControls["import-method"].buttons["文件"].isSelected)
+        app.buttons["取消"].tap()
+        let nodes = app.buttons["start-node-import"]
+        try reveal(nodes, app: app)
+        nodes.tap()
+        XCTAssertTrue(app.navigationBars["导入配置"].waitForExistence(timeout: 10))
+        try reveal(app.textViews["import-node-uris"], app: app)
+        XCTAssertTrue(app.textViews["import-node-uris"].isHittable)
+    }
+
+    @MainActor func testProfileActionsRefreshAndSelect() throws {
+        let app = application()
+        app.launch()
+        for index in 1...2 {
+            try openImport(app)
+            let field = app.textFields["HTTPS 订阅地址"]
+            field.tap()
+            field.typeText(address)
+            done(app)
+            app.buttons["import-confirm"].tap()
+            let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "profile-row-"))
+            XCTAssertTrue(rows.element(boundBy: index - 1).waitForExistence(timeout: 25))
+        }
+        let choose = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "choose-profile-")).element(boundBy: 1)
+        XCTAssertTrue(choose.isEnabled)
+        choose.tap()
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "已选中"), evaluatedWith: choose)
+        waitForExpectations(timeout: 8)
+        capture(app, "Velune-subscriptions")
+        let refresh = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "refresh-profile-")).firstMatch
+        refresh.tap()
+        let all = app.buttons["refresh-subscriptions"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: all)
+        waitForExpectations(timeout: 10)
+        all.tap()
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: all)
+        waitForExpectations(timeout: 10)
+        app.buttons["import-profile"].tap()
+        try count(app, fetches: 5, profiles: 2)
     }
 
     @MainActor func testActualImagePickerPreviewExplicitImportAndReopen() throws {
@@ -30,7 +107,9 @@ final class QRCodeImportJourneyTests: XCTestCase {
         let submit = app.buttons["import-confirm"]; XCTAssertTrue(submit.isEnabled); submit.tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "profile-row-", "图片订阅")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20)); let identity = row.identifier
-        row.tap(); try reveal(app.buttons["subscription-link-navigation"], app: app); app.buttons["subscription-link-navigation"].tap()
+        row.tap()
+        let manage = app.buttons["管理与分享"]; try reveal(manage, app: app); manage.tap()
+        try reveal(app.buttons["subscription-link-navigation"], app: app); app.buttons["subscription-link-navigation"].tap()
         let revealLink = app.buttons["subscription-link-reveal"]; try reveal(revealLink, app: app); revealLink.tap()
         let saved = app.staticTexts["subscription-link-text"]; try reveal(saved, app: app)
         XCTAssertEqual(saved.label, address); capture(app, "QR-import-saved-keychain-address-light")

@@ -61,6 +61,23 @@ import Testing
 @MainActor struct TunnelControllerTests {
     private func identity() -> TunnelIdentity { TunnelIdentity(profileID: UUID(), revisionID: UUID()) }
 
+    @Test func authorizationDelayDoesNotConsumeConfirmationTimeout() async throws {
+        let driver = Driver(), clock = TestClock(), gate = Suspension()
+        driver.startGate = gate
+        let controller = TunnelController(driver: driver, startTimeout: 5, now: { clock.instant })
+        let id = identity()
+        let connecting = Task { try await controller.connect { id } }
+        await gate.waitForEntry()
+        clock.instant += 45
+        gate.release()
+        try await connecting.value
+        #expect(controller.phase == .connecting)
+        #expect(controller.failure == nil)
+        clock.instant += 6
+        await controller.refresh()
+        #expect(controller.failure == .startFailed)
+    }
+
     @Test func startDoesNotClaimConnectedUntilSystemAndProviderAgree() async throws {
         let driver = Driver(), id = identity()
         let controller = TunnelController(driver: driver)
@@ -175,6 +192,50 @@ import Testing
         #expect(controller.activeIdentity == nil)
         prepareGate.release()
         try await connecting.value
+    }
+
+    @Test func providerExitBeforeHandshakeIsVisibleUntilRetry() async throws {
+        let driver = Driver(), id = identity()
+        let controller = TunnelController(driver: driver)
+        try await controller.connect { id }
+        driver.status = .disconnecting
+        await controller.refresh()
+        driver.status = .disconnected
+        await controller.refresh()
+        await controller.refresh()
+        #expect(controller.phase == .failed)
+        #expect(controller.failure == .startFailed)
+        #expect(controller.canConnect)
+        try await controller.connect { id }
+        #expect(controller.failure == nil)
+        await controller.disconnect()
+        await controller.refresh()
+        #expect(controller.phase == .disconnected)
+        #expect(controller.failure == nil)
+    }
+
+    @Test func startupStageOnlyMatchesCurrentSnapshot() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let revision = UUID()
+        TunnelStartupTrace(revision: revision, stage: .runtime).write(in: root)
+        #expect(TunnelStartupTrace.lastStage(in: root, revision: revision) == .runtime)
+        #expect(TunnelStartupTrace.lastStage(in: root, revision: UUID()) == nil)
+        TunnelStartupTrace(revision: revision, stage: .ready).write(in: root)
+        #expect(TunnelStartupTrace.lastStage(in: root, revision: revision) == .ready)
+    }
+
+    @Test func connectingWithoutProviderHandshakeHasDeadline() async throws {
+        let driver = Driver(), clock = TestClock()
+        let controller = TunnelController(driver: driver, startTimeout: 5, now: { clock.instant })
+        try await controller.connect { identity() }
+        clock.instant += 6
+        await controller.refresh()
+        #expect(controller.failure == .startFailed)
+        #expect(driver.calls.last == "stop")
+        await controller.refresh()
+        #expect(controller.canConnect)
     }
 
     @Test func delayedSystemStartIsBoundedAndPreventsDuplicateStart() async throws {

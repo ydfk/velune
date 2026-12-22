@@ -70,16 +70,20 @@ func DescribeResources(source, compiled []byte) ([]byte, error) {
 				return nil, ErrConfigurationLimit
 			}
 			mapping := values[name]
-			typeName, _ := mapping["type"].(string)
+			typeName := normalizedStringField(mapping, "type")
 			if typeName != "inline" && typeName != "http" && typeName != "file" {
 				return nil, ErrResourceUnsupported
 			}
 			value := ResourceDescriptor{ID: resourceFilename(kind, name), Kind: kind, Name: name, SourceType: typeName, Format: "yaml", Behavior: ""}
 			if kind == "rule" {
-				if format, ok := mapping["format"].(string); ok && format != "" {
-					value.Format = format
+				if format := normalizedStringField(mapping, "format"); format != "" {
+					if format == "yml" {
+						value.Format = "yaml"
+					} else {
+						value.Format = format
+					}
 				}
-				value.Behavior, _ = mapping["behavior"].(string)
+				value.Behavior = normalizedStringField(mapping, "behavior")
 				if err := validateRuleResourceFormat(mapping); err != nil {
 					return nil, err
 				}
@@ -96,7 +100,7 @@ func DescribeResources(source, compiled []byte) ([]byte, error) {
 			}
 			if prepared != nil {
 				frozen := providerValues(prepared, kind)[name]
-				if frozen == nil || frozen["type"] != "inline" {
+				if frozen == nil || normalizedStringField(frozen, "type") != "inline" {
 					return nil, ErrResource
 				}
 				count, ok := payloadCount(frozen["payload"])

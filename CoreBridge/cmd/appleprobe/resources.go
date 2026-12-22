@@ -65,6 +65,37 @@ func VeluneCompileResources(content *C.char, length C.int32_t, directory *C.char
 	return copyResourceResult(compiled, output, capacity)
 }
 
+//export VeluneCompileResourcesForTarget
+func VeluneCompileResourcesForTarget(
+	content *C.char, length C.int32_t, directory *C.char, target *C.char,
+	output *C.char, capacity C.int32_t,
+	reportOutput *C.char, reportCapacity C.int32_t, reportLength *C.int32_t,
+) C.int32_t {
+	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil || capacity < 1 || capacity > bridge.MaxConfigurationSize {
+		return -1
+	}
+	targetName := bridge.TargetAppleTunnel
+	if target != nil {
+		targetName = C.GoString(target)
+	}
+	compiled, report, err := bridge.CompileResourceConfigurationForTarget(
+		C.GoBytes(unsafe.Pointer(content), C.int(length)),
+		C.GoString(directory),
+		targetName,
+	)
+	if err != nil {
+		return resourceFailure(err)
+	}
+	if reportLength != nil {
+		*reportLength = 0
+		if reportOutput != nil && reportCapacity >= C.int32_t(len(report)) && len(report) > 0 {
+			copy(unsafe.Slice((*byte)(unsafe.Pointer(reportOutput)), int(reportCapacity)), report)
+			*reportLength = C.int32_t(len(report))
+		}
+	}
+	return copyResourceResult(compiled, output, capacity)
+}
+
 //export VelunePlanResourcesWithInputs
 func VelunePlanResourcesWithInputs(content *C.char, length C.int32_t, directory *C.char, output *C.char, capacity C.int32_t) C.int32_t {
 	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil || capacity < 1 || capacity > 1024*1024 {

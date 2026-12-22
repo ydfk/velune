@@ -1,6 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum ImportEntry { case subscription, file, nodes }
+
 struct ImportProfileView: View {
     @Bindable var model: VeluneAppModel
     @Environment(\.dismiss) private var dismiss
@@ -9,6 +11,7 @@ struct ImportProfileView: View {
     @State private var name = ""
     @State private var source = ""
     @State private var yaml = ""
+    @State private var autoUpdateMinutes = SubscriptionUpdatePolicy.defaultMinutes
     @State private var file: URL?
     @State private var importTask: Task<Void, Never>?
     @State private var choosingFile = false
@@ -29,6 +32,12 @@ struct ImportProfileView: View {
     @State private var exportingFixture = false
     @State private var fixtureNotice: String?
     #endif
+
+    init(model: VeluneAppModel) {
+        self.model = model
+        _method = State(initialValue: model.importEntry == .subscription ? 0 : model.importEntry == .file ? 1 : 2)
+        _textKind = State(initialValue: model.importEntry == .nodes ? 1 : 0)
+    }
 
     var body: some View {
         NavigationStack {
@@ -84,16 +93,22 @@ struct ImportProfileView: View {
                     Button("导入") { beginImport() }.accessibilityIdentifier("import-confirm").disabled(!canImport || model.isBusy)
                 }
             }
-            .alert(model.importMissingAttachment ? "缺少本地资源" : "导入未完成", isPresented: Binding(
+            .alert(model.importMissingAttachment ? "缺少本地资源" : (model.importResourceDownloadFailed ? "外部资源下载失败" : "导入未完成"), isPresented: Binding(
                 get: { model.errorMessage != nil && importTask == nil },
                 set: { if !$0 { model.errorMessage = nil } }
             )) {
-                if model.importMissingAttachment {
+                if model.importMissingAttachment || model.importResourceDownloadFailed {
                     Button("仅保存原文") { beginImport(deferred: true) }
                 }
                 Button("返回", role: .cancel) { model.errorMessage = nil }
             } message: {
-                Text(model.importMissingAttachment ? "配置引用了本地文件。可以先保存原文，再到「配置资源」添加附件。补齐前无法连接。" : model.errorMessage ?? "")
+                if model.importMissingAttachment {
+                    Text("配置引用了本地文件。可以先保存原文，再到「配置资源」添加附件。补齐前无法连接。")
+                } else if model.importResourceDownloadFailed {
+                    Text((model.errorMessage ?? "") + "\n\n可以先保存订阅原文，连接网络或切换代理后再在配置详情中准备资源。")
+                } else {
+                    Text(model.errorMessage ?? "")
+                }
             }
             .fileImporter(isPresented: $choosingFile, allowedContentTypes: pickingImage ? [.image] : [
                 UTType(filenameExtension: "yaml") ?? .plainText,
@@ -127,7 +142,7 @@ struct ImportProfileView: View {
                      : "当前输入的订阅地址将被识别结果替换。此操作不会下载或导入配置。")
             }
             .onAppear {
-                visible = true; model.importMissingAttachment = false
+                visible = true; model.importMissingAttachment = false; model.importResourceDownloadFailed = false
                 if nodeImport == nil, let converter = model.nodeURIConverter { nodeImport = NodeURIImportController(converter: converter) }
             }
             .onDisappear { visible = false; importTask?.cancel(); clearQR(); deactivateNodes(); nodeImport?.close() }
@@ -154,8 +169,8 @@ struct ImportProfileView: View {
                 Color.black.opacity(0.14).ignoresSafeArea()
                 VStack(spacing: 14) {
                     ProgressView()
-                    Text("正在检查配置").font(.headline)
-                    Text("自动获取所需规则和数据库").font(.footnote).foregroundStyle(.secondary)
+                    Text(model.preparationProgress?.title ?? "正在检查配置").font(.headline)
+                    Text("自动获取所需规则和数据库，可随时取消").font(.footnote).foregroundStyle(.secondary)
                     Button("取消") { importTask?.cancel() }.buttonStyle(.bordered)
                 }
                 .padding(24)
@@ -175,6 +190,11 @@ struct ImportProfileView: View {
                 #else
                 TextField("HTTPS 订阅地址", text: $source).autocorrectionDisabled().focused($editingField, equals: .source)
                 #endif
+                Picker("自动更新", selection: $autoUpdateMinutes) {
+                    ForEach(SubscriptionUpdatePolicy.presetIntervals, id: \.minutes) { item in
+                        Text(item.title).tag(item.minutes)
+                    }
+                }
                 Text("地址保存在本机钥匙串中。").font(.footnote).foregroundStyle(.secondary)
             case 1:
                 Button(file?.lastPathComponent ?? "选择 YAML 文件") { pickingImage = false; choosingFile = true }
@@ -255,7 +275,7 @@ struct ImportProfileView: View {
 
     private func importProfile(allowDeferred: Bool) async {
         // 在首个 await 前固定实际提交内容，等待期间切换草稿不改变本次输入。
-        let selectedMethod = method, selectedTextKind = textKind, importName = resolvedName, address = trimmedAddress, selectedFile = file
+        let selectedMethod = method, selectedTextKind = textKind, importName = resolvedName, address = trimmedAddress, selectedFile = file, chosenIntervalMinutes = autoUpdateMinutes
         let content: Data
         if selectedMethod == 2 && selectedTextKind == 1 {
             guard let nodeImport, let snapshot = nodeImport.snapshot else { model.errorMessage = "请先重新预览节点。"; return }
@@ -268,7 +288,15 @@ struct ImportProfileView: View {
             switch selectedMethod {
             case 0:
                 let url = try SubscriptionAddress.parse(address)
-                profile = try await library.addSubscription(name: importName, url: url, allowUnpreparedResources: allowDeferred)
+                profile = try await library.addSubscription(
+                    name: importName,
+                    url: url,
+                    allowUnpreparedResources: allowDeferred,
+                    fallbackToDeferredOnResourceError: !allowDeferred
+                )
+                var policy = model.subscriptionPolicy(for: profile.id)
+                policy.intervalMinutes = chosenIntervalMinutes
+                await model.updateSubscriptionPolicy(policy, for: profile.id)
             case 1:
                 guard let selectedFile else { throw ProfileLibraryError.fileUnavailable }
                 profile = try await library.importFile(selectedFile, name: importName.isEmpty ? nil : importName, allowUnpreparedResources: allowDeferred)

@@ -77,6 +77,7 @@ final class SubscriptionLinkJourneyTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["配置"].waitForExistence(timeout: 20)); app.tabBars.buttons["配置"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "profile-row-")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15)); row.tap()
+        let manage = app.buttons["管理与分享"]; try reveal(manage, app: app); manage.tap()
         let link = app.buttons["subscription-link-navigation"]; try reveal(link, app: app); link.tap()
         XCTAssertTrue(app.navigationBars["订阅链接与二维码"].waitForExistence(timeout: 15))
     }

@@ -42,11 +42,13 @@ public struct DownloadedSubscription: Sendable {
     public let content: Data?
     public let etag: String?
     public let usage: SubscriptionUsage?
+    public let profileUpdateIntervalHours: Int?
 
-    public init(content: Data?, etag: String? = nil, usage: SubscriptionUsage? = nil) {
+    public init(content: Data?, etag: String? = nil, usage: SubscriptionUsage? = nil, profileUpdateIntervalHours: Int? = nil) {
         self.content = content
         self.etag = etag
         self.usage = usage
+        self.profileUpdateIntervalHours = profileUpdateIntervalHours
     }
 }
 

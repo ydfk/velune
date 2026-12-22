@@ -77,7 +77,7 @@ final class BackupJourneyTests: XCTestCase {
             XCTAssertEqual(Set(rows.map(\.identifier)).count, 2)
         }
         app.tabBars.buttons["概览"].tap()
-        let selected = app.descendants(matching: .any).matching(identifier: "next-connection-profile").firstMatch
+        let selected = app.descendants(matching: .any).matching(identifier: "overview-profile-summary").firstMatch
         try reveal(selected, in: app, hit: false)
         XCTAssertTrue(selected.label.contains("Node UI fixture") || (selected.value as? String)?.contains("Node UI fixture") == true)
     }

@@ -1,7 +1,18 @@
 import Foundation
 
+public protocol DeferredResourceFailure: Error {
+    var deferredResourceSummary: String { get }
+}
+
 public protocol ResourceFetching: Sendable {
     func fetchResource(_ url: URL, headers: [String: [String]], maximumSize: Int) async throws -> Data
+    func fetchResource(_ url: URL, headers: [String: [String]], maximumSize: Int, requestTimeout: TimeInterval, resourceTimeout: TimeInterval) async throws -> Data
+}
+
+public extension ResourceFetching {
+    func fetchResource(_ url: URL, headers: [String: [String]], maximumSize: Int, requestTimeout: TimeInterval, resourceTimeout: TimeInterval) async throws -> Data {
+        try await fetchResource(url, headers: headers, maximumSize: maximumSize)
+    }
 }
 
 enum ResourceRequestHeaders {

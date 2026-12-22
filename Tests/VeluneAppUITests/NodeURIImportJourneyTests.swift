@@ -30,14 +30,24 @@ final class NodeURIImportJourneyTests: XCTestCase {
         let identity = saved.identifier
         XCTAssertTrue(saved.label.contains("本地")); XCTAssertFalse(saved.label.contains("已选中"))
         XCTAssertTrue(app.buttons[anchorID].label.contains("已选中")); capture(app, "Node-URI-imported-selection-preserved-light")
-        saved.tap(); try reveal(app.textViews["revision-yaml"], app: app)
+        saved.tap()
+        let initialOpen = app.buttons["revision-open"]
+        XCTAssertTrue(initialOpen.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textViews["revision-yaml"].exists)
+        initialOpen.tap()
+        try reveal(app.textViews["revision-yaml"], app: app)
         XCTAssertEqual(app.textViews["revision-yaml"].value as? String, yaml)
         XCTAssertFalse(app.buttons["subscription-link-navigation"].exists)
         capture(app, "Node-URI-saved-YAML-light")
         app.terminate(); app.launch()
         XCTAssertTrue(app.tabBars.buttons["配置"].waitForExistence(timeout: 20)); app.tabBars.buttons["配置"].tap()
         XCTAssertTrue(app.buttons[identity].waitForExistence(timeout: 15)); XCTAssertTrue(app.buttons[anchorID].label.contains("已选中"))
-        app.buttons[identity].tap(); try reveal(app.textViews["revision-yaml"], app: app)
+        app.buttons[identity].tap()
+        let reopen = app.buttons["revision-open"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textViews["revision-yaml"].exists)
+        reopen.tap()
+        try reveal(app.textViews["revision-yaml"], app: app)
         XCTAssertEqual(app.textViews["revision-yaml"].value as? String, yaml)
         capture(app, "Node-URI-reopened-YAML-light")
     }

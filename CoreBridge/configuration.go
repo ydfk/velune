@@ -5,7 +5,11 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	goruntime "runtime"
+	"runtime/debug"
+	"sort"
 
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/component/ca"
 	"github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/config"
@@ -46,6 +50,10 @@ func checkYAML(root *yaml.Node) error {
 
 // 先限制 YAML 成本与文档数量，再交给内核解码。
 func readRawConfiguration(content []byte) (*config.RawConfig, error) {
+	return decodeConfiguration(content, nil)
+}
+
+func decodeConfiguration(content []byte, geo *geoInputs) (*config.RawConfig, error) {
 	if len(content) == 0 {
 		return nil, ErrConfiguration
 	}
@@ -69,9 +77,10 @@ func readRawConfiguration(content []byte) (*config.RawConfig, error) {
 	}
 
 	geoSettingsMutex.RLock()
-	raw, err := config.UnmarshalRawConfig(content)
+	raw := config.DefaultRawConfig()
 	geoSettingsMutex.RUnlock()
-	if err != nil {
+	// 上面已校验单文档、映射类型和别名预算。使用同一棵树解码，避免启动时重复构造 YAML 树。
+	if node.Decode(raw) != nil || (geo != nil && node.Decode(geo) != nil) {
 		return nil, ErrConfiguration
 	}
 	// 上游默认值读取进程 Geo 模式；未声明的配置固定采用初始默认 false，避免继承另一份资料。
@@ -87,27 +96,78 @@ func readRawConfiguration(content []byte) (*config.RawConfig, error) {
 	return raw, nil
 }
 
-func prepareConfiguration(content []byte, directory, outboundInterface string) (*config.Config, *geoScope, []string, error) {
-	if !filepath.IsAbs(directory) {
-		return nil, nil, nil, ErrConfiguration
+// extractDeclaredGroupNames 在交给 Mihomo 解析前快照 YAML proxy-groups 的原始声明顺序，避免上游解析过程原地重排切片。
+func extractDeclaredGroupNames(raw *config.RawConfig) []string {
+	names := make([]string, 0, len(raw.ProxyGroup))
+	seen := make(map[string]bool, len(raw.ProxyGroup))
+	for _, mapping := range raw.ProxyGroup {
+		name, ok := mapping["name"].(string)
+		if !ok || name == "" || seen[name] {
+			continue
+		}
+		names = append(names, name)
+		seen[name] = true
 	}
-	raw, err := readRawConfiguration(content)
+	return names
+}
+
+// finalizeGroupOrder 按预先快照的 YAML 原始顺序输出有效策略组，未显式列出的内建组（如 GLOBAL）排在末尾。
+func finalizeGroupOrder(declared []string, parsed *config.Config) []string {
+	order := make([]string, 0, len(declared)+1)
+	seen := make(map[string]bool, len(declared)+1)
+	for _, name := range declared {
+		if seen[name] {
+			continue
+		}
+		if proxy, exists := parsed.Proxies[name]; exists {
+			if _, isGroup := proxy.Adapter().(outboundgroup.ProxyGroup); isGroup {
+				order = append(order, name)
+				seen[name] = true
+			}
+		}
+	}
+	var extras []string
+	for name, proxy := range parsed.Proxies {
+		if seen[name] {
+			continue
+		}
+		if _, isGroup := proxy.Adapter().(outboundgroup.ProxyGroup); isGroup {
+			extras = append(extras, name)
+		}
+	}
+	sort.Strings(extras)
+	return append(order, extras...)
+}
+
+func prepareConfiguration(content []byte, directory, outboundInterface string, local bool, isRuntime bool) (*config.Config, *geoScope, []string, []string, error) {
+	if !filepath.IsAbs(directory) {
+		return nil, nil, nil, nil, ErrConfiguration
+	}
+	var inputs geoInputs
+	raw, err := decodeConfiguration(content, &inputs)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	// 资源准备后转换为内嵌载荷，校验过程不触发 provider 下载。
 	if err := requirePreparedProviders(raw); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if len(raw.Listeners) != 0 || len(raw.Tunnels) != 0 || raw.IPTables.Enable {
-		return nil, nil, nil, errors.New("additional inbounds are unsupported in Apple packet tunnels")
+		return nil, nil, nil, nil, errors.New("additional inbounds are unsupported in Apple runtime")
 	}
 	changes := []string{"tun: Apple packetFlow manages the virtual interface"}
+	if local {
+		changes = []string{"proxy: loopback HTTP and HTTPS CONNECT listener"}
+	}
 	if raw.Port != 0 || raw.MixedPort != 0 || raw.SocksPort != 0 || raw.RedirPort != 0 || raw.TProxyPort != 0 {
-		changes = append(changes, "inbound ports: disabled inside Packet Tunnel")
+		if local {
+			changes = append(changes, "inbound ports: replaced by dynamic loopback listener")
+		} else {
+			changes = append(changes, "inbound ports: disabled inside Packet Tunnel")
+		}
 	}
 	if raw.ExternalController != "" || raw.ExternalControllerTLS != "" || raw.ExternalControllerUnix != "" || raw.ExternalControllerPipe != "" {
-		changes = append(changes, "external controller: disabled; use app-extension messages")
+		changes = append(changes, "external controller: disabled; use app-controlled IPC")
 	}
 	raw.Port, raw.MixedPort, raw.SocksPort, raw.RedirPort, raw.TProxyPort = 0, 0, 0, 0, 0
 	raw.ShadowSocksConfig, raw.VmessConfig = "", ""
@@ -123,35 +183,61 @@ func prepareConfiguration(content []byte, directory, outboundInterface string) (
 	raw.Interface = outboundInterface
 	raw.LogLevel = log.SILENT
 	if raw.DNS.Listen != "" {
-		changes = append(changes, "dns.listen: disabled; DNS is handled through packetFlow")
+		if local {
+			changes = append(changes, "dns.listen: disabled in local proxy mode")
+		} else {
+			changes = append(changes, "dns.listen: disabled; DNS is handled through packetFlow")
+		}
 	}
 	raw.DNS.Listen = ""
 	C.SetHomeDir(directory)
-	scope, err := prepareGeoScope(content, raw, directory)
+	// iOS 隧道运行态跳过已在编译阶段完成的深度反射校验，仍保持流式 SHA-256 与 mmap 打开。
+	lowMemoryIOS := isRuntime && goruntime.GOOS == "ios"
+	scope, err := prepareGeoScope(inputs, raw, directory, lowMemoryIOS)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
+	}
+	inputs = geoInputs{}
+	if lowMemoryIOS {
+		goruntime.GC()
+		debug.FreeOSMemory()
 	}
 	// 作用域在调用者排空解析期间启动的工作之后释放，解析失败也返回所有权。
 	// QUIC 代理在解析时捕获证书池，必须先建立本次原文的信任范围。
 	ca.ResetCertificate()
 	for _, certificate := range raw.TLS.CustomTrustCert {
 		if ca.AddCertificate(certificate) != nil {
-			return nil, scope, nil, ErrConfiguration
+			return nil, scope, nil, nil, ErrConfiguration
 		}
 	}
+	declaredGroupOrder := extractDeclaredGroupNames(raw)
 	parsed, err := parseCoreConfiguration(raw)
 	if err != nil {
-		return nil, scope, nil, ErrConfiguration
+		return nil, scope, nil, nil, ErrConfiguration
 	}
 	for name, mapping := range raw.RuleProvider {
-		var payload []string
-		encoded, _ := yaml.Marshal(mapping["payload"])
-		if yaml.Unmarshal(encoded, &payload) != nil || parsed.RuleProviders[name].Count() != len(payload) {
+		// 不再为核对条数重新编码并解析整份规则集。
+		// domain/ipcidr 允许 Mihomo 去重或合并相邻 CIDR；classical 保持严格条数校验以拦截被静默忽略的未知规则。
+		count, ok := payloadCount(mapping["payload"])
+		provider := parsed.RuleProviders[name]
+		behavior := normalizedStringField(mapping, "behavior")
+		countInvalid := false
+		if behavior == "classical" {
+			countInvalid = provider == nil || provider.Count() != count
+		} else {
+			countInvalid = provider == nil || (count > 0 && (provider.Count() == 0 || provider.Count() > count))
+		}
+		if !ok || countInvalid {
 			closeConfiguration(parsed)
-			return nil, scope, nil, ErrResource
+			return nil, scope, nil, nil, ErrResource
 		}
 	}
-	return parsed, scope, changes, nil
+	groupOrder := finalizeGroupOrder(declaredGroupOrder, parsed)
+	if lowMemoryIOS {
+		goruntime.GC()
+		debug.FreeOSMemory()
+	}
+	return parsed, scope, changes, groupOrder, nil
 }
 
 func init() { log.SetLevel(log.SILENT) }

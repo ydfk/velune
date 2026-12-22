@@ -16,14 +16,32 @@ enum PacketRuntimeError: Error, LocalizedError {
     }
 }
 
+private final class StartupObserver {
+    let receive: (TunnelStartupTrace.Stage) -> Void
+    init(_ receive: @escaping (TunnelStartupTrace.Stage) -> Void) { self.receive = receive }
+
+    func update(_ value: Int32) {
+        switch value {
+        case 1: receive(.parsing)
+        case 2: receive(.stack)
+        case 3: receive(.applying)
+        case 4: receive(.startingStack)
+        default: break
+        }
+    }
+}
+
 // 句柄只由 Go 注册表管理；接口可跨线程调用，停止时在 Go 中唤醒等待者。
 final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
     private let handle: UInt64
 
     private let ownedDirectory: URL?
+    let proxyPort: Int
 
     init(configuration: Data, directory: URL, outboundInterface: String,
-         resources: [SnapshotResource] = [], resourceLocations: [SnapshotResourceLocation] = []) throws {
+         resources: [SnapshotResource] = [], resourceLocations: [SnapshotResourceLocation] = [],
+         localProxy: Bool = false,
+         progress: @escaping (TunnelStartupTrace.Stage) -> Void = { _ in }) throws {
         guard !configuration.isEmpty, configuration.count <= 4 * 1024 * 1024 else { throw PacketRuntimeError.invalidConfiguration }
         let memoryGeo = resources.contains { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
         let locatedGeo = resourceLocations.contains { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
@@ -33,12 +51,25 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
         do {
             if memoryGeo { try RuntimeResourceStager.stage(resources, in: workspace) }
             if locatedGeo { try RuntimeResourceStager.stage(resourceLocations, in: workspace) }
+            // Go 只在本次同步调用期间使用回调，不跨越句柄生命周期。
+            let observer = Unmanaged.passRetained(StartupObserver(progress))
+            defer { observer.release() }
             var identifier: UInt64 = 0
+            var port: Int32 = 0
             let code = configuration.withUnsafeBytes { bytes in
                 workspace.path.withCString { path in
-                    outboundInterface.withCString { interface in
-                        VeluneRuntimeStart(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
-                                           Int32(bytes.count), path, interface, &identifier)
+                    #if os(macOS)
+                    if localProxy {
+                        return VeluneLocalProxyStart(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
+                                                     Int32(bytes.count), path, &identifier, &port)
+                    }
+                    #endif
+                    return outboundInterface.withCString { interface in
+                        VeluneRuntimeStartObserved(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
+                            Int32(bytes.count), path, interface, &identifier, { pointer, step in
+                                guard let pointer else { return }
+                                Unmanaged<StartupObserver>.fromOpaque(pointer).takeUnretainedValue().update(step)
+                            }, observer.toOpaque())
                     }
                 }
             }
@@ -47,6 +78,7 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
                 throw PacketRuntimeError.invalidConfiguration
             }
             handle = identifier
+            proxyPort = Int(port)
             ownedDirectory = owned
         } catch {
             if let owned { try? FileManager.default.removeItem(at: owned) }
@@ -61,7 +93,8 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
         let code = packet.withUnsafeBytes {
             VeluneRuntimePush(handle, $0.baseAddress!.assumingMemoryBound(to: CChar.self), Int32($0.count))
         }
-        if code == 4 { return false }
+        // 单包无效（code == 1）或队列已满（code == 4）时仅丢弃该包，避免畸形包或瞬时高峰终止整个隧道。
+        if code == 1 || code == 4 { return false }
         if code == 2 || code == 6 { throw PacketRuntimeError.stopped }
         guard code == 0 else { throw PacketRuntimeError.bridge(code) }
         return true
@@ -70,11 +103,26 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
     // 必须在工作线程调用。超时只表示暂时没有数据，不代表连接失败。
     func pull() throws -> Data? {
         var bytes = [CChar](repeating: 0, count: 1500)
-        let result = VeluneRuntimePull(handle, &bytes, Int32(bytes.count), 250)
+        return try pull(into: &bytes)
+    }
+
+    // 复用调用方预分配缓冲，消除后台持续流量时的反复内存分配。
+    func pull(into buffer: inout [CChar]) throws -> Data? {
+        let capacity = Int32(buffer.count)
+        let result = VeluneRuntimePull(handle, &buffer, capacity, 1000)
         if result == -5 { return nil }
         if result == -2 || result == -6 { throw PacketRuntimeError.stopped }
         guard result > 0 else { throw PacketRuntimeError.bridge(result) }
-        return Data(bytes: bytes, count: Int(result))
+        return Data(bytes: buffer, count: Int(result))
+    }
+
+    func updateOutboundInterface(_ interface: String) {
+        guard !interface.isEmpty else { return }
+        interface.withCString { _ = VeluneRuntimeSetInterface(handle, $0) }
+    }
+
+    func setSuspended(_ suspended: Bool) {
+        _ = VeluneRuntimeSetSuspended(handle, suspended ? 1 : 0)
     }
 
     var dnsReady: Bool { VeluneRuntimeDNSReady(handle) == 1 }

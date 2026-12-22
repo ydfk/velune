@@ -3,6 +3,7 @@ package corebridge
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net"
@@ -174,7 +175,8 @@ func TestResourcePlanLimitsAndUnsupportedInputs(t *testing.T) {
 		{"type: file\n    path: ../secret", false},
 		{"type: file\n    path: /private/secret", false},
 		{"type: http\n    url: https://user:password@example.invalid/nodes", false},
-		{"type: http\n    url: https://example.invalid/nodes\n    proxy: Policy", true},
+		{"type: http\n    url: https://example.invalid/nodes\n    age-secret-key: AGE-SECRET-KEY-SYNTHETIC", true},
+		{"type: ftp\n    url: https://example.invalid/nodes", true},
 		{"type: http\n    url: https://example.invalid/nodes\n    size-limit: -1", false},
 		{"type: http\n    url: https://example.invalid/nodes\n    header: {Host: [other.invalid]}", false},
 	} {
@@ -228,5 +230,182 @@ func TestTunnelRuleCompatibility(t *testing.T) {
 		if _, err := compile(bad); err == nil {
 			t.Error("unexpectedly accepted invalid rule set")
 		}
+	}
+}
+
+func TestResourcePlanAcceptsClashVergeProxyAndCaseVariants(t *testing.T) {
+	source := []byte(`mode: rule
+proxy-providers:
+  nodes:
+    type: HTTP
+    url: https://example.invalid/nodes
+    proxy: 节点选择
+    age-secret-key:
+proxy-groups:
+  - name: 节点选择
+    type: select
+    use: [nodes]
+rule-providers:
+  domainRules:
+    type: HTTP
+    url: https://example.invalid/domain.yml
+    behavior: DOMAIN
+    format: YML
+    proxy:
+  cidrRules:
+    type: FILE
+    path: rules/cidr.txt
+    behavior: IPCIDR
+    format: TEXT
+    proxy: DIRECT
+  yamlRules:
+    type: FILE
+    path: rules/list.yaml
+    behavior: CLASSICAL
+    format: YAML
+    proxy: 节点选择
+rules:
+  - RULE-SET,domainRules,节点选择
+  - RULE-SET,cidrRules,DIRECT
+  - RULE-SET,yamlRules,DIRECT
+  - MATCH,REJECT
+`)
+	plan, err := PlanResources(source)
+	if err != nil {
+		t.Fatalf("expected Clash Verge resource config to be planned, got: %v", err)
+	}
+	if len(plan.Resources) != 4 {
+		t.Fatalf("expected 4 resources, got %d", len(plan.Resources))
+	}
+	directory := t.TempDir()
+	if err := os.Mkdir(filepath.Join(directory, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	payloads := map[string][]byte{
+		"nodes":       []byte("proxies:\n  - name: synthetic-direct\n    type: direct\n"),
+		"domainRules": []byte("payload:\n  - '+.example.invalid'\n"),
+		"cidrRules":   []byte("192.0.2.0/24\n"),
+		"yamlRules":   []byte("payload:\n  - DOMAIN,test.invalid\n"),
+	}
+	for _, req := range plan.Resources {
+		if err := os.WriteFile(filepath.Join(directory, "resources", req.Filename), payloads[req.Name], 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compiled, _, err := CompileResourceConfigurationForTarget(source, directory, TargetMacLocalProxy)
+	if err != nil {
+		t.Fatalf("compile failed: %v", err)
+	}
+	if bytes.Contains(compiled, []byte("proxy:")) || bytes.Contains(compiled, []byte("age-secret-key:")) {
+		t.Fatal("compiled configuration retained provider download fields")
+	}
+	inventoryBytes, err := DescribeResources(source, compiled)
+	if err != nil {
+		t.Fatalf("DescribeResources failed: %v", err)
+	}
+	if !bytes.Contains(inventoryBytes, []byte(`"domainRules"`)) || !bytes.Contains(inventoryBytes, []byte(`"format":"yaml"`)) {
+		t.Fatalf("unexpected inventory output: %s", string(inventoryBytes))
+	}
+}
+
+func TestResourceCompatibilityDeduplicationBOMAndBase64(t *testing.T) {
+	// 1. 规则集含重复域名与可合并 CIDR 时不得因 provider.Count() < count 误杀。
+	dedupConfig := []byte(`mode: rule
+rule-providers:
+  dupDomains:
+    type: file
+    path: domains.yaml
+    behavior: domain
+    header:
+      Accept-Encoding: [gzip]
+  mergeCIDR:
+    type: file
+    path: cidr.txt
+    behavior: ipcidr
+rules:
+  - RULE-SET,dupDomains,DIRECT
+  - RULE-SET,mergeCIDR,DIRECT
+  - MATCH,REJECT
+`)
+	plan, err := PlanResources(dedupConfig)
+	if err != nil {
+		t.Fatalf("expected Accept-Encoding header to be ignored safely, got: %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	payloads := map[string][]byte{
+		// UTF-8 BOM + 注释 + 引号 + 重复域名
+		"dupDomains": append([]byte{0xEF, 0xBB, 0xBF}, []byte("payload:\n  - 'example.test'\n  - \"example.test\"\n  - '+.sub.test'\n")...),
+		// 漏写 format: text 的纯文本 CIDR，且包含相邻可合并网段与注释行
+		"mergeCIDR": append([]byte{0xEF, 0xBB, 0xBF}, []byte("# comment\n; semicolon\n192.0.2.0/25\n192.0.2.128/25\n")...),
+	}
+	for _, req := range plan.Resources {
+		if _, exists := req.Headers["Accept-Encoding"]; exists {
+			t.Fatal("Accept-Encoding should have been stripped")
+		}
+		if err := os.WriteFile(filepath.Join(dir, "resources", req.Filename), payloads[req.Name], 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := CompileResourceConfiguration(dedupConfig, dir); err != nil {
+		t.Fatalf("expected deduplicated/merged rule-providers to compile, got: %v", err)
+	}
+
+	// 2. Base64 编码节点 URI 格式的 proxy-provider 可正常解析与编译。
+	rawURI := "ss://YWVzLTI1Ni1nY206c3ludGhldGljLXBhc3M=@192.0.2.10:8388#synthetic-node"
+	b64Nodes := base64.StdEncoding.EncodeToString([]byte(rawURI))
+	proxyConfig := []byte(`mode: rule
+proxy-providers:
+  remoteNodes:
+    type: file
+    path: nodes.txt
+proxy-groups:
+  - name: Policy
+    type: select
+    use: [remoteNodes]
+rules:
+  - MATCH,Policy
+`)
+	pPlan, err := PlanResources(proxyConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(pDir, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pDir, "resources", pPlan.Resources[0].Filename), []byte(b64Nodes), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompileResourceConfiguration(proxyConfig, pDir); err != nil {
+		t.Fatalf("expected base64 proxy-provider to compile, got: %v", err)
+	}
+
+	// 3. 显式空规则集占位可通过，Host 危险头仍被拒绝。
+	emptyRuleConfig := []byte(`mode: rule
+rule-providers:
+  emptyClassical:
+    type: file
+    path: empty.yaml
+    behavior: classical
+rules:
+  - RULE-SET,emptyClassical,DIRECT
+  - MATCH,REJECT
+`)
+	ePlan, err := PlanResources(emptyRuleConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(eDir, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(eDir, "resources", ePlan.Resources[0].Filename), []byte("payload: []\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompileResourceConfiguration(emptyRuleConfig, eDir); err != nil {
+		t.Fatalf("expected empty placeholder classical rule-provider to compile, got: %v", err)
 	}
 }

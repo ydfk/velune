@@ -1,5 +1,27 @@
 import Foundation
 
+actor CoreProfileValidator: ProfileValidating, BackupProfileValidating {
+    private let preparer: CoreConfigurationPreparer
+
+    init(
+        directory: URL,
+        fetcher: any ResourceFetching = SubscriptionDownloader(),
+        executor: any CoreOperationExecuting = InProcessCoreExecutor(),
+        geoBaseline: any GeoBaselineProviding = GeoBaselineStore()
+    ) throws {
+        preparer = try CoreConfigurationPreparer(directory: directory, fetcher: fetcher, executor: executor, geoBaseline: geoBaseline)
+    }
+
+    func validateForBackupRestore(_ content: Data) async throws -> BackupValidationResult {
+        try await preparer.validateForOfflineRestore(content)
+    }
+
+    func validate(_ content: Data) async throws {
+        let compiled = try await preparer.prepare(content)
+        await ImportPreparation.current?.record(source: content, compiled: compiled)
+    }
+}
+
 enum CoreProfileValidationError: Error, LocalizedError {
     case invalidConfiguration, resourcesRequired, busy
 
@@ -17,27 +39,13 @@ actor ImportPreparation {
     @TaskLocal static var current: ImportPreparation?
     private var result: (Data, PreparedConfiguration)?
 
+    var hasResult: Bool { result != nil }
+
     func record(source: Data, compiled: PreparedConfiguration) { result = (source, compiled) }
 
     func take(matching source: Data) -> PreparedConfiguration? {
         guard let result, source == result.0 else { return nil }
         self.result = nil
         return result.1
-    }
-}
-
-actor CoreProfileValidator: ProfileValidating, BackupProfileValidating {
-    private let preparer: CoreConfigurationPreparer
-
-    init(directory: URL, fetcher: any ResourceFetching = SubscriptionDownloader()) throws {
-        preparer = try CoreConfigurationPreparer(directory: directory, fetcher: fetcher)
-    }
-
-    func validateForBackupRestore(_ content: Data) async throws -> BackupValidationResult {
-        try await preparer.validateForOfflineRestore(content)
-    }
-    func validate(_ content: Data) async throws {
-        let compiled = try await preparer.prepare(content)
-        await ImportPreparation.current?.record(source: content, compiled: compiled)
     }
 }

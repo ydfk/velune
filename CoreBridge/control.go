@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -137,13 +136,14 @@ func matchesControlQuery(name, query string) bool {
 }
 
 func (r *Runtime) groups(request ControlRequest) ControlReply {
-	names := []string{}
-	for name, proxy := range r.configuration.Proxies {
-		if _, ok := proxy.Adapter().(outboundgroup.ProxyGroup); ok && matchesControlQuery(name, request.Query) {
-			names = append(names, name)
+	names := make([]string, 0, len(r.groupOrder))
+	for _, name := range r.groupOrder {
+		if proxy, ok := r.configuration.Proxies[name]; ok {
+			if _, isGroup := proxy.Adapter().(outboundgroup.ProxyGroup); isGroup && matchesControlQuery(name, request.Query) {
+				names = append(names, name)
+			}
 		}
 	}
-	sort.Strings(names)
 	if request.Offset > len(names) {
 		return controlFailure("invalidRequest")
 	}

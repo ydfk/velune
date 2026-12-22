@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-22T08:08:00+08:00",
+  "headCommit": "97099a7eb20aac5bab26e37b2ba442f9155dc7fe",
+  "workspaceStatusCounts": {
+    "modified": 70,
+    "untracked": 14,
+    "note": "保留所有未提交修改和未跟踪文件（含 MacProxyDriver、ProxyAgent、OverviewView 等），未执行 reset/clean/强拉。"
+  },
+  "toolchain": {
+    "xcode": "Xcode 27.3 (Build version 27C47)",
+    "go": "go version go1.27.5 darwin/arm64",
+    "mihomo": "v1.19.34 (commit 0455d0d28c4526937380505153e65a843d8612e8)",
+    "patches": 7
+  },
+  "coreArtifacts": {
+    "macos": "6ba82b66b00ac30701a579bc35675faad1cb994929d043d88384ed430ec9c8b8",
+    "iosSimulator": "c0b609c253373a7ee87d44605e100f9082b302e104e00926d85f2a90c6aa2594"
+  },
+  "targets": {
+    "Velune-iOS": "Velune.app (dev.velune), embeds PlugIns/Velune-iOS-Tunnel.appex (dev.velune.tunnel)",
+    "Velune-Mac": "Velune.app (dev.velune), embeds Contents/PlugIns/Velune-Mac-Tunnel.appex (dev.velune.tunnel), Contents/MacOS/VeluneProxyAgent, Contents/Library/LaunchAgents/dev.velune.proxy.plist",
+    "MacExtensionActivator": "Apple/Host/MacExtensionActivator.swift 存在但当前未调用，保留作未来 Developer ID system extension 参考"
+  },
+  "baselineTests": {
+    "swiftPackage": "274 tests in 53 suites passed (9.291s)",
+    "goCoreBridgeRace": "ok velune.local/corebridge (14.115s, -race -tags no_easytier,with_low_memory)",
+    "proxyAgentPureSwift": "pass"
+  }
+}

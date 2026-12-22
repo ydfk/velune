@@ -79,10 +79,10 @@ func ReadResourceRules(compiled []byte, query ResourceRuleQuery) ([]byte, error)
 		if resourceFilename("rule", name) != query.ProviderID {
 			continue
 		}
-		if mapping["type"] != "inline" {
+		if normalizedStringField(mapping, "type") != "inline" {
 			return nil, ErrResourceUnsupported
 		}
-		behavior, _ := mapping["behavior"].(string)
+		behavior := normalizedStringField(mapping, "behavior")
 		if behavior != "domain" && behavior != "ipcidr" && behavior != "classical" {
 			return nil, ErrResource
 		}

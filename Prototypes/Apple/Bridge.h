@@ -2,17 +2,24 @@
 
 int32_t VeluneProbePacketStack(void);
 int32_t VeluneRuntimeStart(const char *content, int32_t length, const char *directory, const char *outbound, uint64_t *output);
+typedef void (*VeluneStartupCallback)(void *, int32_t);
+int32_t VeluneRuntimeStartObserved(const char *content, int32_t length, const char *directory, const char *outbound, uint64_t *output, VeluneStartupCallback callback, void *context);
+int32_t VeluneLocalProxyStart(const char *content, int32_t length, const char *directory, uint64_t *output, int32_t *port);
 int32_t VeluneRuntimeStop(uint64_t handle);
 int32_t VeluneRuntimePush(uint64_t handle, const char *packet, int32_t length);
 int32_t VeluneRuntimePull(uint64_t handle, char *buffer, int32_t capacity, int32_t timeoutMilliseconds);
 
 int32_t VeluneRuntimeDNSReady(uint64_t handle);
+int32_t VeluneRuntimeSetInterface(uint64_t handle, const char *outbound);
+int32_t VeluneRuntimeSetSuspended(uint64_t handle, int32_t suspended);
+void VeluneReleaseIdleMemory(void);
 
 int32_t VeluneValidateConfiguration(const char *content, int32_t length, const char *directory);
 
 int32_t VelunePlanResources(const char *content, int32_t length, char *output, int32_t capacity);
 int32_t VelunePlanResourcesWithInputs(const char *content, int32_t length, const char *directory, char *output, int32_t capacity);
 int32_t VeluneCompileResources(const char *content, int32_t length, const char *directory, char *output, int32_t capacity);
+int32_t VeluneCompileResourcesForTarget(const char *content, int32_t length, const char *directory, const char *target, char *output, int32_t capacity, char *reportOutput, int32_t reportCapacity, int32_t *reportLength);
 
 int32_t VeluneRuntimeCommand(uint64_t handle, const char *content, int32_t length, char *output, int32_t capacity);
 

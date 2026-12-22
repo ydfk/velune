@@ -82,5 +82,12 @@ final class TunnelLifecycle: @unchecked Sendable {
 
     func markUnhealthy() { lock.withLock { healthy = false } }
 
+    func activeRuntime() -> PacketRuntime? {
+        lock.withLock {
+            guard !starting, !stopping, healthy else { return nil }
+            return runtime
+        }
+    }
+
     func finishStop() { lock.withLock { stopping = false } }
 }

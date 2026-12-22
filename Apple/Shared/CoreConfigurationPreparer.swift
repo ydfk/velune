@@ -3,18 +3,47 @@ import Foundation
 struct PreparedConfiguration: Sendable {
     let yaml: Data
     let resources: [SnapshotResource]
+    let target: RuntimeTarget
+    let adaptationReport: AdaptationReport?
 
-    static func compatibilityNotice(_ yaml: Data) -> String? {
+    init(yaml: Data, resources: [SnapshotResource], target: RuntimeTarget = .appleTunnel, adaptationReport: AdaptationReport? = nil) {
+        self.yaml = yaml
+        self.resources = resources
+        self.target = target
+        self.adaptationReport = adaptationReport
+    }
+
+    static func compatibilityNotice(_ yaml: Data, report: AdaptationReport? = nil) -> String? {
+        if let notice = report?.compatibilityNotice { return notice }
         let prefix = "# velune-skipped-url-regex: "
         guard yaml.starts(with: prefix.utf8),
               let count = Int(String(decoding: yaml.prefix(64).dropFirst(prefix.utf8.count).prefix { $0 != 10 }, as: UTF8.self)),
               count > 0 else { return nil }
-        return "当前内核不支持 URL-REGEX，运行时跳过 \(count) 条规则。这些请求将继续匹配后续规则，原文已保留。"
+        return "已跳过 \(count) 条不支持的 URL-REGEX 规则。相关请求将匹配后续规则，原文已保留。"
+    }
+}
+
+/// 准备阶段实时进度，供导入页与配置详情页展示。
+enum PreparationProgress: Sendable, Equatable {
+    case planning
+    case downloading(completed: Int, total: Int)
+    case compiling
+    case validating
+    case publishing
+
+    var title: String {
+        switch self {
+        case .planning: return "正在分析配置与依赖"
+        case .downloading(let done, let total): return "正在获取规则和数据库（\(done)/\(total)）"
+        case .compiling: return "正在生成目标运行配置"
+        case .validating: return "正在用目标内核校验"
+        case .publishing: return "正在保存运行版本"
+        }
     }
 }
 
 private struct CoreResourcePlan: Decodable {
-    struct Request: Decodable, Equatable {
+    struct Request: Decodable, Equatable, Hashable {
         let filename: String
         let kind: String
         let name: String
@@ -22,9 +51,154 @@ private struct CoreResourcePlan: Decodable {
         let source: String
         let headers: [String: [String]]
         let maximumSize: Int
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(type)
+            hasher.combine(source)
+            for key in headers.keys.sorted() {
+                hasher.combine(key)
+                hasher.combine(headers[key] ?? [])
+            }
+        }
     }
     let schemaVersion: Int
     let resources: [Request]
+}
+
+private struct FetchCacheKey: Hashable {
+    let type: String
+    let source: String
+    let canonicalHeaders: String
+
+    init(_ request: CoreResourcePlan.Request) {
+        type = request.type
+        source = request.source
+        canonicalHeaders = request.headers.keys.sorted().map { key in
+            key.lowercased() + "=" + (request.headers[key] ?? []).joined(separator: ",")
+        }.joined(separator: "&")
+    }
+}
+
+/// 描述次级资源下载失败的脱敏信息（仅含资源类别、名称与主机名，绝不包含路径或查询令牌）。
+struct ResourceDownloadError: Error, Equatable, Sendable, DeferredResourceFailure {
+    let kind: String
+    let name: String
+    let host: String?
+    let underlying: SubscriptionDownloadError
+
+    var deferredResourceSummary: String {
+        let kindLabel: String
+        switch kind {
+        case "proxy": kindLabel = "节点资源"
+        case "rule": kindLabel = "规则资源"
+        case "geodata": kindLabel = "Geo 数据库"
+        default: kindLabel = "外部资源"
+        }
+        let hostText = host.map { "（\($0)）" } ?? ""
+        return "\(kindLabel)「\(name)」\(hostText)暂未完成下载。"
+    }
+}
+
+/// 为常见公共 GitHub Raw / MetaCubeX Geo 默认地址生成官方 jsDelivr 镜像回退列表。
+/// 携带自定义请求头时绝不启用镜像，防止向第三方 CDN 转发敏感认证头。
+enum ResourceFallbackURLs {
+    static func candidates(kind: String, name: String, sourceURL: String, headers: [String: [String]]) -> [URL] {
+        let trimmed = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let original = URL(string: trimmed) else { return [] }
+        guard headers.isEmpty else { return [original] }
+
+        var urls: [URL] = [original]
+        var seen = Set<String>([original.absoluteString])
+        func append(_ raw: String) {
+            guard let url = URL(string: raw), seen.insert(url.absoluteString).inserted else { return }
+            urls.append(url)
+        }
+
+        if kind == "geodata" {
+            // 无论默认源还是订阅自定义 geox-url，均在主地址后追加国内可达的 MetaCubeX 公共镜像（不转发自定义请求头）。
+            for mirror in GeoBaselineStore.publicMirrorURLs(for: name, preferredFilename: original.lastPathComponent) {
+                append(mirror.absoluteString)
+            }
+            return urls
+        }
+
+        if let githubMirrorPath = githubRawMirrorPath(for: original) {
+            for mirrorHost in ["testingcf.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net", "cdn.jsdelivr.net"] {
+                append("https://\(mirrorHost)/gh/\(githubMirrorPath)")
+            }
+            return urls
+        }
+        if let host = original.host?.lowercased(),
+           ["cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net", "testingcf.jsdelivr.net"].contains(host) {
+            let tail = original.path + (original.query.map { "?\($0)" } ?? "")
+            for mirrorHost in ["testingcf.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net", "cdn.jsdelivr.net"] where mirrorHost != host {
+                append("https://\(mirrorHost)\(tail)")
+            }
+            return urls
+        }
+        if let releaseMirrors = githubReleaseMirrorURLs(for: original) {
+            for mirror in releaseMirrors {
+                append(mirror)
+            }
+        }
+        return urls
+    }
+
+    private static func githubReleaseMirrorURLs(for url: URL) -> [String]? {
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "github.com",
+              url.query == nil,
+              url.user == nil,
+              url.password == nil else { return nil }
+        let parts = url.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard parts.count >= 6, parts[2] == "releases", parts[3] == "download" else { return nil }
+        let owner = parts[0], repo = parts[1], file = parts.dropFirst(5).joined(separator: "/")
+        guard owner.lowercased() == "metacubex", repo.lowercased() == "meta-rules-dat", !file.isEmpty else { return nil }
+        return ["testingcf.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net", "cdn.jsdelivr.net"].map {
+            "https://\($0)/gh/MetaCubeX/meta-rules-dat@release/\(file)"
+        }
+    }
+
+    private static func githubRawMirrorPath(for url: URL) -> String? {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(),
+              url.query == nil,
+              url.user == nil,
+              url.password == nil else { return nil }
+        let parts = url.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        if host == "raw.githubusercontent.com" {
+            // 形态：/<owner>/<repo>/<ref>/<path...> 或 /<owner>/<repo>/refs/heads/<branch>/<path...>
+            guard parts.count >= 4 else { return nil }
+            let owner = parts[0], repo = parts[1]
+            let branch: String
+            let fileParts: ArraySlice<String>
+            if parts.count >= 6, parts[2] == "refs", parts[3] == "heads" {
+                branch = parts[4]
+                fileParts = parts.dropFirst(5)
+            } else {
+                branch = parts[2]
+                fileParts = parts.dropFirst(3)
+            }
+            guard !branch.isEmpty, !fileParts.isEmpty else { return nil }
+            return "\(owner)/\(repo)@\(branch)/\(fileParts.joined(separator: "/"))"
+        }
+        if host == "github.com", parts.count >= 5, parts[2] == "raw" {
+            // 形态：/<owner>/<repo>/raw/<ref>/<path...> 或 /<owner>/<repo>/raw/refs/heads/<branch>/<path...>
+            let owner = parts[0], repo = parts[1]
+            let branch: String
+            let fileParts: ArraySlice<String>
+            if parts.count >= 7, parts[3] == "refs", parts[4] == "heads" {
+                branch = parts[5]
+                fileParts = parts.dropFirst(6)
+            } else {
+                branch = parts[3]
+                fileParts = parts.dropFirst(4)
+            }
+            guard !branch.isEmpty, !fileParts.isEmpty else { return nil }
+            return "\(owner)/\(repo)@\(branch)/\(fileParts.joined(separator: "/"))"
+        }
+        return nil
+    }
 }
 
 enum ResourcePreparationError: Error, LocalizedError {
@@ -45,17 +219,26 @@ enum ResourcePreparationError: Error, LocalizedError {
 actor CoreConfigurationPreparer {
     private let directory: URL
     private let fetcher: any ResourceFetching
+    private let executor: any CoreOperationExecuting
+    private let geoBaseline: any GeoBaselineProviding
 
-    init(directory: URL, fetcher: any ResourceFetching = SubscriptionDownloader()) throws {
+    init(
+        directory: URL,
+        fetcher: any ResourceFetching = SubscriptionDownloader(),
+        executor: any CoreOperationExecuting = InProcessCoreExecutor(),
+        geoBaseline: any GeoBaselineProviding = GeoBaselineStore()
+    ) throws {
         self.directory = directory
         self.fetcher = fetcher
+        self.executor = executor
+        self.geoBaseline = geoBaseline
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
 
     func localResourceRequirements(_ content: Data) async throws -> [LocalResourceRequirement] {
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw CoreProfileValidationError.invalidConfiguration }
         try Task.checkCancellation()
-        let data = try await Self.callCore(content, workspace: nil)
+        let data = try await executor.planResources(content: content)
         let plan = try JSONDecoder().decode(CoreResourcePlan.self, from: data)
         guard plan.schemaVersion == 1, plan.resources.count <= SnapshotResources.maximumCount,
               Set(plan.resources.map(\.filename)).count == plan.resources.count else { throw ResourcePreparationError.invalidResource }
@@ -73,7 +256,7 @@ actor CoreConfigurationPreparer {
     func validateForOfflineRestore(_ content: Data) async throws -> BackupValidationResult {
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw CoreProfileValidationError.invalidConfiguration }
         try Task.checkCancellation()
-        let data = try await Self.callCore(content, workspace: nil)
+        let data = try await executor.planResources(content: content)
         let plan = try JSONDecoder().decode(CoreResourcePlan.self, from: data)
         guard plan.schemaVersion == 1, plan.resources.count <= SnapshotResources.maximumCount,
               Set(plan.resources.map(\.filename)).count == plan.resources.count else { throw ResourcePreparationError.invalidResource }
@@ -82,17 +265,33 @@ actor CoreConfigurationPreparer {
         return .ready
     }
 
-    func prepare(_ content: Data, localResources: [String: Data] = [:]) async throws -> PreparedConfiguration {
+    func buildNodeCatalog(_ yaml: Data, resources: [SnapshotResource]) async throws -> Data {
+        let workspace = directory.appendingPathComponent("catalog-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        return try await executor.buildNodeCatalog(yaml: yaml, resources: resources, workspace: workspace)
+    }
+
+    func prepare(
+        _ content: Data,
+        localResources: [String: Data] = [:],
+        target: RuntimeTarget = .appleTunnel,
+        progress: (@Sendable (PreparationProgress) -> Void)? = nil
+    ) async throws -> PreparedConfiguration {
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw CoreProfileValidationError.invalidConfiguration }
         try Task.checkCancellation()
-        var requests = try Self.decodePlan(await Self.callCore(content, workspace: nil)).resources
+        progress?(.planning)
+        var requests = try Self.decodePlan(await executor.planResources(content: content)).resources
         let workspace = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: workspace) }
         let resourceDirectory = workspace.appendingPathComponent("resources", isDirectory: true)
         try FileManager.default.createDirectory(at: resourceDirectory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        var resources: [SnapshotResource] = [], downloaded: [String: CoreResourcePlan.Request] = [:]
+
+        var resources: [SnapshotResource] = []
+        var downloaded: [String: CoreResourcePlan.Request] = [:]
+        var fetchedPayloadCache: [FetchCacheKey: Data] = [:]
         var total = 0
+
         for phase in 0..<2 {
             let pending = try requests.filter { request in
                 if let previous = downloaded[request.filename] {
@@ -103,12 +302,41 @@ actor CoreConfigurationPreparer {
                 return true
             }
             guard resources.count + pending.count <= SnapshotResources.maximumCount else { throw ResourcePreparationError.limitExceeded }
-            for start in stride(from: 0, to: pending.count, by: 4) {
-                try Task.checkCancellation()
-                let batch = pending[start...].prefix(4)
-                let contents = try await fetchBatch(batch, localResources: localResources)
-                for (request, resource) in zip(batch, contents) {
+            if !pending.isEmpty {
+                // 按来源与请求头去重，避免多条规则引用同一远端文件时重复拉取。
+                var uniqueKeys: [FetchCacheKey] = []
+                var seenKeys = Set<FetchCacheKey>()
+                var representative: [FetchCacheKey: CoreResourcePlan.Request] = [:]
+                for req in pending where req.type == "http" {
+                    let key = FetchCacheKey(req)
+                    if fetchedPayloadCache[key] == nil, seenKeys.insert(key).inserted {
+                        uniqueKeys.append(key)
+                        representative[key] = req
+                    }
+                }
+                let totalToFetch = pending.count
+                progress?(.downloading(completed: 0, total: totalToFetch))
+
+                // 滑动窗口并发（最多 4 并发），一个完成立即补充下一个，不被慢资源阻塞整批。
+                if !uniqueKeys.isEmpty {
+                    let fetched = try await fetchWithWindow(keys: uniqueKeys, representative: representative, concurrency: 4) { done in
+                        progress?(.downloading(completed: min(totalToFetch, done), total: totalToFetch))
+                    }
+                    for (key, data) in fetched {
+                        fetchedPayloadCache[key] = data
+                    }
+                }
+
+                for request in pending {
                     try Task.checkCancellation()
+                    let resource: Data
+                    if request.type == "file" {
+                        guard let file = localResources[request.source] else { throw ResourcePreparationError.missingAttachment }
+                        resource = file
+                    } else {
+                        guard let bytes = fetchedPayloadCache[FetchCacheKey(request)] else { throw ResourcePreparationError.invalidResource }
+                        resource = bytes
+                    }
                     guard !resource.isEmpty, resource.count <= request.maximumSize,
                           resource.count <= SnapshotResources.maximumTotalSize - total else { throw ResourcePreparationError.limitExceeded }
                     total += resource.count
@@ -122,38 +350,231 @@ actor CoreConfigurationPreparer {
                     resources.append(SnapshotResource(filename: request.filename, content: resource))
                     downloaded[request.filename] = request
                 }
+                progress?(.downloading(completed: totalToFetch, total: totalToFetch))
             }
             if phase == 0 {
                 try Task.checkCancellation()
-                let late = try Self.decodePlan(await Self.callCore(content, workspace: workspace.path, planInputs: true))
+                let late = try Self.decodePlan(await executor.planResourcesWithInputs(content: content, workspace: workspace))
                 guard late.resources.allSatisfy({ $0.kind == "geodata" }) else { throw ResourcePreparationError.invalidResource }
                 requests = late.resources
             }
         }
         try Task.checkCancellation()
-        let compiled = try await Self.callCore(content, workspace: workspace.path)
+        progress?(.compiling)
+        let compiled = try await executor.compileResources(content: content, workspace: workspace, target: target)
         try Task.checkCancellation()
-        return PreparedConfiguration(yaml: compiled, resources: resources)
+        progress?(.validating)
+        let enrichedReport = compiled.report ?? AdaptationReport(
+            target: target,
+            sourceBytes: content.count,
+            compiledBytes: compiled.yaml.count,
+            resourceCount: resources.count,
+            resourceTotalBytes: total
+        )
+        return PreparedConfiguration(yaml: compiled.yaml, resources: resources, target: target, adaptationReport: enrichedReport)
     }
 
-    // 限制并发，同时按清单顺序落盘，避免完成顺序影响快照。
-    private func fetchBatch(_ batch: ArraySlice<CoreResourcePlan.Request>, localResources: [String: Data]) async throws -> [Data] {
-        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
-            for (index, request) in batch.enumerated() {
-                group.addTask { [fetcher] in
+    private func fetchWithWindow(
+        keys: [FetchCacheKey],
+        representative: [FetchCacheKey: CoreResourcePlan.Request],
+        concurrency: Int,
+        onComplete: @Sendable (Int) -> Void
+    ) async throws -> [FetchCacheKey: Data] {
+        var results: [FetchCacheKey: Data] = [:]
+        try await withThrowingTaskGroup(of: (FetchCacheKey, Data).self) { group in
+            var nextIndex = 0
+            func submitNext() {
+                guard nextIndex < keys.count else { return }
+                let key = keys[nextIndex]
+                nextIndex += 1
+                guard let request = representative[key] else { return }
+                group.addTask { [fetcher, geoBaseline] in
                     try Task.checkCancellation()
-                    if request.type == "file" {
-                        guard let file = localResources[request.source] else { throw ResourcePreparationError.missingAttachment }
-                        return (index, file)
+                    // 默认公共 Geo 源命中经校验的本地基线时直接复用；自定义 geox-url 不会被覆盖。
+                    if request.kind == "geodata",
+                       let baseline = await geoBaseline.asset(for: request.name, sourceURL: request.source),
+                       !baseline.isEmpty, baseline.count <= request.maximumSize {
+                        return (key, baseline)
                     }
                     guard let url = URL(string: request.source) else { throw ResourcePreparationError.invalidResource }
-                    let bytes = try await fetcher.fetchResource(url, headers: request.headers, maximumSize: request.maximumSize)
-                    return (index, bytes)
+                    let candidates = ResourceFallbackURLs.candidates(
+                        kind: request.kind,
+                        name: request.name,
+                        sourceURL: request.source,
+                        headers: request.headers
+                    )
+                    let bytes = try await Self.fetchWithFallback(
+                        fetcher: fetcher,
+                        geoBaseline: geoBaseline,
+                        request: request,
+                        originalHost: url.host,
+                        candidates: candidates.isEmpty ? [url] : candidates
+                    )
+                    if request.kind == "geodata" {
+                        await geoBaseline.storeFallback(name: request.name, data: bytes)
+                    }
+                    return (key, bytes)
                 }
             }
-            var ordered = Array(repeating: Data(), count: batch.count)
-            for try await (index, bytes) in group { ordered[index] = bytes }
-            return ordered
+            for _ in 0..<min(max(1, concurrency), keys.count) { submitNext() }
+            var completed = 0
+            while let (key, bytes) = try await group.next() {
+                results[key] = bytes
+                completed += 1
+                onComplete(completed)
+                submitNext()
+            }
+        }
+        return results
+    }
+
+    private static func fetchWithFallback(
+        fetcher: any ResourceFetching,
+        geoBaseline: any GeoBaselineProviding,
+        request: CoreResourcePlan.Request,
+        originalHost: String?,
+        candidates: [URL]
+    ) async throws -> Data {
+        let isGeodata = request.kind == "geodata"
+        let hasMirrors = candidates.count > 1
+        var lastError: SubscriptionDownloadError = .transport
+        var checkedLocalFallback = false
+
+        for (index, candidate) in candidates.enumerated() {
+            try Task.checkCancellation()
+            let isOriginal = index == 0
+            // 主地址存在回退候选时采用短超时快速探测，避免未开启代理时卡死等待。
+            let reqTimeout: TimeInterval
+            let resTimeout: TimeInterval
+            let allowRetry: Bool
+            if isGeodata && isOriginal && hasMirrors {
+                reqTimeout = 10
+                resTimeout = 30
+                allowRetry = false
+            } else if isGeodata {
+                reqTimeout = 20
+                resTimeout = 120
+                allowRetry = false
+            } else if isOriginal && hasMirrors {
+                reqTimeout = 15
+                resTimeout = 60
+                allowRetry = false
+            } else {
+                reqTimeout = 45
+                resTimeout = 180
+                allowRetry = !hasMirrors
+            }
+
+            // 仅向原始地址携带自定义请求头，绝不向公共镜像泄露敏感认证头。
+            let candidateHeaders = isOriginal ? request.headers : [:]
+            do {
+                let bytes = try await fetchResourceAttempt(
+                    fetcher: fetcher,
+                    url: candidate,
+                    headers: candidateHeaders,
+                    maximumSize: request.maximumSize,
+                    requestTimeout: reqTimeout,
+                    resourceTimeout: resTimeout,
+                    allowRetry: allowRetry
+                )
+                // 预检拦截被污染的镜像响应或 HTML 错误页，避免毒化本地缓存并继续尝试下一候选。
+                let rejectedByPrecheck = isGeodata
+                    ? !GeoBaselineStore.isPlausibleAsset(name: request.name, data: bytes)
+                    : Self.looksLikeHTMLErrorPage(bytes)
+                if rejectedByPrecheck {
+                    lastError = .transport
+                    if isGeodata && isOriginal && !checkedLocalFallback {
+                        checkedLocalFallback = true
+                        if let local = await geoBaseline.fallbackAsset(for: request.name),
+                           !local.isEmpty, local.count <= request.maximumSize {
+                            return local
+                        }
+                    }
+                    if index + 1 < candidates.count {
+                        continue
+                    }
+                    throw ResourceDownloadError(
+                        kind: request.kind,
+                        name: request.name,
+                        host: originalHost,
+                        underlying: .transport
+                    )
+                }
+                return bytes
+            } catch let error as SubscriptionDownloadError {
+                lastError = error
+                let canFallback = Self.shouldFallback(after: error, isGeodata: isGeodata)
+                // 自定义 geox-url 失败后先 0ms 检查本地已缓存/手动导入的基线，再继续尝试公共镜像。
+                if isGeodata && isOriginal && canFallback && !checkedLocalFallback {
+                    checkedLocalFallback = true
+                    if let local = await geoBaseline.fallbackAsset(for: request.name),
+                       !local.isEmpty, local.count <= request.maximumSize {
+                        return local
+                    }
+                }
+                if index + 1 < candidates.count && canFallback {
+                    continue
+                }
+                throw ResourceDownloadError(
+                    kind: request.kind,
+                    name: request.name,
+                    host: originalHost,
+                    underlying: error
+                )
+            }
+        }
+        throw ResourceDownloadError(
+            kind: request.kind,
+            name: request.name,
+            host: originalHost,
+            underlying: lastError
+        )
+    }
+
+    private static func looksLikeHTMLErrorPage(_ data: Data) -> Bool {
+        let head = data.prefix(256).drop(while: { $0 == 0x20 || $0 == 0x09 || $0 == 0x0D || $0 == 0x0A })
+        guard !head.isEmpty else { return false }
+        let prefix = String(decoding: head.prefix(32), as: UTF8.self).lowercased()
+        return prefix.hasPrefix("<!doctype html") || prefix.hasPrefix("<html")
+    }
+
+    private static func shouldFallback(after error: SubscriptionDownloadError, isGeodata: Bool) -> Bool {
+        if error.isTransportFailure { return true }
+        if case .httpStatus(let code) = error {
+            if isGeodata && (code == 403 || code == 404) { return true }
+            return code == 429 || (500...599).contains(code)
+        }
+        return false
+    }
+
+    private static func fetchResourceAttempt(
+        fetcher: any ResourceFetching,
+        url: URL,
+        headers: [String: [String]],
+        maximumSize: Int,
+        requestTimeout: TimeInterval,
+        resourceTimeout: TimeInterval,
+        allowRetry: Bool
+    ) async throws -> Data {
+        do {
+            return try await fetcher.fetchResource(
+                url,
+                headers: headers,
+                maximumSize: maximumSize,
+                requestTimeout: requestTimeout,
+                resourceTimeout: resourceTimeout
+            )
+        } catch let error as SubscriptionDownloadError where allowRetry && error.isTransportFailure {
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(300))
+            try Task.checkCancellation()
+            return try await fetcher.fetchResource(
+                url,
+                headers: headers,
+                maximumSize: maximumSize,
+                requestTimeout: requestTimeout,
+                resourceTimeout: resourceTimeout
+            )
         }
     }
 
@@ -177,50 +598,4 @@ actor CoreConfigurationPreparer {
         }
         return plan
     }
-
-    private static func callCore(_ content: Data, workspace: String?, planInputs: Bool = false) async throws -> Data {
-        let result: (Int32, Data, ConfigurationIssue?) = await Task.detached {
-            var output = Data(repeating: 0, count: workspace == nil || planInputs ? 1024 * 1024 : SnapshotReader.maximumSize)
-            let capacity = Int32(output.count)
-            let status = output.withUnsafeMutableBytes { destination in
-                content.withUnsafeBytes { input in
-                    let source = input.baseAddress!.assumingMemoryBound(to: CChar.self)
-                    let target = destination.baseAddress!.assumingMemoryBound(to: CChar.self)
-                    if let workspace {
-                        return workspace.withCString {
-                            if planInputs { return VelunePlanResourcesWithInputs(source, Int32(input.count), $0, target, capacity) }
-                            return VeluneCompileResources(source, Int32(input.count), $0, target, capacity)
-                        }
-                    }
-                    return VelunePlanResources(source, Int32(input.count), target, capacity)
-                }
-            }
-            return (status, status > 0 ? Data(output.prefix(Int(status))) : Data(), status == -1 ? Self.explainFailure(content) : nil)
-        }.value
-        switch result.0 {
-        case 1...: return result.1
-        case -3: throw CoreProfileValidationError.busy
-        case -7: throw ResourcePreparationError.limitExceeded
-        case -8: throw ResourcePreparationError.unsupported
-        case -9: throw ResourcePreparationError.invalidResource
-        case -10: throw ResourcePreparationError.geodataRequired
-        default:
-            if let issue = result.2 { throw issue }
-            throw CoreProfileValidationError.invalidConfiguration
-        }
-    }
-
-    private static func explainFailure(_ content: Data) -> ConfigurationIssue? {
-        var output = Data(repeating: 0, count: 16 * 1024)
-        let capacity = Int32(output.count)
-        let length = output.withUnsafeMutableBytes { destination in
-            content.withUnsafeBytes { source in
-                VeluneExplainConfigurationFailure(source.baseAddress!.assumingMemoryBound(to: CChar.self),
-                    Int32(source.count), destination.baseAddress!.assumingMemoryBound(to: CChar.self), capacity)
-            }
-        }
-        guard length > 0, length <= capacity else { return nil }
-        return try? ConfigurationIssue.decode(Data(output.prefix(Int(length))), source: content)
-    }
-
 }

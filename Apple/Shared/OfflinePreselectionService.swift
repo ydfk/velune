@@ -1,6 +1,6 @@
 import Foundation
 
-actor OfflinePreselectionService: RoutingIntentProviding {
+actor OfflinePreselectionService: RoutingModeProviding {
     private let preparations: PreparedConfigurationService
     private let store: DeviceRoutingStore
 
@@ -9,6 +9,18 @@ actor OfflinePreselectionService: RoutingIntentProviding {
     }
     func pending(_ profileID: UUID) throws -> PendingRoutingIntent? { try store.pendingIntent(profileID: profileID) }
     func clear(_ profileID: UUID, expectedID: UUID) throws { try store.clearPending(profileID: profileID, expectedID: expectedID) }
+
+    func preferences(_ profileID: UUID) throws -> DeviceRoutingPreferences? {
+        try store.read(profileID: profileID)
+    }
+
+    func queueMode(_ profileID: UUID, preparation: RoutingPreparationIdentity, mode: ProxyMode) async throws -> PendingRoutingIntent {
+        guard let prepared = try await preparations.cachedProfile(profileID), prepared.catalog != nil,
+              RoutingPreparationIdentity(sourceRevisionID: prepared.sourceRevisionID, yaml: prepared.snapshot.yaml) == preparation
+        else { throw DeviceRoutingStoreError.staleIntent }
+        try Task.checkCancellation()
+        return try store.queueMode(profileID: profileID, preparation: preparation, mode: mode)
+    }
 
     func queue(_ profileID: UUID, preparation: RoutingPreparationIdentity, group: String, node: String) async throws -> PendingRoutingIntent {
         guard let prepared = try await preparations.cachedProfile(profileID),

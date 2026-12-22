@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleLocalizations</key>
+	<array><string>zh-Hans</string><string>en</string></array>
 	<key>NSCameraUsageDescription</key>
 	<string>在本机扫描订阅或节点二维码，仅将结果填入导入草稿。</string>
 	<key>UTExportedTypeDeclarations</key>

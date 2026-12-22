@@ -65,10 +65,17 @@ public enum RuntimeResourceStager {
             let output = try FileHandle(forWritingTo: temporary)
             defer { try? output.close() }
             var bytes = 0, hash = SHA256()
-            while let chunk = try input.read(upToCount: 65536), !chunk.isEmpty {
-                guard chunk.count <= location.byteCount - bytes else { throw SnapshotError.contentMismatch }
-                bytes += chunk.count; hash.update(data: chunk)
-                try output.write(contentsOf: chunk)
+            var finished = false
+            while !finished {
+                try autoreleasepool {
+                    guard let chunk = try input.read(upToCount: 65536), !chunk.isEmpty else {
+                        finished = true
+                        return
+                    }
+                    guard chunk.count <= location.byteCount - bytes else { throw SnapshotError.contentMismatch }
+                    bytes += chunk.count; hash.update(data: chunk)
+                    try output.write(contentsOf: chunk)
+                }
             }
             let actual = hash.finalize().map { String(format: "%02x", $0) }.joined()
             guard bytes == location.byteCount, actual == location.digest else { throw SnapshotError.contentMismatch }

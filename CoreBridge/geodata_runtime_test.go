@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"testing"
 
 	"github.com/metacubex/mihomo/component/geodata/router"
@@ -180,5 +181,83 @@ func TestGeoReadersAndMatchersUseNewDatasetAfterRestart(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestGeoScopeUsesLowHeapForLargeResources(t *testing.T) {
+	// 构造接近真实订阅规模的合成 Geo 资源（GeoSite ~10 MiB，Country.mmdb ~6 MiB），验证采用流式校验与 mmap 打开后堆内存保持低位。
+	const siteGroupCount = 40
+	const domainsPerGroup = 10000
+	entries := make([]*router.GeoSite, 0, siteGroupCount+1)
+	entries = append(entries, &router.GeoSite{
+		CountryCode: "CN",
+		Domain:      []*router.Domain{{Type: router.Domain_Domain, Value: "velune.test"}},
+	})
+	for g := 0; g < siteGroupCount; g++ {
+		domains := make([]*router.Domain, 0, domainsPerGroup)
+		for d := 0; d < domainsPerGroup; d++ {
+			domains = append(domains, &router.Domain{Type: router.Domain_Domain, Value: fmt.Sprintf("item-%02d-%05d.example.test", g, d)})
+		}
+		entries = append(entries, &router.GeoSite{CountryCode: fmt.Sprintf("GRP%02d", g), Domain: domains})
+	}
+	geoSiteData, err := proto.Marshal(&router.GeoSiteList{Entry: entries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 构造含大量未引用填充区域的合法 MMDB（数据区尾部补零位于 marker 之前，保证约 6 MiB 体积）。
+	mmdbBase := syntheticGeoMMDB("Meta-geoip0", "cn")
+	markerIdx := bytes.Index(mmdbBase, geoMMDBMarker)
+	if markerIdx < 0 {
+		t.Fatal("missing marker in synthetic MMDB")
+	}
+	padding := make([]byte, 6*1024*1024)
+	mmdbData := make([]byte, 0, len(mmdbBase)+len(padding))
+	mmdbData = append(mmdbData, mmdbBase[:markerIdx]...)
+	mmdbData = append(mmdbData, padding...)
+	mmdbData = append(mmdbData, mmdbBase[markerIdx:]...)
+
+	totalAssetBytes := len(geoSiteData) + len(mmdbData)
+	t.Logf("合成 Geo 资源总大小: GeoSite=%d bytes, MMDB=%d bytes, 合计=%d bytes", len(geoSiteData), len(mmdbData), totalAssetBytes)
+
+	source := []byte("mode: rule\ngeodata-mode: false\nrules:\n  - GEOSITE,cn,DIRECT\n  - GEOIP,CN,DIRECT\n  - MATCH,REJECT\n")
+	directory := t.TempDir()
+	stageGeoFixture(t, directory, "geosite", geoSiteData)
+	stageGeoFixture(t, directory, "mmdb", mmdbData)
+	compiled, err := CompileResourceConfiguration(source, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goruntime.GC()
+	var before goruntime.MemStats
+	goruntime.ReadMemStats(&before)
+
+	runtime, err := StartRuntime(compiled, directory, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := runtime.geo.home
+	goruntime.GC()
+	var after goruntime.MemStats
+	goruntime.ReadMemStats(&after)
+
+	siteMatch, _ := runtime.configuration.Rules[0].Match(&C.Metadata{Host: "velune.test"}, C.RuleMatchHelper{})
+	ipMatch, _ := runtime.configuration.Rules[1].Match(&C.Metadata{DstIP: netip.MustParseAddr("192.0.2.1")}, C.RuleMatchHelper{})
+	if err := runtime.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Fatal("Geo runtime directory survived stop", err)
+	}
+	if !siteMatch || !ipMatch {
+		t.Fatalf("expected GeoSite and MMDB match: site=%v ip=%v", siteMatch, ipMatch)
+	}
+	var retained int64
+	if after.HeapAlloc > before.HeapAlloc {
+		retained = int64(after.HeapAlloc - before.HeapAlloc)
+	}
+	t.Logf("启动后 Go HeapAlloc 增量: %d bytes (原文件合计 %d bytes)", retained, totalAssetBytes)
+	// MMDB 应通过 mmap 零堆常驻，GeoSite 通过 succinct matcher 压缩；要求常驻增量显著低于原始资源总大小。
+	if retained >= int64(totalAssetBytes) {
+		t.Fatalf("heap retained too high: retained=%d totalAssetBytes=%d", retained, totalAssetBytes)
 	}
 }

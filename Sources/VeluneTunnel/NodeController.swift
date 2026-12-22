@@ -47,6 +47,65 @@ import Observation
             guard token == generation, self.session == session else { return }
             try modeReply.validate(for: CoreControlRequest(.mode))
             mode = modeReply.mode
+            // 仅在全局模式下将 GLOBAL 置顶；规则与直连模式严格保留配置文件原始顺序。
+            guard query.isEmpty, mode == .global else { return }
+            if let index = groups.firstIndex(where: { $0.name == "GLOBAL" }) {
+                let global = groups.remove(at: index)
+                groups.insert(global, at: 0)
+            } else if nextGroupsOffset != nil {
+                let request = CoreControlRequest(.groups, query: "GLOBAL", offset: 0, limit: 16)
+                let matches = try await driver.control(request, session: session)
+                guard token == generation, self.session == session else { return }
+                try matches.validate(for: request)
+                if let global = matches.groups?.items.first(where: { $0.name == "GLOBAL" }) {
+                    groups.insert(global, at: 0)
+                }
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            if token == generation { failure = Self.message(error) }
+        }
+    }
+
+    /// 默认连续分页加载全部策略组（上限 256 组），用于避免用户手动反复点击「载入更多策略组」。
+    public func reloadAll(query: String = "") async {
+        generation &+= 1
+        let token = generation
+        search = query
+        guard let session else { groups = []; mode = nil; nextGroupsOffset = nil; return }
+        loading = true; failure = nil
+        defer { if token == generation { loading = false } }
+        do {
+            var collected: [ProxyGroupSummary] = []
+            var seen = Set<String>()
+            var offset = 0
+            var next: Int?
+            while collected.count < 256 {
+                let request = CoreControlRequest(.groups, query: query, offset: offset, limit: 32)
+                let reply = try await driver.control(request, session: session)
+                guard token == generation, self.session == session else { return }
+                try reply.validate(for: request)
+                for item in reply.groups?.items ?? [] where seen.insert(item.name).inserted {
+                    collected.append(item)
+                }
+                next = reply.groups?.nextOffset
+                if let nextOffset = next {
+                    offset = nextOffset
+                } else {
+                    break
+                }
+            }
+            let modeReply = try await driver.control(CoreControlRequest(.mode), session: session)
+            guard token == generation, self.session == session else { return }
+            try modeReply.validate(for: CoreControlRequest(.mode))
+            mode = modeReply.mode
+            if query.isEmpty, mode == .global, let index = collected.firstIndex(where: { $0.name == "GLOBAL" }) {
+                let global = collected.remove(at: index)
+                collected.insert(global, at: 0)
+            }
+            groups = collected
+            nextGroupsOffset = next
         } catch is CancellationError {
             return
         } catch {
@@ -64,7 +123,8 @@ import Observation
             let reply = try await driver.control(request, session: session)
             guard token == generation, self.session == session else { return }
             try reply.validate(for: request)
-            groups += reply.groups?.items ?? []
+            let loaded = Set(groups.map(\.name))
+            groups += (reply.groups?.items ?? []).filter { !loaded.contains($0.name) }
             nextGroupsOffset = reply.groups?.nextOffset
         } catch {
             if token == generation { failure = Self.message(error) }
@@ -97,10 +157,15 @@ import Observation
         mutating = true; failure = nil
         defer { if session == current { mutating = false } }
         do {
+            let previousMode = mode
             let reply = try await execute(CoreControlRequest(.setMode, mode: requested))
             guard session == current else { return }
             mode = reply.mode
             updatePersistenceNotice(reply)
+            if (previousMode == .global) != (reply.mode == .global) {
+                mutating = false
+                await reloadAll(query: search)
+            }
         }
         catch is CancellationError { return }
         catch { if session == current { failure = Self.message(error) } }

@@ -42,28 +42,57 @@ final class PacketPump: @unchecked Sendable {
         guard !isStopped else { return }
         flow.readPackets { [weak self] packets, _ in
             guard let self, !self.isStopped else { return }
-            do {
+            var shouldContinue = true
+            autoreleasepool {
                 for packet in packets {
-                    // 队列满时丢弃当前包，由传输层处理重传，不能阻塞系统读取回调。
-                    try self.runtime.push(packet)
+                    do {
+                        // 队列满或单包畸形时丢弃当前包，由传输层处理重传，不能终止整个隧道。
+                        try self.runtime.push(packet)
+                    } catch PacketRuntimeError.stopped {
+                        shouldContinue = false
+                        self.fail()
+                        return
+                    } catch {
+                        continue
+                    }
                 }
+            }
+            if shouldContinue {
                 self.readNext()
-            } catch {
-                self.fail()
             }
         }
     }
 
     private func writeLoop() {
+        var buffer = [CChar](repeating: 0, count: 1500)
+        var consecutiveWriteFailures = 0
         while !isStopped {
-            do {
-                guard let packet = try runtime.pull(), let first = packet.first else { continue }
-                let family = first >> 4 == 6 ? AF_INET6 : AF_INET
-                if !flow.writePackets([packet], withProtocols: [NSNumber(value: family)]) {
-                    fail()
+            var shouldFail = false
+            // 后台 GCD 线程不会自动排空 Autorelease Pool，必须按轮释放 ObjC 桥接临时对象以防触发 Jetsam。
+            autoreleasepool {
+                do {
+                    guard let packet = try runtime.pull(into: &buffer), let first = packet.first else { return }
+                    let family = first >> 4 == 6 ? AF_INET6 : AF_INET
+                    if flow.writePackets([packet], withProtocols: [NSNumber(value: family)]) {
+                        consecutiveWriteFailures = 0
+                    } else {
+                        consecutiveWriteFailures += 1
+                        if consecutiveWriteFailures >= 500 {
+                            shouldFail = true
+                        }
+                    }
+                } catch PacketRuntimeError.stopped {
+                    shouldFail = true
+                } catch {
+                    consecutiveWriteFailures += 1
+                    if consecutiveWriteFailures >= 500 {
+                        shouldFail = true
+                    }
                 }
-            } catch {
+            }
+            if shouldFail {
                 fail()
+                return
             }
         }
     }

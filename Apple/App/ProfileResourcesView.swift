@@ -15,7 +15,7 @@ struct ProfileResourcesView: View {
     var body: some View {
         Form {
             Section {
-                Text("更新会按这份配置的来源重新准备资源，供下次连接使用；不会刷新订阅原文，也不会自动重启或替换正在运行的会话。")
+                Text("资源更新在下次连接时生效。订阅原文请在配置页更新。")
                     .foregroundStyle(.secondary)
                 #if DEBUG && targetEnvironment(simulator)
                 if ResourceUITestSupport.enabled { Text("合成资源下载测试，使用实际编译与缓存，不访问公网或 iCloud，不建立系统隧道。").foregroundStyle(.secondary) }
@@ -32,11 +32,10 @@ struct ProfileResourcesView: View {
                 if let inventory = controller.inventory {
                     LabeledContent("资源声明", value: inventory.entries.count.formatted()).accessibilityIdentifier("resource-count")
                     if let preparedAt = inventory.preparedAt {
-                        LabeledContent("准备时间", value: preparedAt.formatted()).accessibilityIdentifier("resource-prepared-at")
+                        LabeledContent("准备时间", value: preparedAt.displayDateTime).accessibilityIdentifier("resource-prepared-at")
                     } else { Text("此源版本尚未有经过核对的准备结果。").foregroundStyle(.secondary).accessibilityIdentifier("resource-not-prepared") }
-                    if let read = controller.readAt { LabeledContent("读取时间", value: read.formatted()) }
                 }
-                Button(controller.inventory?.preparedAt == nil ? "准备资源" : "更新资源") {
+                Button(controller.inventory?.preparedAt == nil ? "准备资源" : "更新资源", systemImage: "arrow.down.circle") {
                     Task { await controller.refreshResources(); if controller.updated { await onPrepared() } }
                 }.disabled(controller.loading || controller.updating || controller.failure == .notFound || controller.failure == .sourceChanged)
                     .accessibilityIdentifier("resource-update")
@@ -57,7 +56,7 @@ struct ProfileResourcesView: View {
             if controller.updated { Section { Text("资源已准备，重新连接后才会使用新结果。").foregroundStyle(.secondary).accessibilityIdentifier("resource-updated") } }
             if let inventory = controller.inventory {
                 if inventory.entries.isEmpty {
-                    Section { ContentUnavailableView("未发现外部或内联资源", systemImage: "shippingbox", description: Text("准备时会继续检查外部规则中的数据库依赖。")) }
+                    Section { ContentUnavailableView("未发现外部或内联资源", systemImage: "shippingbox", description: Text("准备时会继续检查外部规则中的数据库依赖。")).frame(maxWidth: .infinity, alignment: .center) }
                 } else {
                     Section("资源") {
                         ForEach(inventory.entries.filter { query.isEmpty || $0.descriptor.name.localizedCaseInsensitiveContains(query) }) { entry in

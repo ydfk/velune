@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import VeluneTunnel
 
-private actor IntentProvider: RoutingIntentProviding {
+private actor IntentProvider: RoutingModeProviding {
     private var value: PendingRoutingIntent?
     private var failing = false
     private var blockedProfile: UUID?
@@ -23,6 +23,13 @@ private actor IntentProvider: RoutingIntentProviding {
         if failing { throw DeviceRoutingStoreError.coordinationUnavailable }
         value = PendingRoutingIntent(preparation: preparation, selections: [group: RoutingNodeChoice(node: node, nodeType: "Direct", groupType: "Selector")])
         return value!
+    }
+    func preferences(_ profileID: UUID) -> DeviceRoutingPreferences? { DeviceRoutingPreferences(mode: .rule) }
+    func queueMode(_ profileID: UUID, preparation: RoutingPreparationIdentity, mode: ProxyMode) throws -> PendingRoutingIntent {
+        if failing { throw DeviceRoutingStoreError.coordinationUnavailable }
+        let saved = PendingRoutingIntent(preparation: preparation, selections: value?.selections ?? [:], mode: mode)
+        value = saved
+        return saved
     }
     func clear(_ profileID: UUID, expectedID: UUID) throws {
         guard !failing, value?.id == expectedID else { throw DeviceRoutingStoreError.staleIntent }
@@ -48,6 +55,22 @@ struct PreselectionControllerTests {
         #expect(model.pending?.id == savedID)
         #expect(model.failure != nil)
         #expect(!model.saving)
+    }
+
+    @Test func selectingModeKeepsChoicesAndOnlyShowsConfirmedWrites() async {
+        let provider = IntentProvider(), model = PreselectionController()
+        model.attach(provider)
+        await model.bind(profileID: UUID(), preparation: RoutingPreparationIdentity(sourceRevisionID: UUID(), yaml: Data("source".utf8)))
+        #expect(model.preferences?.mode == .rule)
+        await model.queueMode(.global)
+        #expect(model.pending == nil)
+        model.setEnabled(true)
+        await model.queue(group: "Choice", node: "B")
+        await model.queueMode(.global)
+        #expect(model.pending?.mode == .global && model.pending?.selections["Choice"]?.node == "B")
+        await provider.fail()
+        await model.queueMode(.direct)
+        #expect(model.pending?.mode == .global && model.failure != nil)
     }
 
     @Test func oldReadCannotPopulateNewProfileAndStalePreparationBlocksQueue() async {

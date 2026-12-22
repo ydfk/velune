@@ -21,7 +21,7 @@ struct PreparedRuleTextView: View {
                 if controller.loading { Section { ProgressView("正在核对完整条目…")
                     Button("取消读取", role: .cancel) { controller.cancelRead() }.accessibilityIdentifier("prepared-text-cancel") } }
                 if controller.stale {
-                    Section { ContentUnavailableView("准备记录已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回配置资源，重新读取后再打开。")) }
+                    Section { ContentUnavailableView("准备记录已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回配置资源，重新读取后再打开。")).frame(maxWidth: .infinity, alignment: .center) }
                 }
                 if let text = controller.text {
                     Section {
@@ -29,7 +29,7 @@ struct PreparedRuleTextView: View {
                         LabeledContent("完整条目字节", value: text.totalBytes.formatted())
                         LabeledContent("当前范围", value: text.text.isEmpty ? "空条目" : "\(text.offset + 1)–\(text.offset + text.text.utf8.count)")
                             .accessibilityIdentifier("prepared-text-range")
-                        if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.formatted()) }
+                        if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.displayDateTime) }
                     }.id("prepared-text-start")
                     Section {
                         Button("上一段") { Task { await controller.back() } }.disabled(!controller.canGoBack || controller.loading).accessibilityIdentifier("prepared-text-back")

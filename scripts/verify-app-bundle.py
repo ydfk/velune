@@ -25,22 +25,38 @@ def check(bundle, platform):
     if any(bundle.rglob("backup-v1-vector.json")):
         raise ValueError("test backup fixture must not ship in the production host")
     if platform == "macos":
-        extension = contents / "Library/SystemExtensions/dev.velune.tunnel.systemextension"
+        matches = list((contents / "PlugIns").glob("*.appex"))
+        if len(matches) != 1 or (contents / "Library/SystemExtensions").exists():
+            raise ValueError("expected one user-context tunnel app extension")
+        extension = matches[0]
         info = read_plist(extension / "Contents/Info.plist")
         executable = extension / "Contents/MacOS" / info["CFBundleExecutable"]
-        if info.get("CFBundlePackageType") != "SYSX":
-            raise ValueError("system extension packaging mismatch")
-        if info.get("NetworkExtension", {}).get("NEProviderClasses", {}).get("com.apple.networkextension.packet-tunnel") is None:
-            raise ValueError("system extension provider class missing")
+        if info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.networkextension.packet-tunnel":
+            raise ValueError("wrong macOS packet tunnel extension point")
+        agent = read_plist(contents / "Library/LaunchAgents/dev.velune.proxy.plist")
+        if agent.get("BundleProgram") != "Contents/MacOS/VeluneProxyAgent" or not (bundle / agent["BundleProgram"]).is_file():
+            raise ValueError("missing local proxy agent")
+        worker_executable = contents / "MacOS/VeluneCoreWorker"
+        if not worker_executable.is_file():
+            raise ValueError("missing isolated core worker")
     else:
         matches = list((contents / "PlugIns").glob("*.appex"))
-        if len(matches) != 1:
-            raise ValueError("exactly one packet tunnel extension is required")
-        extension = matches[0]
-        info = read_plist(extension / "Info.plist")
+        if len(matches) != 2:
+            raise ValueError("expected packet tunnel and widget app extensions")
+        found = {}
+        for ext in matches:
+            ext_info = read_plist(ext / "Info.plist")
+            found[ext_info.get("CFBundleIdentifier")] = (ext, ext_info)
+        if "dev.velune.tunnel" not in found or "dev.velune.widget" not in found:
+            raise ValueError("missing required iOS extensions (tunnel or widget)")
+        extension, info = found["dev.velune.tunnel"]
         executable = extension / info["CFBundleExecutable"]
         if info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.networkextension.packet-tunnel":
             raise ValueError("packet tunnel extension point mismatch")
+        widget_ext, widget_info = found["dev.velune.widget"]
+        widget_exec = widget_ext / widget_info["CFBundleExecutable"]
+        if widget_info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.widgetkit-extension":
+            raise ValueError("widget extension point mismatch")
     if info.get("CFBundleIdentifier") != "dev.velune.tunnel":
         raise ValueError("provider bundle identifier mismatch")
     env = os.environ.copy()
@@ -48,10 +64,30 @@ def check(bundle, platform):
     architectures = subprocess.check_output(["xcrun", "lipo", "-archs", str(executable)], env=env, text=True).strip().split()
     if architectures != ["arm64"]:
         raise ValueError("unexpected extension architecture")
+    extra_info = {}
+    if platform == "ios":
+        widget_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(widget_exec)], env=env, text=True).strip().split()
+        if widget_arch != ["arm64"]:
+            raise ValueError("unexpected widget extension architecture")
+        extra_info = {
+            "widgetExtensionPath": str(widget_ext.relative_to(bundle)),
+            "widgetArchitectures": widget_arch
+        }
+    if platform == "macos":
+        worker_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneCoreWorker")], env=env, text=True).strip().split()
+        agent_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneProxyAgent")], env=env, text=True).strip().split()
+        if worker_arch != ["arm64"] or agent_arch != ["arm64"]:
+            raise ValueError("unexpected helper architecture")
+        extra_info = {
+            "coreWorkerPath": "Contents/MacOS/VeluneCoreWorker",
+            "coreWorkerArchitectures": worker_arch,
+            "proxyAgentPath": "Contents/MacOS/VeluneProxyAgent",
+            "proxyAgentArchitectures": agent_arch
+        }
     print(json.dumps({"platform": platform, "host": main["CFBundleIdentifier"], "provider": info["CFBundleIdentifier"],
                       "extensionPath": str(extension.relative_to(bundle)), "architectures": architectures,
                       "backupDocumentType": "dev.velune.backup", "testBackupFixtureAbsent": True,
-                      "signingAndActivationVerified": False}, indent=2))
+                      "signingAndActivationVerified": False, **extra_info}, indent=2))
 
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] not in {"ios", "macos"}:

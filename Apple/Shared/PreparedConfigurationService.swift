@@ -1,34 +1,174 @@
 import Foundation
 
+private struct BuildCoalescingKey: Hashable {
+    let profileID: UUID
+    let sourceRevisionID: UUID
+    let target: RuntimeTarget
+    let force: Bool
+}
+
 // 长时间下载前记录代次，旧请求不能在较新的准备完成后发布缓存。
+// 明确拆开纯本地只读入口（inspectReadiness / readySnapshot）与会下载编译的构建入口（buildAndPublish）。
 actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResourceProviding, PreparedRuleProviding, LocalResourceProviding {
     private let library: ProfileLibrary
     private let preparer: CoreConfigurationPreparer
     private let ruleReads = PreparedRuleReadQueue()
     private let attachments: LocalResourceAttachmentStore
     private let cache: PreparedProfileCache
+    private var lastRequirements: (binding: LocalResourceAttachmentBinding, values: [LocalResourceRequirement])?
     private let directory: URL
     private var generations: [UUID: UUID] = [:]
+    private var inFlightBuilds: [BuildCoalescingKey: Task<PreparationOutcome, any Error>] = [:]
     private let now: @Sendable () -> Date
 
-    init(library: ProfileLibrary, directory: URL, fetcher: any ResourceFetching = SubscriptionDownloader(), now: @escaping @Sendable () -> Date = { Date() }) throws {
-        self.library = library; self.directory = directory; self.now = now
-        preparer = try CoreConfigurationPreparer(directory: directory.appendingPathComponent("work"), fetcher: fetcher)
+    init(
+        library: ProfileLibrary,
+        directory: URL,
+        fetcher: any ResourceFetching = SubscriptionDownloader(),
+        executor: any CoreOperationExecuting = InProcessCoreExecutor(),
+        geoBaseline: any GeoBaselineProviding = GeoBaselineStore(),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) throws {
+        self.library = library
+        self.directory = directory
+        self.now = now
+        preparer = try CoreConfigurationPreparer(directory: directory.appendingPathComponent("work"),
+                                                 fetcher: fetcher, executor: executor, geoBaseline: geoBaseline)
         cache = PreparedProfileCache(root: directory.appendingPathComponent("cache"))
         attachments = LocalResourceAttachmentStore(root: directory.appendingPathComponent("attachments"))
     }
 
-    func cachedProfile(_ profileID: UUID) async throws -> PreparedProfile? {
+    // MARK: - 纯只读快速连接路径（零下载、零编译、零目录构建）
+
+    func inspectReadiness(_ profileID: UUID, target: RuntimeTarget = .appleTunnel) async -> ProfileReadiness {
+        do {
+            let (record, source) = try await input(profileID)
+            let context = try await localContext(record, source: source)
+            if !context.requirements.isEmpty, context.state.matchingRevisionID == nil {
+                return ProfileReadiness(profileID: profileID, target: target, state: .missingAttachment)
+            }
+            let result = await cache.loadRuntimeBuild(
+                profileID: record.id,
+                sourceRevisionID: record.revisionID,
+                source: source,
+                localAttachmentRevisionID: context.state.matchingRevisionID,
+                target: target,
+                now: now(),
+                maxFreshAge: 3600
+            )
+            switch result {
+            case .hit(let build):
+                return ProfileReadiness(
+                    profileID: profileID,
+                    target: target,
+                    state: build.isStale ? .readyStale : .ready,
+                    snapshotRevisionID: build.snapshotRevisionID,
+                    preparedAt: build.preparedAt,
+                    resourceCount: build.resourceCount,
+                    resourceBytes: build.resourceTotalBytes,
+                    report: build.report
+                )
+            case .missing:
+                return ProfileReadiness(profileID: profileID, target: target, state: .missing)
+            case .versionMismatch:
+                return ProfileReadiness(profileID: profileID, target: target, state: .versionMismatch)
+            case .corrupted:
+                return ProfileReadiness(profileID: profileID, target: target, state: .corrupted)
+            }
+        } catch {
+            return ProfileReadiness(profileID: profileID, target: target, state: .corrupted)
+        }
+    }
+
+    /// 供连接路径直接读取已发布的不可变运行版本；即使超过 1 小时仍立即返回，由调用方决定是否后台刷新。
+    func readySnapshot(_ profileID: UUID, target: RuntimeTarget = .appleTunnel) async throws -> ReadyRuntimeBuild {
         let (record, source) = try await input(profileID)
         let context = try await localContext(record, source: source)
-        return try await prepared(record, source: source, context: context)
+        guard context.requirements.isEmpty || context.state.matchingRevisionID != nil else {
+            throw ResourcePreparationError.missingAttachment
+        }
+        let result = await cache.loadRuntimeBuild(
+            profileID: record.id,
+            sourceRevisionID: record.revisionID,
+            source: source,
+            localAttachmentRevisionID: context.state.matchingRevisionID,
+            target: target,
+            now: now(),
+            maxFreshAge: 3600
+        )
+        try await checkRevision(record)
+        try await checkAttachments(context)
+        switch result {
+        case .hit(let build): return build
+        case .missing: throw PreparationCacheError.missing
+        case .versionMismatch: throw PreparationCacheError.versionMismatch
+        case .corrupted: throw PreparationCacheError.corrupted
+        }
     }
+
+    func cachedProfile(_ profileID: UUID) async throws -> PreparedProfile? {
+        try await cachedProfile(profileID, target: .appleTunnel)
+    }
+
+    func cachedProfile(_ profileID: UUID, target: RuntimeTarget) async throws -> PreparedProfile? {
+        let (record, source) = try await input(profileID)
+        let context = try await localContext(record, source: source)
+        return try await prepared(record, source: source, context: context, target: target)
+    }
+
+    // MARK: - 独立构建与原子发布（含同输入去重）
 
     func prepareProfile(_ profileID: UUID, force: Bool = false) async throws -> PreparationOutcome {
-        try await prepare(profileID, force: force, expectedSourceRevision: nil)
+        try await buildAndPublish(profileID, target: .appleTunnel, force: force)
     }
 
-    private func prepare(_ profileID: UUID, force: Bool, expectedSourceRevision: UUID?) async throws -> PreparationOutcome {
+    func buildAndPublish(
+        _ profileID: UUID,
+        target: RuntimeTarget = .appleTunnel,
+        force: Bool = false,
+        progress: (@Sendable (PreparationProgress) -> Void)? = nil
+    ) async throws -> PreparationOutcome {
+        let (record, _) = try await input(profileID)
+        let key = BuildCoalescingKey(profileID: profileID, sourceRevisionID: record.revisionID, target: target, force: force)
+        if let existing = inFlightBuilds[key] {
+            return try await existing.value
+        }
+        let task = Task<PreparationOutcome, any Error> { [self] in
+            try await self.prepare(profileID, force: force, expectedSourceRevision: record.revisionID, target: target, progress: progress)
+        }
+        inFlightBuilds[key] = task
+        defer { inFlightBuilds.removeValue(forKey: key) }
+        return try await task.value
+    }
+
+    /// 离线目录损坏或缺失时独立再生，不影响主运行版本。
+    func rebuildCatalogIfNeeded(_ profileID: UUID, target: RuntimeTarget = .appleTunnel) async throws -> OfflineNodeCatalog? {
+        let (record, source) = try await input(profileID)
+        let context = try await localContext(record, source: source)
+        guard let existing = try await prepared(record, source: source, context: context, target: target) else {
+            return nil
+        }
+        if let catalog = existing.catalog { return catalog }
+        let result = await buildCatalog(existing.snapshot.yaml, resources: existing.snapshot.resources)
+        guard let catalog = result.0 else { return nil }
+        try await cache.updateCatalog(
+            profileID: record.id,
+            sourceRevisionID: record.revisionID,
+            source: source,
+            localAttachmentRevisionID: context.state.matchingRevisionID,
+            target: target,
+            catalog: catalog
+        )
+        return catalog
+    }
+
+    private func prepare(
+        _ profileID: UUID,
+        force: Bool,
+        expectedSourceRevision: UUID?,
+        target: RuntimeTarget,
+        progress: (@Sendable (PreparationProgress) -> Void)? = nil
+    ) async throws -> PreparationOutcome {
         var checkedInput: (ProfileRecord, Data)?
         if let expectedSourceRevision {
             let previousGeneration = generations[profileID]
@@ -47,7 +187,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         let context = try await localContext(record, source: source)
         try await requireCurrent(record, ticket: ticket, context: context)
         let previous: PreparedProfile?
-        do { previous = try await prepared(record, source: source, context: context) }
+        do { previous = try await prepared(record, source: source, context: context, target: target) }
         catch { previous = nil }
         if !force, let previous {
             let age = now().timeIntervalSince(previous.preparedAt)
@@ -61,19 +201,30 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             guard stored?.revisionID == context.state.matchingRevisionID else { throw ProfileResourceFailure.attachmentChanged }
             let files = try LocalResourceRequirement.matching(stored?.resources ?? [], requirements: context.requirements, requireComplete: true)
             let compiled: PreparedConfiguration
-            if !force, files.isEmpty, let verified = await ImportPreparation.current?.take(matching: source) {
+            if !force, files.isEmpty, target == .appleTunnel, let verified = await ImportPreparation.current?.take(matching: source) {
                 compiled = verified
             } else {
-                compiled = try await preparer.prepare(source, localResources: files)
+                compiled = try await preparer.prepare(source, localResources: files, target: target, progress: progress)
             }
             try await requireCurrent(record, ticket: ticket, context: context)
+            // 目录构建独立执行，失败只影响离线预览，不阻挡运行版本发布。
             let catalogResult = await buildCatalog(compiled.yaml, resources: compiled.resources)
             try await requireCurrent(record, ticket: ticket, context: context)
-            let saved = try await cache.save(profileID: profileID, sourceRevisionID: record.revisionID,
-                                            source: source, yaml: compiled.yaml, resources: compiled.resources,
-                                            catalog: catalogResult.0, catalogAvailability: catalogResult.1, preparedAt: now(),
-                                            localAttachmentRevisionID: context.state.matchingRevisionID,
-                                            validatePublication: { try await self.requireCurrent(record, ticket: ticket, context: context) })
+            progress?(.publishing)
+            let saved = try await cache.save(
+                profileID: profileID,
+                sourceRevisionID: record.revisionID,
+                source: source,
+                yaml: compiled.yaml,
+                resources: compiled.resources,
+                catalog: catalogResult.0,
+                catalogAvailability: catalogResult.1,
+                preparedAt: now(),
+                localAttachmentRevisionID: context.state.matchingRevisionID,
+                target: target,
+                adaptationReport: compiled.adaptationReport,
+                validatePublication: { try await self.requireCurrent(record, ticket: ticket, context: context) }
+            )
             try await requireCurrent(record, ticket: ticket, context: context)
             return PreparationOutcome(profile: saved)
         } catch is CancellationError { throw CancellationError() }
@@ -93,7 +244,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         let (record, source) = try await input(profileID)
         guard record.revisionID == expectedSourceRevision else { throw ProfileLibraryError.revisionConflict }
         let context = try await localContext(record, source: source)
-        let prepared = try await prepared(record, source: source, context: context)
+        let prepared = try await prepared(record, source: source, context: context, target: .appleTunnel)
         let entries = try await CoreResourceInventory.describe(source: source, prepared: prepared)
         try await checkRevision(record)
         try await checkAttachments(context)
@@ -106,7 +257,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
 
     func refreshResources(profileID: UUID, expectedSourceRevision: UUID) async throws -> ProfileResourceInventory {
         do {
-            _ = try await prepare(profileID, force: true, expectedSourceRevision: expectedSourceRevision)
+            _ = try await prepare(profileID, force: true, expectedSourceRevision: expectedSourceRevision, target: .appleTunnel)
             return try await inspectResources(profileID: profileID, expectedSourceRevision: expectedSourceRevision)
         } catch { throw CoreResourceInventory.failure(error) }
     }
@@ -124,13 +275,14 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             let (record, source) = try await input(binding.profileID)
             guard record.revisionID == binding.sourceRevisionID else { throw ProfileResourceFailure.sourceChanged }
             let context = try await localContext(record, source: source)
-            guard let prepared = try await prepared(record, source: source, context: context),
+            guard let prepared = try await prepared(record, source: source, context: context, target: .appleTunnel),
                   prepared.snapshot.revisionID == binding.preparedRevisionID else { throw ProfileResourceFailure.preparationChanged }
             let result = try await CoreResourceRules.read(prepared.snapshot.yaml, query: query)
             try await checkRevision(record)
             try await checkAttachments(context)
             guard try await cache.isCurrent(profileID: record.id, sourceRevisionID: record.revisionID, source: source,
-                                           snapshotRevisionID: binding.preparedRevisionID, localAttachmentRevisionID: context.state.matchingRevisionID) else { throw ProfileResourceFailure.preparationChanged }
+                                            snapshotRevisionID: binding.preparedRevisionID, localAttachmentRevisionID: context.state.matchingRevisionID,
+                                            target: .appleTunnel) else { throw ProfileResourceFailure.preparationChanged }
             try Task.checkCancellation()
             return result
         } catch { throw CoreResourceInventory.failure(error) }
@@ -158,7 +310,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             let (record, source) = try await input(profileID)
             guard record.revisionID == expectedSourceRevision else { throw ProfileLibraryError.revisionConflict }
             let context = try await localContext(record, source: source)
-            let cached = try await prepared(record, source: source, context: context)
+            let cached = try await prepared(record, source: source, context: context, target: .appleTunnel)
             try await checkAttachments(context)
             return LocalResourceInventory(state: context.state, requirements: context.requirements,
                 preparedRevisionID: cached?.snapshot.revisionID, preparedAt: cached?.preparedAt)
@@ -230,27 +382,36 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
 
     private func localContext(_ record: ProfileRecord, source: Data) async throws -> LocalContext {
         let binding = try LocalResourceAttachmentBinding(profileID: record.id, sourceRevisionID: record.revisionID, source: source)
-        let requirements = try await preparer.localResourceRequirements(source)
+        // 仅复用相同版本、相同原文的静态解析结果。每次仍校验本地附件。
+        let requirements: [LocalResourceRequirement]
+        if let lastRequirements, lastRequirements.binding == binding {
+            requirements = lastRequirements.values
+        } else {
+            requirements = try await preparer.localResourceRequirements(source)
+            lastRequirements = (binding, requirements)
+        }
         let state = try await attachments.inspect(for: binding)
         try LocalResourceInventory(state: state, requirements: requirements).validate()
         try await checkRevision(record)
         return LocalContext(state: state, requirements: requirements)
     }
 
-    private func prepared(_ record: ProfileRecord, source: Data, context: LocalContext) async throws -> PreparedProfile? {
+    private func prepared(_ record: ProfileRecord, source: Data, context: LocalContext, target: RuntimeTarget) async throws -> PreparedProfile? {
         // 首次缺附件不能拿旧版无附件身份的 file 缓存充当成功。
         guard context.requirements.isEmpty || context.state.matchingRevisionID != nil else { return nil }
         let value = try await cache.load(profileID: record.id, sourceRevisionID: record.revisionID, source: source,
-                                        localAttachmentRevisionID: context.state.matchingRevisionID)
+                                         localAttachmentRevisionID: context.state.matchingRevisionID, target: target)
         try await checkRevision(record); try await checkAttachments(context)
         return value
     }
+
     private func checkAttachments(_ context: LocalContext) async throws {
         guard try await attachments.isCurrent(context.state.binding, revisionID: context.state.matchingRevisionID) else {
             throw ProfileResourceFailure.attachmentChanged
         }
         try Task.checkCancellation()
     }
+
     private func requireCurrent(_ record: ProfileRecord, ticket: UUID, context: LocalContext) async throws {
         try await requireCurrent(record, ticket: ticket); try await checkAttachments(context)
         guard generations[record.id] == ticket else { throw CancellationError() }
@@ -277,29 +438,15 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
     }
 
     private func buildCatalog(_ yaml: Data, resources: [SnapshotResource]) async -> (OfflineNodeCatalog?, CatalogAvailability) {
-        let workspace = directory.appendingPathComponent("catalog-" + UUID().uuidString)
         do {
-            try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            defer { try? FileManager.default.removeItem(at: workspace) }
-            try RuntimeResourceStager.stage(resources, in: workspace)
-            let encoded: (Int32, Data) = await Task.detached {
-                var output = Data(repeating: 0, count: OfflineNodeCatalog.maximumBytes)
-                let capacity = Int32(output.count)
-                let status = output.withUnsafeMutableBytes { target in
-                    yaml.withUnsafeBytes { source in
-                        workspace.path.withCString {
-                            VeluneBuildNodeCatalog(source.baseAddress!.assumingMemoryBound(to: CChar.self), Int32(source.count),
-                                                   $0, target.baseAddress!.assumingMemoryBound(to: CChar.self), capacity)
-                        }
-                    }
-                }
-                return (status, status > 0 ? Data(output.prefix(Int(status))) : Data())
-            }.value
-            if encoded.0 == -7 { return (nil, .exceedsLimit) }
-            guard encoded.0 > 0 else { return (nil, .unavailable) }
-            let catalog = try JSONDecoder().decode(OfflineNodeCatalog.self, from: encoded.1)
+            let encoded = try await preparer.buildNodeCatalog(yaml, resources: resources)
+            let catalog = try JSONDecoder().decode(OfflineNodeCatalog.self, from: encoded)
             try catalog.validate()
             return (catalog, .available)
-        } catch { return (nil, .unavailable) }
+        } catch ResourcePreparationError.limitExceeded {
+            return (nil, .exceedsLimit)
+        } catch {
+            return (nil, .unavailable)
+        }
     }
 }

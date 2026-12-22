@@ -1,0 +1,594 @@
+#if os(macOS)
+import SwiftUI
+
+/// macOS 桌面概览仪表盘：充分利用宽屏空间，顶部状态/接入/开关同行，下方 2×2 卡片网格。
+struct MacOverviewView: View {
+    @Bindable var model: VeluneAppModel
+    @Environment(\.scenePhase) private var phase
+    @State private var sample: ActivitySample?
+    @State private var readFailed = false
+    @State private var copiedDiagnostics = false
+    @State private var quickURL = ""
+
+    private var firstRun: Bool { model.profiles.isEmpty && model.nodes.session == nil && !model.tunnel.canDisconnect }
+    private var liveID: UUID? {
+        guard phase == .active, model.mainSection == .overview, !model.importPresented else { return nil }
+        return model.nodes.session?.sessionID
+    }
+
+    var body: some View {
+        ScrollView {
+            if firstRun {
+                firstRunView
+            } else {
+                dashboardView
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .navigationTitle("概览")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("导入配置", systemImage: "plus") { model.presentImport() }
+                    .accessibilityIdentifier("import-profile")
+            }
+        }
+        .task(id: liveID) {
+            sample = nil
+            readFailed = false
+            guard let id = liveID, let session = model.nodes.session else { return }
+            await model.nodes.reload()
+            let request = CoreControlRequest(.connections, query: "", limit: 1)
+            while !Task.isCancelled && liveID == id {
+                do {
+                    let reply = try await model.controlDriver.control(request, session: session)
+                    try reply.validate(for: request)
+                    guard let page = reply.connections else { throw TunnelMessageError.invalidMessage }
+                    guard !Task.isCancelled, liveID == id else { return }
+                    sample = ActivitySample(page: page, uptime: ProcessInfo.processInfo.systemUptime, previous: sample)
+                    readFailed = false
+                } catch {
+                    guard !Task.isCancelled, liveID == id else { return }
+                    sample = nil
+                    readFailed = true
+                }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            }
+        }
+    }
+
+    private var firstRunView: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 8) {
+                Image(systemName: "water.waves")
+                    .font(.system(size: 40, weight: .light))
+                    .foregroundStyle(Color("VeluneAccent"))
+                Text("欢迎使用微澜")
+                    .font(.title.weight(.semibold))
+                Text("输入订阅链接或导入本地配置文件，选好节点后即可启用系统代理或 TUN。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            HStack(spacing: 10) {
+                TextField("粘贴 HTTPS 订阅链接快速导入…", text: $quickURL)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { submitQuickSubscription() }
+                Button("导入") { submitQuickSubscription() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color("VeluneAccent"))
+                    .disabled((try? SubscriptionAddress.parse(quickURL.trimmingCharacters(in: .whitespacesAndNewlines))) == nil || model.isBusy)
+                    .accessibilityIdentifier("overview-connect")
+            }
+            .frame(maxWidth: 620)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 14)], spacing: 14) {
+                quickImportCard("订阅链接", subtitle: "从 HTTPS URL 或二维码导入", symbol: "qrcode.viewfinder", entry: .subscription)
+                quickImportCard("本地文件", subtitle: "导入 YAML / YML 配置文件", symbol: "doc", entry: .file)
+                quickImportCard("节点链接", subtitle: "粘贴单条或多条节点 URI", symbol: "link", entry: .nodes)
+            }
+            .frame(maxWidth: 620)
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, minHeight: 460)
+    }
+
+    private func quickImportCard(_ title: String, subtitle: String, symbol: String, entry: ImportEntry) -> some View {
+        Button { model.presentImport(entry) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(Color("VeluneAccent"))
+                Text(title).font(.headline)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.08))
+                    .allowsHitTesting(false)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var dashboardView: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            heroControlBar
+            alertBanners
+
+            LazyVGrid(columns: [GridItem(.flexible(minimum: 300), spacing: 16, alignment: .top),
+                                GridItem(.flexible(minimum: 300), spacing: 16, alignment: .top)],
+                      spacing: 16) {
+                routingCard
+                trafficCard
+                activeProfileCard
+                runtimeSummaryCard
+            }
+
+            RunningLibraryNotice(state: model.runningLibraryState)
+        }
+        .padding(20)
+        .frame(maxWidth: 1280, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    private var heroControlBar: some View {
+        HStack(alignment: .center, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: statusSymbol)
+                    .font(.system(size: 28))
+                    .foregroundStyle(statusColor)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(statusTitle)
+                        .font(.title3.weight(.semibold))
+                    if let subtitle = statusSubtitle {
+                        Text(subtitle)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 16)
+
+            if let progress = model.preparationProgress {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(progress.title).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            MacAccessPicker(model: model)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 170)
+
+            Button {
+                model.changeTunnel(enabled: !model.tunnel.canDisconnect)
+            } label: {
+                Label(primaryButtonTitle, systemImage: primaryButtonSymbol)
+                    .frame(minWidth: 92)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(model.tunnel.canDisconnect && model.tunnel.phase == .connected ? .secondary : Color("VeluneAccent"))
+            .disabled(!model.canToggleTunnel)
+            .accessibilityIdentifier("overview-connect")
+        }
+        .padding(18)
+        .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(.primary.opacity(0.08))
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var alertBanners: some View {
+        if let pending = model.macDriver.pendingRecoveryLease, pending.pendingLeasePort != nil, !model.tunnel.canDisconnect {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text("检测到上次未恢复的系统代理设置").font(.callout.weight(.medium))
+                Spacer()
+                Button("恢复系统代理") { Task { await model.performRecoveryAction(.retryRestoreProxy) } }
+                    .buttonStyle(.borderedProminent)
+                Button(copiedDiagnostics ? "已复制诊断" : "复制脱敏诊断") {
+                    model.copySanitizedDiagnostics(); copiedDiagnostics = true
+                }.buttonStyle(.bordered)
+            }
+            .padding(14)
+            .background(Color.orange.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.28))
+                    .allowsHitTesting(false)
+            }
+        }
+
+        if let message = model.tunnelFailureMessage {
+            let detail = model.activeFailureDetail
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).padding(.top, 2)
+                    Text(message).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    if let action = detail?.recoveryAction, let title = action.buttonTitle {
+                        Button(title) { Task { await model.performRecoveryAction(action) } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    Button(copiedDiagnostics ? "已复制诊断" : "复制脱敏诊断") {
+                        model.copySanitizedDiagnostics(); copiedDiagnostics = true
+                    }.buttonStyle(.bordered)
+                }
+                if let detail {
+                    DisclosureGroup("技术详情") {
+                        HStack(spacing: 18) {
+                            Text("阶段：\(detail.stage.title) (\(detail.stage.rawValue))")
+                            if let domain = detail.errorDomain, let code = detail.errorCode {
+                                Text("错误：\(domain) (\(code))")
+                            }
+                            if let code = detail.detailCode {
+                                Text("子码：\(code)")
+                            }
+                        }
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .padding(.top, 4)
+                    }
+                    .font(.caption)
+                }
+            }
+            .padding(14)
+            .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.32))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var routingCard: some View {
+        desktopCard(title: "分流与当前节点", symbol: "network", actionTitle: "切换节点") {
+            model.mainSection = .nodes
+        } content: {
+            if let sessionMode = model.nodes.session != nil ? model.nodes.mode : nil {
+                Picker("分流模式", selection: Binding(get: { sessionMode }, set: { value in
+                    Task { await model.nodes.setMode(value) }
+                })) {
+                    ForEach(ProxyMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .disabled(model.nodes.mutating || model.nodes.loading)
+                .accessibilityIdentifier("overview-mode")
+
+                Divider()
+
+                if sessionMode == .direct {
+                    Label("直连模式下流量不经过代理节点。", systemImage: "arrow.right")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if let group = primaryLiveGroup(global: sessionMode == .global) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(group.name).font(.caption).foregroundStyle(.secondary)
+                        Text(group.selected.isEmpty ? group.typeTitle : group.selected)
+                            .font(.headline).lineLimit(2)
+                        Text("\(group.typeTitle) · \(group.memberCount) 个成员")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("请在节点页查看策略组。").font(.callout).foregroundStyle(.secondary)
+                }
+            } else if let prepared = matchingPrepared, let catalog = prepared.catalog {
+                let selection = model.preselection
+                let ready = selection.profileID == prepared.snapshot.profileID && !selection.stale
+                let mode = (ready ? (selection.pending?.mode ?? selection.preferences?.mode) : nil)
+                    ?? ProxyMode(rawValue: catalog.mode) ?? .rule
+
+                Picker("预选分流模式", selection: Binding(get: { mode }, set: { value in
+                    Task { await selection.queueMode(value) }
+                })) {
+                    ForEach(ProxyMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .disabled(!ready || !selection.canQueue || model.isBusy)
+                .accessibilityIdentifier("preselect-mode")
+
+                Divider()
+
+                if mode == .direct {
+                    Label("直连模式下流量不经过代理节点。", systemImage: "arrow.right")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if let group = primaryCatalogGroup(catalog, global: mode == .global) {
+                    let queued = ready ? selection.pending?.selections[group.name]?.node : nil
+                    let previous = ready ? selection.preferences?.choices[group.name] : nil
+                    let recent = group.members.first { $0.name == previous }?.name
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(group.name).font(.caption).foregroundStyle(.secondary)
+                        Text(queued ?? recent ?? group.defaultSelection)
+                            .font(.headline).lineLimit(2)
+                        Text(queued != nil ? "下次连接预选" : (recent != nil ? "上次使用" : "配置默认"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else if model.offlineCatalog.loading {
+                ProgressView("正在读取节点目录…").controlSize(.small)
+            } else {
+                Text("连接或读取节点后可在此快捷查看当前策略。").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var trafficCard: some View {
+        desktopCard(title: "实时流量与活动", symbol: "speedometer", actionTitle: "查看连接") {
+            model.mainSection = .connections
+        } content: {
+            HStack(spacing: 12) {
+                rateBox(title: "下载速率", symbol: "arrow.down.circle", rate: sample?.downRate)
+                Divider().frame(height: 44)
+                rateBox(title: "上传速率", symbol: "arrow.up.circle", rate: sample?.upRate)
+                Divider().frame(height: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("活跃连接").font(.caption).foregroundStyle(.secondary)
+                    Text(sample?.count.formatted() ?? "—")
+                        .font(.title3.weight(.semibold)).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if readFailed {
+                Text("暂时无法读取流量统计，正在重试。").font(.caption).foregroundStyle(.secondary)
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Button("活跃连接", systemImage: "arrow.left.arrow.right") { model.mainSection = .connections }
+                    .buttonStyle(.bordered).controlSize(.small)
+                Button("运行规则", systemImage: "list.bullet.rectangle") { model.mainSection = .rules }
+                    .buttonStyle(.bordered).controlSize(.small)
+                Button("日志与诊断", systemImage: "text.alignleft") { model.mainSection = .logs }
+                    .buttonStyle(.bordered).controlSize(.small)
+                Spacer()
+            }
+        }
+    }
+
+    private var activeProfileCard: some View {
+        desktopCard(title: "当前配置", symbol: "square.stack", actionTitle: "管理配置") {
+            model.mainSection = .profiles
+        } content: {
+            if let selected = model.selected {
+                HStack(spacing: 10) {
+                    Picker("配置", selection: Binding(get: { model.selectedID }, set: { id in
+                        if let id { Task { await model.select(id) } }
+                    })) {
+                        ForEach(model.profiles) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                    .labelsHidden()
+                    .disabled(model.isBusy || model.preselection.saving)
+                    .accessibilityIdentifier("next-connection-profile")
+
+                    if selected.source == .subscription {
+                        Button {
+                            Task { await model.refreshSubscriptions([selected]) }
+                        } label: {
+                            if model.refreshingID == selected.id { ProgressView().controlSize(.small) }
+                            else { Label("更新", systemImage: "arrow.clockwise") }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(model.isBusy)
+                    }
+                }
+                Text((selected.source == .subscription ? "订阅" : "本地") + " · 更新于 " + selected.updatedAt.displayDateTime)
+                    .font(.caption).foregroundStyle(.secondary)
+                if let usage = selected.usage, let used = usage.used, let total = usage.total, total > 0 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ProgressView(value: min(1, Double(used) / Double(total)))
+                        HStack {
+                            Text("\(Int64(clamping: used).formatted(.byteCount(style: .binary))) / \(Int64(clamping: total).formatted(.byteCount(style: .binary)))")
+                            Spacer()
+                            if let expires = usage.expiresAt {
+                                Text(expires < Date() ? "已到期" : "\(expires.displayDate) 到期")
+                                    .foregroundStyle(expires < Date() ? Color.orange : Color.secondary)
+                            }
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let running = model.running, running.id != selected.id {
+                    Text("当前运行中：\(running.name)（新配置下次连接生效）")
+                        .font(.caption).foregroundStyle(Color("VeluneAccent"))
+                }
+            } else {
+                Text("未选中任何配置。").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var runtimeSummaryCard: some View {
+        desktopCard(title: "运行环境与适配", symbol: "info.circle", actionTitle: "设置") {
+            model.mainSection = .settings
+        } content: {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                GridRow {
+                    Text("接入方式").foregroundStyle(.secondary)
+                    Text(model.macDriver.mode.rawValue)
+                }
+                if let report = model.selectedReadiness?.report {
+                    GridRow {
+                        Text("DNS 策略").foregroundStyle(.secondary)
+                        Text(report.dnsStrategy).lineLimit(1)
+                    }
+                    GridRow {
+                        Text("Geo / 资源").foregroundStyle(.secondary)
+                        Text("\(report.resourceCount) 项 · \(Int64(report.resourceTotalBytes).formatted(.byteCount(style: .file)))")
+                            .monospacedDigit()
+                    }
+                    if report.totalSkippedCount > 0 {
+                        GridRow {
+                            Text("跳过规则").foregroundStyle(.secondary)
+                            Text("\(report.totalSkippedCount) 条")
+                        }
+                    }
+                } else {
+                    GridRow {
+                        Text("内核版本").foregroundStyle(.secondary)
+                        Text("Mihomo 1.19.34")
+                    }
+                }
+                GridRow {
+                    Text("iCloud 同步").foregroundStyle(.secondary)
+                    Text(SyncSettingsCopy.title(model.sync.state.phase))
+                }
+            }
+            .font(.callout)
+            if let notice = model.selectedReadiness?.report?.compatibilityNotice {
+                Divider()
+                Text(notice).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+    }
+
+    private func rateBox(title: String, symbol: String, rate: Int64?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+            Text(rate.map { $0.formatted(.byteCount(style: .file)) + "/s" } ?? "—")
+                .font(.title3.weight(.semibold)).monospacedDigit().minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func desktopCard<Content: View>(
+        title: String,
+        symbol: String,
+        actionTitle: String,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                Label(title, systemImage: symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(actionTitle, action: action)
+                    .font(.caption)
+                    .buttonStyle(.borderless)
+            }
+            content()
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 158, alignment: .topLeading)
+        .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(.primary.opacity(0.08))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var matchingPrepared: PreparedProfile? {
+        guard let profile = model.selected, let result = model.offlineCatalog.prepared,
+              result.snapshot.profileID == profile.id, result.sourceRevisionID == profile.revisionID else { return nil }
+        return result
+    }
+
+    private func primaryLiveGroup(global: Bool) -> ProxyGroupSummary? {
+        let visible = model.nodes.groups.filter { !$0.hidden }
+        if global { return visible.first { $0.name == "GLOBAL" } }
+        let pins = model.nodeCollection.profileID == model.nodeProfileID ? (model.nodeCollection.snapshot?.pins.map(\.name) ?? []) : []
+        for pin in pins {
+            if let match = visible.first(where: { $0.name == pin && $0.selectable }) { return match }
+        }
+        let routes = visible.filter { $0.name != "GLOBAL" }
+        return routes.first { $0.selectable } ?? routes.first ?? visible.first
+    }
+
+    private func primaryCatalogGroup(_ catalog: OfflineNodeCatalog, global: Bool) -> CatalogGroup? {
+        let visible = catalog.groups.filter { !$0.hidden }
+        if global { return visible.first { $0.name == "GLOBAL" } }
+        let routes = visible.filter { $0.name != "GLOBAL" }
+        return routes.first { $0.selectable } ?? routes.first ?? visible.first
+    }
+
+    private func submitQuickSubscription() {
+        let trimmed = quickURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = try? SubscriptionAddress.parse(trimmed) else { return }
+        let names = Set(model.profiles.map(\.name))
+        var candidate = "我的订阅", number = 1
+        while names.contains(candidate) { number += 1; candidate = "我的订阅 \(number)" }
+        let name = candidate
+        Task {
+            let ok = await model.performImport(deferred: false) { library in
+                try await library.addSubscription(name: name, url: url, allowUnpreparedResources: false, fallbackToDeferredOnResourceError: true)
+            }
+            if ok { quickURL = "" }
+        }
+    }
+
+    private var statusSymbol: String {
+        switch model.tunnel.phase {
+        case .connected: return "checkmark.circle.fill"
+        case .preparing, .starting, .connecting, .verifying, .reasserting, .disconnecting: return "arrow.triangle.2.circlepath.circle.fill"
+        case .failed: return "exclamationmark.circle.fill"
+        default: return "circle.dashed"
+        }
+    }
+
+    private var statusColor: Color {
+        switch model.tunnel.phase {
+        case .connected: return .green
+        case .failed: return .orange
+        default: return .secondary
+        }
+    }
+
+    private var statusTitle: String {
+        switch model.tunnel.phase {
+        case .connected: return model.macDriver.mode == .system ? "系统代理已开启" : "TUN 已连接"
+        case .preparing: return "正在读取配置"
+        case .starting, .connecting: return model.macDriver.mode == .system ? "正在启用系统代理" : "正在启动 TUN"
+        case .verifying: return "正在确认会话"
+        case .reasserting: return "正在恢复连接"
+        case .disconnecting: return "正在断开"
+        case .failed: return "连接未完成"
+        default: return "未连接"
+        }
+    }
+
+    private var statusSubtitle: String? {
+        if let notice = model.pendingBackgroundUpdateNotice { return notice }
+        if model.tunnel.phase == .connected, model.macDriver.mode == .system, let port = model.macDriver.port {
+            return "本机回环监听 127.0.0.1:\(port)"
+        }
+        if !model.tunnel.canDisconnect, let readiness = model.selectedReadiness {
+            switch readiness.state {
+            case .ready: return model.selected.map { "已就绪：\($0.name)" }
+            case .readyStale: return "本地版本可用，连接后将在后台检查更新"
+            case .missingAttachment: return "缺少本地附件，请先补齐文件"
+            case .missing, .versionMismatch, .corrupted: return "需先完成本地校验与准备"
+            }
+        }
+        return nil
+    }
+
+    private var primaryButtonTitle: String {
+        switch model.tunnel.phase {
+        case .preparing, .starting, .connecting, .verifying: return "取消"
+        case .disconnecting: return "断开中"
+        default: return model.tunnel.canDisconnect ? "断开" : "连接"
+        }
+    }
+
+    private var primaryButtonSymbol: String {
+        switch model.tunnel.phase {
+        case .preparing, .starting, .connecting, .verifying: return "xmark"
+        case .disconnecting: return "hourglass"
+        default: return "power"
+        }
+    }
+}
+#endif

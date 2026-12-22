@@ -78,9 +78,11 @@ public struct DiagnosticReport: Codable, Equatable, Sendable {
     public let coverage: DiagnosticLogCoverage?
     public let logAccess: DiagnosticLogAccess
     public let entries: [CoreLogEntry]
-    public init(environment: DiagnosticEnvironment, host: DiagnosticHostState, snapshot: LogReadSnapshot?, current: ProviderReport?, logReadFailed: Bool = false, now: Date = Date()) {
+    public let recentAttempt: ConnectionAttemptRecord?
+    public init(environment: DiagnosticEnvironment, host: DiagnosticHostState, snapshot: LogReadSnapshot?, current: ProviderReport?, logReadFailed: Bool = false, recentAttempt: ConnectionAttemptRecord? = nil, now: Date = Date()) {
         schemaVersion = 1; generatedAtMilliseconds = Int64(now.timeIntervalSince1970 * 1000)
         self.environment = environment; self.host = host; coreVersion = "1.19.34"; controlProtocol = 1
+        self.recentAttempt = recentAttempt
         logAccess = logReadFailed ? .failed : snapshot == nil ? .notRead : current?.isReady == true && current == snapshot?.source ? .current : .stale
         entries = snapshot?.entries ?? []
         coverage = snapshot.map {
@@ -88,6 +90,21 @@ public struct DiagnosticReport: Codable, Equatable, Sendable {
                 loadedOnly: true, matchingAtLastRead: $0.page.total, retainedAtLastRead: $0.page.retained, evictedAtLastRead: $0.page.evicted,
                 moreAvailable: $0.page.nextBefore != nil, minimumLevel: $0.minimumLevel)
         }
+    }
+    public func clipboardSummary() -> String {
+        var lines: [String] = []
+        lines.append("微澜 Velune 诊断摘要（已脱敏）")
+        lines.append("平台: \(environment.platform.rawValue) \(environment.osMajor).\(environment.osMinor).\(environment.osPatch)")
+        lines.append("应用版本: \(environment.appVersion ?? "未提供") (\(environment.buildVersion ?? "—"))")
+        lines.append("内核版本: \(coreVersion)")
+        lines.append("状态: \(host.phase) / 系统: \(host.systemStatus)")
+        if let failure = host.failure { lines.append("错误代码: \(failure)") }
+        lines.append("已加载日志摘要: \(entries.count) 条 (\(logAccess.rawValue))")
+        if let recentAttempt {
+            lines.append("")
+            lines.append(recentAttempt.sanitizedSummaryText())
+        }
+        return lines.joined(separator: "\n")
     }
     public func validate() throws {
         guard schemaVersion == 1, controlProtocol == 1, DiagnosticEnvironment.validVersion(coreVersion), environment.isValid, host.isValid,

@@ -78,3 +78,43 @@ func TestCatalogRequiresPreparedInputsAndBoundsGroupCount(t *testing.T) {
 		t.Fatal("relative workspace accepted")
 	}
 }
+
+func TestCatalogPreservesYAMLGroupAndMemberOrder(t *testing.T) {
+	content := []byte(`mode: rule
+proxies:
+  - {name: Z-Node, type: direct}
+  - {name: A-Node, type: direct}
+  - {name: M-Node, type: direct}
+proxy-groups:
+  - {name: 手动选择, type: select, proxies: [Z-Node, A-Node, M-Node]}
+  - {name: 自动选择, type: url-test, proxies: [M-Node, A-Node], url: https://cp.cloudflare.com/generate_204, interval: 36000, lazy: true}
+  - {name: 香港节点, type: select, proxies: [Z-Node, M-Node]}
+  - {name: 日本节点, type: select, proxies: [A-Node, Z-Node]}
+  - {name: 美国节点, type: select, proxies: [M-Node, Z-Node]}
+rules:
+  - MATCH,手动选择
+`)
+	encoded, err := BuildNodeCatalog(content, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog NodeCatalog
+	if err := json.Unmarshal(encoded, &catalog); err != nil {
+		t.Fatal(err)
+	}
+	gotGroups := make([]string, 0, len(catalog.Groups))
+	for _, g := range catalog.Groups {
+		gotGroups = append(gotGroups, g.Name)
+	}
+	wantGroups := []string{"手动选择", "自动选择", "香港节点", "日本节点", "美国节点", "GLOBAL"}
+	if strings.Join(gotGroups, "|") != strings.Join(wantGroups, "|") {
+		t.Fatalf("catalog group order mismatch: got=%v want=%v", gotGroups, wantGroups)
+	}
+	gotMembers := make([]string, 0, len(catalog.Groups[0].Members))
+	for _, m := range catalog.Groups[0].Members {
+		gotMembers = append(gotMembers, m.Name)
+	}
+	if strings.Join(gotMembers, "|") != "Z-Node|A-Node|M-Node" {
+		t.Fatalf("catalog member order mismatch: got=%v", gotMembers)
+	}
+}

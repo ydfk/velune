@@ -10,7 +10,7 @@ public struct SnapshotResource: Sendable, Equatable {
     }
 }
 
-struct SnapshotResourceManifest: Codable {
+struct SnapshotResourceManifest: Codable, Equatable {
     let filename: String
     let byteCount: Int
     let digest: String

@@ -6,13 +6,14 @@ import hashlib
 ROOT = Path(__file__).resolve().parents[1]
 APP_SOURCES = [
     "Prototypes/Apple/VelunePrototypeApp.swift", "Prototypes/Apple/CloudProbe.swift", "Prototypes/Apple/RuntimeProbe.swift", "Prototypes/Apple/EncryptedDNSProbe.swift", "Prototypes/Apple/LibraryProbe.swift", "Prototypes/Apple/YAMLExportProbe.swift", "Prototypes/Apple/SubscriptionLinkProbe.swift", "Prototypes/Apple/NodeURIProbe.swift", "Apple/App/SubscriptionLinkShareItem.swift", "Apple/App/ProfileYAMLDocument.swift", "Prototypes/Apple/KeychainProbe.swift", "Prototypes/Apple/ResourceProbe.swift", "Prototypes/Apple/MRSProbe.swift", "Prototypes/Apple/GeoProbe.swift", "Prototypes/Apple/GeoProbeVectors.swift", "Prototypes/Apple/LocalAttachmentPreparationProbe.swift", "Prototypes/Apple/DeferredResourceUpdateProbe.swift", "Prototypes/Apple/ConfigurationIssueProbe.swift", "Prototypes/Apple/ControlProbe.swift", "Prototypes/Apple/PreparationProbe.swift", "Prototypes/Apple/SyncJournalProbe.swift", "Prototypes/Apple/CloudTransportProbe.swift", "Prototypes/Apple/BootstrapKeychainProbe.swift", "Prototypes/Apple/LibrarySyncPipelineProbe.swift", "Prototypes/Apple/LibraryInboundProbe.swift", "Prototypes/Apple/BackupProbe.swift",
-    "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreProfileValidator.swift", "Apple/Shared/CoreNodeURIConverter.swift", "Apple/Shared/CoreConfigurationPreparer.swift", "Apple/Shared/PreparedConfigurationService.swift", "Apple/Shared/CoreResourceInventory.swift", "Apple/Shared/CoreResourceRules.swift",
+    "Apple/Shared/PacketRuntime.swift", "Apple/Shared/CoreOperationExecutor.swift", "Apple/Shared/CoreProfileValidator.swift", "Apple/Shared/CoreNodeURIConverter.swift", "Apple/Shared/CoreConfigurationPreparer.swift", "Apple/Shared/PreparedConfigurationService.swift", "Apple/Shared/CoreResourceInventory.swift", "Apple/Shared/CoreResourceRules.swift",
 ] + [str(path.relative_to(ROOT)) for folder in ["Sources/VeluneConfiguration", "Sources/VeluneSync"] for path in sorted((ROOT/folder).glob("*.swift"))]
-MESSAGE_SOURCES = ["Sources/VeluneTunnel/"+name+".swift" for name in ["TunnelMessages", "TunnelIdentifiers", "CoreControls", "CoreConnections", "CoreLogs", "CoreRules", "DeviceRoutingStore", "DeviceRoutingRuntime", "RoutingPreselection", "RoutingFileLock", "RoutingStartupRestorer"]]
+MESSAGE_SOURCES = ["Sources/VeluneTunnel/"+name+".swift" for name in ["ConnectionAttemptTrace", "TunnelMessages", "TunnelIdentifiers", "WidgetSnapshot", "CoreControls", "CoreConnections", "CoreLogs", "CoreRules", "DeviceRoutingStore", "DeviceRoutingRuntime", "RoutingPreselection", "RoutingFileLock", "RoutingStartupRestorer"]]
 APP_SOURCES += MESSAGE_SOURCES
 TUNNEL_SOURCES = MESSAGE_SOURCES + ["Apple/Shared/PacketRuntime.swift", "Sources/VeluneConfiguration/RuntimeSnapshot.swift", "Sources/VeluneConfiguration/SnapshotResources.swift", "Sources/VeluneConfiguration/RuntimeResourceStager.swift"] + [
     str(path.relative_to(ROOT)) for path in sorted((ROOT/"Apple/PacketTunnel").glob("*.swift"))
 ]
+WIDGET_SOURCES = ["Apple/Widget/VeluneWidget.swift", "Sources/VeluneTunnel/WidgetSnapshot.swift", "Sources/VeluneTunnel/TunnelIdentifiers.swift", "Sources/VeluneTunnel/ConnectionAttemptTrace.swift"]
 
 HOST_SOURCES = [str(path.relative_to(ROOT)) for folder in [
     "Apple/App", "Apple/Host", "Apple/Shared", "Sources/VeluneConfiguration", "Sources/VeluneTunnel", "Sources/VeluneSync"
@@ -23,13 +24,98 @@ def uid(name):
     return hashlib.sha256(name.encode()).hexdigest()[:24].upper()
 
 
+def proxy_agent(add, refs, products, targets):
+    name = "VeluneProxyAgent"
+    source = "Apple/ProxyAgent/main.swift"
+    config = "Config/dev.velune.proxy.plist"
+    refs.append(add(source, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{source}"; sourceTree = SOURCE_ROOT;'))
+    refs.append(add(config, f'isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "{config}"; sourceTree = SOURCE_ROOT;'))
+    product = add(name+"product", f'isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = {name}; sourceTree = BUILT_PRODUCTS_DIR;')
+    products.append(product)
+    builds = [add(name+path, f'isa = PBXBuildFile; fileRef = {uid(path)};') for path in [source,"Apple/Host/MacProxyIPC.swift"]]
+    phase = add(name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({",".join(builds)}); runOnlyForDeploymentPostprocessing = 0;')
+    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 5.0; PRODUCT_NAME = VeluneProxyAgent; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.proxy; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; OTHER_CODE_SIGN_FLAGS = "--identifier dev.velune.proxy"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
+    configs = [add(name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {settings} }}; name = {mode};') for mode in ("Debug","Release")]
+    config_list = add(name+"configs", f'isa = XCConfigurationList; buildConfigurations = ({",".join(configs)}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+    target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phase}); buildRules = (); dependencies = (); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.tool";')
+    targets.append(target)
+    dependency = add(name+"dependency", f'isa = PBXTargetDependency; target = {target};')
+    phases = []
+    for ref, folder, dest in [(product,6,""),(uid(config),1,"Contents/Library/LaunchAgents")]:
+        settings_clause = ' settings = { ATTRIBUTES = (CodeSignOnCopy,); };' if folder == 6 else ''
+        file = add(name+"copy"+ref, f'isa = PBXBuildFile; fileRef = {ref};{settings_clause}')
+        phases.append(add(name+"embed"+ref, f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({file}); name = "Embed Proxy Agent {folder}"; dstSubfolderSpec = {folder}; dstPath = "{dest}"; runOnlyForDeploymentPostprocessing = 0;'))
+    return phases, dependency
+
+
+def core_worker(add, refs, products, targets):
+    name = "VeluneCoreWorker"
+    source = "Apple/CoreWorker/main.swift"
+    entitlements = "Config/VeluneCoreWorker.entitlements"
+    refs.append(add(source, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{source}"; sourceTree = SOURCE_ROOT;'))
+    refs.append(add(entitlements, f'isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "{entitlements}"; sourceTree = SOURCE_ROOT;'))
+    product = add(name+"product", f'isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = {name}; sourceTree = BUILT_PRODUCTS_DIR;')
+    products.append(product)
+    build = add(name+source, f'isa = PBXBuildFile; fileRef = {uid(source)};')
+    phase = add(name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({build}); runOnlyForDeploymentPostprocessing = 0;')
+    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneCoreWorker; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.coreworker; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneCoreWorker.entitlements"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneProbe.a -lresolv -framework Security -framework CoreFoundation"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
+    configs = [add(name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {settings} }}; name = {mode};') for mode in ("Debug", "Release")]
+    config_list = add(name+"configs", f'isa = XCConfigurationList; buildConfigurations = ({",".join(configs)}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+    target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phase}); buildRules = (); dependencies = (); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.tool";')
+    targets.append(target)
+    dependency = add(name+"dependency", f'isa = PBXTargetDependency; target = {target};')
+    file = add(name+"copy"+product, f'isa = PBXBuildFile; fileRef = {product}; settings = {{ ATTRIBUTES = (CodeSignOnCopy,); }};')
+    embed_phase = add(name+"embed", f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({file}); name = "Embed Core Worker"; dstSubfolderSpec = 6; dstPath = ""; runOnlyForDeploymentPostprocessing = 0;')
+    return [embed_phase], dependency
+
+
+def ios_widget(add, refs, products, targets, asset_ref):
+    name = "Velune-iOS-Widget"
+    plist = "Config/Widget-iOS.plist"
+    entitlements = "Config/Widget-iOS.entitlements"
+    sim_entitlements = "Config/Widget-Simulator.entitlements"
+    refs.append(add(plist, f'isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "{plist}"; sourceTree = SOURCE_ROOT;'))
+    refs.append(add(entitlements, f'isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "{entitlements}"; sourceTree = SOURCE_ROOT;'))
+    refs.append(add(sim_entitlements, f'isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "{sim_entitlements}"; sourceTree = SOURCE_ROOT;'))
+    product = add(name+"product", f'isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = "{name}.appex"; sourceTree = BUILT_PRODUCTS_DIR;')
+    products.append(product)
+    builds = [add(name+path, f'isa = PBXBuildFile; fileRef = {uid(path)};') for path in WIDGET_SOURCES]
+    source_phase = add(name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({",".join(builds)}); runOnlyForDeploymentPostprocessing = 0;')
+    asset_build = add(name+"assetsBuild", f'isa = PBXBuildFile; fileRef = {asset_ref};')
+    resource_phase = add(name+"resources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({asset_build}); runOnlyForDeploymentPostprocessing = 0;')
+    base_settings = (
+        'SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; ARCHS = arm64; '
+        'IPHONEOS_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; '
+        'PRODUCT_NAME = "Velune-iOS-Widget"; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.widget; '
+        'DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; '
+        'APPLICATION_EXTENSION_API_ONLY = YES; SKIP_INSTALL = YES; GENERATE_INFOPLIST_FILE = NO; '
+        'MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1; '
+        'INFOPLIST_FILE = "Config/Widget-iOS.plist"; '
+        'CODE_SIGN_ENTITLEMENTS = "Config/Widget-iOS.entitlements"; '
+        '"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/Widget-Simulator.entitlements"; '
+        'TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; '
+        'ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = VeluneAccent;'
+    )
+    configs = []
+    for mode in ("Debug", "Release"):
+        extra = ' SWIFT_OPTIMIZATION_LEVEL = "-Onone";' if mode == "Debug" else ""
+        configs.append(add(name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {base_settings}{extra} }}; name = {mode};'))
+    config_list = add(name+"configs", f'isa = XCConfigurationList; buildConfigurations = ({",".join(configs)}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+    target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({source_phase},{resource_phase}); buildRules = (); dependencies = (); name = "{name}"; productName = "{name}"; productReference = {product}; productType = "com.apple.product-type.app-extension";')
+    targets.append(target)
+    dependency = add(name+"dependency", f'isa = PBXTargetDependency; target = {target};')
+    copy_file = add(name+"embedFile", f'isa = PBXBuildFile; fileRef = {product}; settings = {{ ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy); }};')
+    embed_phase = add(name+"embed", f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({copy_file}); name = "Embed Widget Extension"; dstSubfolderSpec = 13; dstPath = ""; runOnlyForDeploymentPostprocessing = 0;')
+    return embed_phase, dependency
+
+
 def generate():
     objects = []
     def add(name, body):
         objects.append(f"{uid(name)} = {{ {body} }};")
         return uid(name)
 
-    all_sources = sorted(set(APP_SOURCES + HOST_SOURCES + TUNNEL_SOURCES + ["Apple/MacTunnel/main.swift"]))
+    all_sources = sorted(set(APP_SOURCES + HOST_SOURCES + TUNNEL_SOURCES + WIDGET_SOURCES + ["Apple/MacTunnel/main.swift"]))
     refs = [
         add(path, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{path}"; sourceTree = SOURCE_ROOT;')
         for path in all_sources
@@ -37,6 +123,9 @@ def generate():
     asset_path = "Apple/Resources/Assets.xcassets"
     asset_ref = add(asset_path, f'isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "{asset_path}"; sourceTree = SOURCE_ROOT;')
     refs.append(asset_ref)
+    icon_path = "Apple/Resources/Velune.icon"
+    icon_ref = add(icon_path, f'isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = "{icon_path}"; sourceTree = SOURCE_ROOT;')
+    refs.append(icon_ref)
     fixture_path = "Tests/VeluneConfigurationTests/Fixtures/backup-v1-vector.json"
     fixture_ref = add(fixture_path, f'isa = PBXFileReference; lastKnownFileType = text.json; path = "{fixture_path}"; sourceTree = SOURCE_ROOT;')
     refs.append(fixture_ref)
@@ -45,7 +134,7 @@ def generate():
         ("Velune-iOS-Probe", "iphoneos", "ios", "app", APP_SOURCES),
         ("Velune-Mac-Probe", "macosx", "macos", "app", APP_SOURCES),
         ("Velune-iOS-Tunnel", "iphoneos", "ios", "appex", TUNNEL_SOURCES),
-        ("Velune-Mac-Tunnel", "macosx", "macos", "systemextension", TUNNEL_SOURCES + ["Apple/MacTunnel/main.swift"]),
+        ("Velune-Mac-Tunnel", "macosx", "macos", "appex", TUNNEL_SOURCES),
         ("Velune-iOS", "iphoneos", "ios", "app", HOST_SOURCES),
         ("Velune-Mac", "macosx", "macos", "app", HOST_SOURCES),
     ]
@@ -77,7 +166,7 @@ def generate():
                     settings += ' MACH_O_TYPE = mh_execute;'
             if host:
                 config_platform = "iOS" if platform == "ios" else "macOS"
-                settings += f' PRODUCT_NAME = Velune; PRODUCT_BUNDLE_IDENTIFIER = dev.velune; INFOPLIST_KEY_CFBundleDisplayName = Velune; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1;'
+                settings += f' ASSETCATALOG_COMPILER_APPICON_NAME = Velune; PRODUCT_NAME = Velune; PRODUCT_BUNDLE_IDENTIFIER = dev.velune; INFOPLIST_KEY_CFBundleDisplayName = Velune; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1;'
                 entitlement_setting = "VELUNE_IOS_HOST_ENTITLEMENTS" if platform == "ios" else "VELUNE_MAC_HOST_ENTITLEMENTS"
                 settings += f' CODE_SIGN_ENTITLEMENTS = "$({entitlement_setting})";'
                 if platform == "macos":
@@ -97,11 +186,23 @@ def generate():
             fixture_build = add(name+"backupFixture", f'isa = PBXBuildFile; fileRef = {fixture_ref};')
             phases.append(add(name+"fixtureResources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({fixture_build}); runOnlyForDeploymentPostprocessing = 0;'))
         if host:
+            icon_build = add(name+"iconBuild", f'isa = PBXBuildFile; fileRef = {icon_ref};')
             asset_build = add(name+"assetsBuild", f'isa = PBXBuildFile; fileRef = {asset_ref};')
-            phases.append(add(name+"resources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({asset_build}); runOnlyForDeploymentPostprocessing = 0;'))
+            phases.append(add(name+"resources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({asset_build},{icon_build}); runOnlyForDeploymentPostprocessing = 0;'))
             extension = "Velune-iOS-Tunnel" if platform == "ios" else "Velune-Mac-Tunnel"
             copy_file = add(name+"embedFile", f'isa = PBXBuildFile; fileRef = {uid(extension+"product")}; settings = {{ ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy); }};')
-            destination = 'dstSubfolderSpec = 13; dstPath = "";' if platform == "ios" else 'dstSubfolderSpec = 16; dstPath = "$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions";'
+            destination = 'dstSubfolderSpec = 13; dstPath = "";'
+            if platform == "macos":
+                extra, dependency = proxy_agent(add, refs, products, targets)
+                phases.extend(extra)
+                dependencies.append(dependency)
+                worker_phases, worker_dep = core_worker(add, refs, products, targets)
+                phases.extend(worker_phases)
+                dependencies.append(worker_dep)
+            if platform == "ios":
+                widget_phase, widget_dependency = ios_widget(add, refs, products, targets, asset_ref)
+                phases.append(widget_phase)
+                dependencies.append(widget_dependency)
             phases.append(add(name+"embed", f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({copy_file}); name = "Embed Tunnel Extension"; {destination} runOnlyForDeploymentPostprocessing = 0;'))
             dependencies.append(add(name+"dependency", f'isa = PBXTargetDependency; target = {uid(extension)};'))
         target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({",".join(phases)}); buildRules = (); dependencies = ({",".join(dependencies)}); name = "{name}"; productName = "{name}"; productReference = {product}; productType = "{product_type}";')

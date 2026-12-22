@@ -7,10 +7,12 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTENT = b"rules:\n  - MATCH,DIRECT\n"
+FLAKY_LOCK = threading.Lock()
+FLAKY_COUNTS = {}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -51,6 +53,21 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
             elif path == "/error":
                 self.send(503, b"synthetic server error")
+            elif path == "/flaky-502":
+                case = parse_qs(urlsplit(self.path).query).get("case", ["default"])[0]
+                with FLAKY_LOCK:
+                    count = FLAKY_COUNTS.get(case, 0) + 1
+                    FLAKY_COUNTS[case] = count
+                if count == 1:
+                    self.send(502, b"synthetic bad gateway")
+                else:
+                    self.send(200, CONTENT, {"ETag": '"v1"'})
+            elif path == "/ua-clash-verge":
+                ua = self.headers.get("User-Agent", "")
+                if "clash-verge/" in ua:
+                    self.send(200, CONTENT, {"ETag": '"v1"'})
+                else:
+                    self.send(502, b"synthetic gateway ua rejection")
             elif path == "/empty":
                 self.send(200)
             elif path == "/redirect":

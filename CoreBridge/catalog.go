@@ -2,7 +2,6 @@ package corebridge
 
 import (
 	"encoding/json"
-	"sort"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 )
@@ -33,25 +32,18 @@ func BuildNodeCatalog(content []byte, directory string) ([]byte, error) {
 	if activeRuntime != nil {
 		return nil, ErrAlreadyRunning
 	}
-	parsed, scope, _, err := prepareConfiguration(content, directory, "")
+	parsed, scope, _, groupOrder, err := prepareConfiguration(content, directory, "", false, false)
 	defer scope.close()
 	if err != nil {
 		return nil, err
 	}
 	defer closeConfiguration(parsed)
 	catalog := NodeCatalog{SchemaVersion: 1, Mode: parsed.General.Mode.String(), Groups: []CatalogGroup{}}
-	names := []string{}
-	for name, proxy := range parsed.Proxies {
-		if _, ok := proxy.Adapter().(outboundgroup.ProxyGroup); ok {
-			names = append(names, name)
-		}
-	}
-	if len(names) > MaxCatalogGroups {
+	if len(groupOrder) > MaxCatalogGroups {
 		return nil, ErrConfigurationLimit
 	}
-	sort.Strings(names)
 	total := 0
-	for _, name := range names {
+	for _, name := range groupOrder {
 		group := parsed.Proxies[name].Adapter().(outboundgroup.ProxyGroup)
 		summary := summarizeGroup(group)
 		if !validControlName(summary.Name) || len(summary.Selected) > 512 {

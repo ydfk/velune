@@ -119,7 +119,7 @@ final class BackupSystemFilesTests: XCTestCase {
         let rows = profileRowIDs(app)
         XCTAssertEqual(rows.count, profiles)
         app.tabBars.buttons["概览"].tap()
-        let selected = app.descendants(matching: .any).matching(identifier: "next-connection-profile").firstMatch
+        let selected = app.descendants(matching: .any).matching(identifier: "overview-profile-summary").firstMatch
         try reveal(selected, in: app)
         XCTAssertTrue(selected.label.contains(expectedSelection) || (selected.value as? String)?.contains(expectedSelection) == true)
         return rows

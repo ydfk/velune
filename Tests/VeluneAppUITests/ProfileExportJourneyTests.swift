@@ -98,6 +98,7 @@ final class ProfileExportJourneyTests: XCTestCase {
     }
     @MainActor private func openExport(_ app: XCUIApplication, profile: String) throws {
         let row = profileRow(app, profile); try reveal(row, app: app); row.tap()
+        let manage = app.buttons["管理与分享"]; try reveal(manage, app: app); manage.tap()
         let link = app.buttons["profile-export-link"]; try reveal(link, app: app); link.tap()
         XCTAssertTrue(app.navigationBars["导出与分享"].waitForExistence(timeout: 15))
     }

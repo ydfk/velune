@@ -35,7 +35,7 @@ struct ProfileResourceDetailView: View {
             }
             Section {
                 if let time = snapshot.preparedAt {
-                    LabeledContent("准备时间", value: time.formatted())
+                    LabeledContent("准备时间", value: time.displayDateTime)
                     if snapshot.entry.descriptor.kind == .geodata {
                         Text("数据库已校验").accessibilityIdentifier("resource-database-prepared")
                     }
@@ -43,7 +43,7 @@ struct ProfileResourceDetailView: View {
                         LabeledContent("冻结内容条目", value: count.formatted()).accessibilityIdentifier("resource-frozen-count")
                     }
                 } else { Text("此源版本尚未有经过核对的准备内容。").foregroundStyle(.secondary) }
-                if let read = snapshot.readAt { LabeledContent("读取时间", value: read.formatted()) }
+                if let read = snapshot.readAt { LabeledContent("读取时间", value: read.displayDateTime) }
                 if let file = snapshot.entry.file {
                     LabeledContent("文件大小", value: file.byteCount.formatted(.byteCount(style: .file)))
                     Text("SHA-256").font(.caption).foregroundStyle(.secondary)

@@ -94,7 +94,15 @@ func (g *geoRuleCollector) rule(value string, target bool) error {
 	}
 	return nil
 }
-func geoNeededNames(content []byte, raw *config.RawConfig) ([]string, error) {
+
+// 只解码 Geo 相关字段，避免把冻结的节点与规则载荷再复制进通用字典。
+type geoInputs struct {
+	DNS      any       `yaml:"dns"`
+	Sniffer  any       `yaml:"sniffer"`
+	Manifest yaml.Node `yaml:"velune-geodata"`
+}
+
+func geoNeededNames(inputs geoInputs, raw *config.RawConfig) ([]string, error) {
 	collector := geoRuleCollector{names: map[string]bool{}, dat: raw.GeodataMode}
 	for _, rule := range raw.Rule {
 		if err := collector.rule(rule, true); err != nil {
@@ -137,10 +145,6 @@ func geoNeededNames(content []byte, raw *config.RawConfig) ([]string, error) {
 			collector.names["geosite"] = true
 		}
 	}
-	var document map[string]any
-	if yaml.Unmarshal(content, &document) != nil {
-		return nil, ErrConfiguration
-	}
 	// DNS/嗅探中的前缀是数据依赖，不扫描节点秘密、日志或下载 URL。
 	var visit func(any)
 	visit = func(value any) {
@@ -164,8 +168,8 @@ func geoNeededNames(content []byte, raw *config.RawConfig) ([]string, error) {
 			}
 		}
 	}
-	visit(document["dns"])
-	visit(document["sniffer"])
+	visit(inputs.DNS)
+	visit(inputs.Sniffer)
 	names := []string{}
 	for name := range collector.names {
 		names = append(names, name)
@@ -174,13 +178,20 @@ func geoNeededNames(content []byte, raw *config.RawConfig) ([]string, error) {
 	return names, nil
 }
 func decodeGeoManifest(content []byte) (*geoManifest, error) {
-	var document map[string]any
-	if yaml.Unmarshal(content, &document) != nil {
+	var inputs geoInputs
+	if yaml.Unmarshal(content, &inputs) != nil {
 		return nil, ErrConfiguration
 	}
-	value, exists := document[geoManifestKey]
-	if !exists {
+	return inputs.manifest()
+}
+
+func (inputs geoInputs) manifest() (*geoManifest, error) {
+	if inputs.Manifest.Kind == 0 {
 		return nil, nil
+	}
+	var value any
+	if inputs.Manifest.Decode(&value) != nil {
+		return nil, ErrResource
 	}
 	encoded, err := yaml.Marshal(value)
 	if err != nil || len(encoded) > 4096 {
@@ -208,12 +219,25 @@ func decodeGeoManifest(content []byte) (*geoManifest, error) {
 	}
 	return &result, nil
 }
-func geoResourceRequests(content []byte, raw *config.RawConfig) ([]ResourceRequest, error) {
-	names, err := geoNeededNames(content, raw)
-	if err != nil {
-		return nil, err
+func geoDependencies(content []byte, raw *config.RawConfig) ([]string, *geoManifest, error) {
+	var inputs geoInputs
+	if yaml.Unmarshal(content, &inputs) != nil {
+		return nil, nil, ErrConfiguration
 	}
-	marker, err := decodeGeoManifest(content)
+	return inputs.dependencies(raw)
+}
+
+func (inputs geoInputs) dependencies(raw *config.RawConfig) ([]string, *geoManifest, error) {
+	names, err := geoNeededNames(inputs, raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	marker, err := inputs.manifest()
+	return names, marker, err
+}
+
+func geoResourceRequests(content []byte, raw *config.RawConfig) ([]ResourceRequest, error) {
+	names, marker, err := geoDependencies(content, raw)
 	if err != nil {
 		return nil, err
 	}

@@ -55,9 +55,13 @@ extension CoreResourceInventory {
             }
         }
         if let cache = error as? PreparationCacheError {
-            switch cache { case .busy: return .busy; case .exceedsLimit: return .limitExceeded; case .invalidEntry: return .invalidResource }
+            switch cache {
+            case .busy: return .busy
+            case .exceedsLimit: return .limitExceeded
+            case .invalidEntry, .corrupted, .missing, .versionMismatch: return .invalidResource
+            }
         }
-        if error is SubscriptionDownloadError { return .downloadFailed }
+        if error is SubscriptionDownloadError || error is ResourceDownloadError { return .downloadFailed }
         if error is CoreProfileValidationError { return .invalidResource }
         return .unavailable
     }

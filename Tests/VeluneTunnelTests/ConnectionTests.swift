@@ -86,3 +86,18 @@ struct ConnectionCodecTests {
         #expect(await closing.value == false && model.items.isEmpty && !model.mutating && model.failure == nil)
     }
 }
+
+@Test func activityRatesRequireContinuousSamples() {
+    func sample(_ total: Int64, _ time: TimeInterval, after previous: ActivitySample? = nil) -> ActivitySample {
+        let page = CoreConnectionPage(items: [], total: 0, activeTotal: 3, upload: total / 2, download: total)
+        return ActivitySample(page: page, uptime: time, previous: previous)
+    }
+    let initial = sample(100, 1)
+    #expect(initial.upRate == nil)
+    let next = sample(300, 3, after: initial)
+    #expect(next.count == 3 && next.upRate == 50 && next.downRate == 100)
+    #expect(sample(10, 5, after: next).downRate == nil)
+    #expect(sample(400, 20, after: next).upRate == nil)
+    #expect(sample(400, 3, after: next).upRate == nil)
+    #expect(sample(300, 5, after: next).downRate == 0)
+}

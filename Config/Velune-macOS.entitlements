@@ -3,9 +3,8 @@
 <plist version="1.0"><dict>
 <key>com.apple.security.device.camera</key><true/>
 <key>com.apple.developer.networking.networkextension</key><array><string>packet-tunnel-provider</string></array>
-<key>com.apple.developer.system-extension.install</key><true/>
 <key>com.apple.security.application-groups</key><array><string>group.dev.velune.shared</string></array>
-<key>com.apple.security.app-sandbox</key><true/>
+<key>com.apple.security.network.server</key><true/>
 <key>com.apple.security.network.client</key><true/>
 <key>com.apple.security.files.user-selected.read-write</key><true/>
 <key>keychain-access-groups</key><array><string>$(AppIdentifierPrefix)dev.velune</string></array>

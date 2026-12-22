@@ -80,3 +80,33 @@ import Observation
         }
     }
 }
+
+/// 仅保留计数器，不保留连接地址。每个可见的会话使用独立的采样器。
+public struct ActivitySample: Equatable, Sendable {
+    public let count: Int
+    public let upload: Int64
+    public let download: Int64
+    public let upRate: Int64?
+    public let downRate: Int64?
+    private let uptime: TimeInterval
+
+    public init(page: CoreConnectionPage, uptime: TimeInterval, previous: ActivitySample?) {
+        self.uptime = uptime
+        count = page.activeTotal
+        upload = page.upload
+        download = page.download
+        guard let previous, uptime - previous.uptime >= 0.5, uptime - previous.uptime <= 10,
+              page.upload >= previous.upload, page.download >= previous.download else {
+            upRate = nil
+            downRate = nil
+            return
+        }
+        let elapsed = uptime - previous.uptime
+        func rate(_ delta: Int64) -> Int64 {
+            let value = Double(delta) / elapsed
+            return value >= Double(Int64.max) ? .max : Int64(value)
+        }
+        upRate = rate(page.upload - previous.upload)
+        downRate = rate(page.download - previous.download)
+    }
+}

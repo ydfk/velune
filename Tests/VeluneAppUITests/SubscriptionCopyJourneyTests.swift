@@ -20,9 +20,9 @@ final class SubscriptionCopyJourneyTests: XCTestCase {
         let source = app.staticTexts["revision-source"]; try reveal(source, app, needsHit: false)
         let original = source.label
         XCTAssertTrue(original.contains("proxy-providers:"))
+        let manage = app.buttons["管理与分享"]; try reveal(manage, app); manage.tap()
         let duplicate = app.buttons["复制为本地配置"]; try reveal(duplicate, app); duplicate.tap()
-        try reveal(app.buttons["已设为当前配置"], app)
-        XCTAssertFalse(app.buttons["已设为当前配置"].isEnabled)
+        try reveal(app.descendants(matching: .any)["profile-selected"], app, needsHit: false)
         try back(app); try open(copy, app)
         let editor = app.textViews["revision-yaml"]; try reveal(editor, app)
         XCTAssertEqual(editor.value as? String, original)
@@ -60,6 +60,14 @@ final class SubscriptionCopyJourneyTests: XCTestCase {
     }
     @MainActor private func open(_ name: String, _ app: XCUIApplication) throws {
         let row = app.staticTexts[name]; XCTAssertTrue(row.waitForExistence(timeout: 15)); row.tap()
+        let openSource = app.buttons["revision-open"]
+        try reveal(openSource, app)
+        XCTAssertFalse(app.textViews["revision-yaml"].exists)
+        XCTAssertFalse(app.staticTexts["revision-source"].exists)
+        openSource.tap()
+        let options = app.buttons["高级选项"]
+        try reveal(options, app)
+        options.tap()
         try reveal(app.buttons["revision-reload"], app)
     }
     @MainActor private func back(_ app: XCUIApplication) throws {

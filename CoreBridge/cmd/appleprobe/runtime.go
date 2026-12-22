@@ -2,6 +2,10 @@ package main
 
 /*
 #include <stdint.h>
+typedef void (*VeluneStartupCallback)(void *, int32_t);
+static inline void notifyStartup(VeluneStartupCallback callback, void *context, int32_t stage) {
+    if (callback) callback(context, stage);
+}
 */
 import "C"
 
@@ -9,6 +13,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"sync"
 	"time"
 	"unsafe"
@@ -47,6 +53,11 @@ func resultCode(err error) C.int32_t {
 
 //export VeluneRuntimeStart
 func VeluneRuntimeStart(content *C.char, length C.int32_t, directory *C.char, outbound *C.char, output *C.uint64_t) C.int32_t {
+	return VeluneRuntimeStartObserved(content, length, directory, outbound, output, nil, nil)
+}
+
+//export VeluneRuntimeStartObserved
+func VeluneRuntimeStartObserved(content *C.char, length C.int32_t, directory *C.char, outbound *C.char, output *C.uint64_t, callback C.VeluneStartupCallback, user unsafe.Pointer) C.int32_t {
 	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil {
 		return 1
 	}
@@ -55,10 +66,40 @@ func VeluneRuntimeStart(content *C.char, length C.int32_t, directory *C.char, ou
 	if outbound != nil {
 		iface = C.GoString(outbound)
 	}
-	runtime, err := bridge.StartRuntime(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory), iface)
+	// 只约束 iOS 隧道进程的 Go 堆，保留系统与 Swift 分配空间。此值是回收目标，不是系统上限。
+	if runtime.GOOS == "ios" && iface != "" {
+		debug.SetMemoryLimit(16 << 20)
+		debug.SetGCPercent(20)
+	}
+	started, err := bridge.StartWithProgress(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory), iface, func(stage int) {
+		C.notifyStartup(callback, user, C.int32_t(stage))
+	})
 	if err != nil {
 		return resultCode(err)
 	}
+	if runtime.GOOS == "ios" && iface != "" {
+		runtime.GC()
+		debug.FreeOSMemory()
+	}
+	return registerRuntime(started, output)
+}
+
+//export VeluneLocalProxyStart
+func VeluneLocalProxyStart(content *C.char, length C.int32_t, directory *C.char, output *C.uint64_t, port *C.int32_t) C.int32_t {
+	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil || port == nil {
+		return 1
+	}
+	*output = 0
+	*port = 0
+	current, number, err := bridge.StartLocalProxy(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory))
+	if err != nil {
+		return resultCode(err)
+	}
+	*port = C.int32_t(number)
+	return registerRuntime(current, output)
+}
+
+func registerRuntime(runtime *bridge.Runtime, output *C.uint64_t) C.int32_t {
 	handles.Lock()
 	handles.next++
 	identifier := handles.next
@@ -117,6 +158,34 @@ func VeluneRuntimeDNSReady(handle C.uint64_t) C.int32_t {
 	if runtime != nil && runtime.DNSReady() {
 		return 1
 	}
+	return 0
+}
+
+//export VeluneReleaseIdleMemory
+func VeluneReleaseIdleMemory() {
+	bridge.ReleaseIdleMemory()
+}
+
+//export VeluneRuntimeSetInterface
+func VeluneRuntimeSetInterface(handle C.uint64_t, outbound *C.char) C.int32_t {
+	runtime := runtimeFor(handle)
+	if runtime == nil {
+		return 2
+	}
+	if outbound == nil {
+		return 1
+	}
+	runtime.UpdateOutboundInterface(C.GoString(outbound))
+	return 0
+}
+
+//export VeluneRuntimeSetSuspended
+func VeluneRuntimeSetSuspended(handle C.uint64_t, suspended C.int32_t) C.int32_t {
+	runtime := runtimeFor(handle)
+	if runtime == nil {
+		return 2
+	}
+	runtime.SetSuspended(suspended != 0)
 	return 0
 }
 

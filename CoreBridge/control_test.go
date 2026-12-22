@@ -43,8 +43,8 @@ func TestControlPagesSelectionModeAndTraffic(t *testing.T) {
 		}
 		offset = *reply.Groups.NextOffset
 	}
-	if len(all) != 3 || all[0].Name != "Automatic" || all[0].Selectable || !all[1].Selectable {
-		t.Fatal("group capabilities mismatch", all)
+	if len(all) != 3 || all[0].Name != "Choice" || !all[0].Selectable || all[1].Name != "Automatic" || all[1].Selectable || all[2].Name != "GLOBAL" {
+		t.Fatal("group order or capabilities mismatch", all)
 	}
 	members := runtime.Command(ControlRequest{Command: "members", Group: "Choice", Query: "b"})
 	if members.Members == nil || len(members.Members.Items) != 1 || members.Members.Items[0].Name != "B" {
@@ -253,5 +253,50 @@ func TestControlModesChangeRouting(t *testing.T) {
 		if passed != scenario.pass {
 			t.Fatalf("mode %s routed incorrectly", scenario.mode)
 		}
+	}
+}
+
+func TestControlPreservesYAMLGroupOrder(t *testing.T) {
+	content := []byte(`mode: rule
+proxies:
+  - {name: Z-Node, type: direct}
+  - {name: A-Node, type: direct}
+  - {name: M-Node, type: direct}
+proxy-groups:
+  - {name: 手动选择, type: select, proxies: [Z-Node, A-Node, M-Node]}
+  - {name: 自动选择, type: url-test, proxies: [M-Node, A-Node], url: https://cp.cloudflare.com/generate_204, interval: 36000, lazy: true}
+  - {name: 香港节点, type: select, proxies: [Z-Node, M-Node]}
+  - {name: 日本节点, type: select, proxies: [A-Node, Z-Node]}
+  - {name: 美国节点, type: select, proxies: [M-Node, Z-Node]}
+rules:
+  - MATCH,手动选择
+`)
+	runtime, err := StartRuntime(content, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Stop()
+	reply := runtime.Command(ControlRequest{Command: "groups", Limit: 16})
+	if reply.Error != "" || reply.Groups == nil {
+		t.Fatal("groups failed", reply)
+	}
+	got := make([]string, 0, len(reply.Groups.Items))
+	for _, g := range reply.Groups.Items {
+		got = append(got, g.Name)
+	}
+	want := []string{"手动选择", "自动选择", "香港节点", "日本节点", "美国节点", "GLOBAL"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("runtime group order mismatch: got=%v want=%v", got, want)
+	}
+	members := runtime.Command(ControlRequest{Command: "members", Group: "手动选择", Limit: 16})
+	if members.Error != "" || members.Members == nil {
+		t.Fatal("members failed", members)
+	}
+	gotMembers := make([]string, 0, len(members.Members.Items))
+	for _, m := range members.Members.Items {
+		gotMembers = append(gotMembers, m.Name)
+	}
+	if strings.Join(gotMembers, "|") != "Z-Node|A-Node|M-Node" {
+		t.Fatalf("member order mismatch: got=%v", gotMembers)
 	}
 }

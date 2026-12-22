@@ -39,7 +39,7 @@ struct ProfileExportView: View {
                 if let snapshot = controller.snapshot {
                     LabeledContent("文件名", value: snapshot.filename).accessibilityIdentifier("profile-export-filename")
                     LabeledContent("原文大小", value: snapshot.content.count.formatted(.byteCount(style: .file)))
-                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.formatted()) }
+                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.displayDateTime) }
                     Text("SHA-256").font(.caption).foregroundStyle(.secondary)
                     Text(snapshot.digest).font(.body.monospaced()).textSelection(.enabled)
                         .accessibilityIdentifier("profile-export-digest")

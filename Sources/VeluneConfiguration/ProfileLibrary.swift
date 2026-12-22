@@ -9,6 +9,16 @@ public actor ProfileLibrary: NodeCollectionStoring {
     private let fetcher: any SubscriptionFetching
     let replicaIdentity: LibrarySyncReplicaIdentity
     let validator: any ProfileValidating
+    private var lastServerIntervals: [UUID: Int] = [:]
+    private var lastDeferredNotices: [UUID: String] = [:]
+
+    public func serverUpdateIntervalHours(for id: UUID) -> Int? {
+        lastServerIntervals[id]
+    }
+
+    public func takeDeferredNotice(for id: UUID) -> String? {
+        lastDeferredNotices.removeValue(forKey: id)
+    }
 
     public init(root: URL, secrets: any ProfileSecretStoring, fetcher: any SubscriptionFetching,
                 validator: any ProfileValidating) throws {
@@ -92,14 +102,29 @@ public actor ProfileLibrary: NodeCollectionStoring {
         return try await importLocal(name: name ?? url.deletingPathExtension().lastPathComponent, content: content, allowUnpreparedResources: allowUnpreparedResources)
     }
 
-    public func addSubscription(name: String, url: URL, allowUnpreparedResources: Bool = false) async throws -> ProfileRecord {
+    public func addSubscription(
+        name: String,
+        url: URL,
+        allowUnpreparedResources: Bool = false,
+        fallbackToDeferredOnResourceError: Bool = false
+    ) async throws -> ProfileRecord {
         let name = try validatedName(name)
         try validateSource(url)
         let syncBinding = try activeSyncBinding()
         let downloaded = try await fetcher.fetch(url, etag: nil)
         guard let content = downloaded.content else { throw ProfileLibraryError.invalidContent }
-        try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources, scope: .downloaded)
-        return try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage, syncBinding: syncBinding)
+        var deferredNotice: String?
+        do {
+            try await validateSourceContent(content, allowUnpreparedResources: allowUnpreparedResources, scope: .downloaded)
+        } catch let failure as any DeferredResourceFailure where fallbackToDeferredOnResourceError && !allowUnpreparedResources {
+            // 对齐 Clash Mi：外部规则/Geo 暂时不可达时复用已拉取的订阅正文直接落盘，不触发二次拉取或阻断导入。
+            try await validateSourceContent(content, allowUnpreparedResources: true, scope: .downloaded)
+            deferredNotice = failure.deferredResourceSummary
+        }
+        let record = try insert(name: name, content: content, source: url, etag: downloaded.etag, usage: downloaded.usage, syncBinding: syncBinding)
+        if let hours = downloaded.profileUpdateIntervalHours { lastServerIntervals[record.id] = hours }
+        if let deferredNotice { lastDeferredNotices[record.id] = deferredNotice }
+        return record
     }
 
     @discardableResult
@@ -144,6 +169,7 @@ public actor ProfileLibrary: NodeCollectionStoring {
             if let usage = downloaded.usage { latest.encodedUsage = try JSONEncoder().encode(usage) }
             try save()
         }
+        if let hours = downloaded.profileUpdateIntervalHours { lastServerIntervals[id] = hours }
         return try latest.record()
     }
 

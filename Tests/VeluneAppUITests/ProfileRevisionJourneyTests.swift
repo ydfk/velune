@@ -102,6 +102,14 @@ final class ProfileRevisionJourneyTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["配置"].waitForExistence(timeout: 20)); app.tabBars.buttons["配置"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "profile-row-")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15)); row.tap()
+        let openSource = app.buttons["revision-open"]
+        try reveal(openSource, app: app)
+        XCTAssertFalse(app.textViews["revision-yaml"].exists)
+        XCTAssertFalse(app.staticTexts["revision-source"].exists)
+        openSource.tap()
+        let options = app.buttons["高级选项"]
+        try reveal(options, app: app)
+        options.tap()
         try reveal(app.buttons["revision-reload"], app: app)
     }
     @MainActor private func enableDeferral(_ app: XCUIApplication) throws {

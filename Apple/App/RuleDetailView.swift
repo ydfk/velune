@@ -29,7 +29,7 @@ struct RuleDetailView: View {
                 LabeledContent("类型", value: rule.type)
                 LabeledContent("条件", value: rule.conditionTitle).textSelection(.enabled)
                 LabeledContent(rule.subScopeID == nil ? "目标策略" : "转入子规则", value: rule.target).textSelection(.enabled)
-                if let readAt { LabeledContent("读取时间", value: readAt.formatted()) }
+                if let readAt { LabeledContent("读取时间", value: readAt.displayDateTime) }
                 if rule.truncated { Text("列表摘要包含缩略或控制字符替换；以下入口可逐段查看完整字段。").foregroundStyle(.secondary) }
             }
             Section("内核统计") {

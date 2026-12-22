@@ -1,10 +1,16 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 struct DiagnosticPreviewView: View {
     let report: DiagnosticReport
     @State private var document = DiagnosticDocument()
     @State private var exporting = false
     @State private var notice: String?
+    @State private var copied = false
     var body: some View {
         Form {
             Section {
@@ -22,11 +28,11 @@ struct DiagnosticPreviewView: View {
                 }
             }
             Section("范围") {
-                LabeledContent("生成时间", value: Date(timeIntervalSince1970: Double(report.generatedAtMilliseconds) / 1000).formatted())
+                LabeledContent("生成时间", value: Date(timeIntervalSince1970: Double(report.generatedAtMilliseconds) / 1000).displayDateTime)
                 LabeledContent("已加载摘要", value: report.entries.count.formatted()).accessibilityIdentifier("diagnostic-loaded")
                 if let coverage = report.coverage {
                     LabeledContent("来源", value: report.logAccess == .failed ? "上次成功读取的快照" : coverage.currentSource ? "当前读取的记录流" : "上次读取的快照")
-                    LabeledContent("读取时间", value: Date(timeIntervalSince1970: Double(coverage.recordedAtMilliseconds) / 1000).formatted())
+                    LabeledContent("读取时间", value: Date(timeIntervalSince1970: Double(coverage.recordedAtMilliseconds) / 1000).displayDateTime)
                     if coverage.moreAvailable { Text("还有更早的摘要未加载，本文件不会包含它们。").foregroundStyle(.secondary) }
                     LabeledContent("内核已覆盖记录", value: coverage.evictedAtLastRead.formatted())
                 } else { Text(report.logAccess == .failed ? "未包含内核摘要，仅包含状态与版本。" : "尚未读取到内核摘要，文件只包含以下状态与版本。").foregroundStyle(.secondary) }
@@ -40,8 +46,35 @@ struct DiagnosticPreviewView: View {
                 LabeledContent("系统状态", value: report.host.systemStatusTitle)
                 if let failure = report.host.failure { LabeledContent("错误代码", value: failure).textSelection(.enabled) }
             }
+            if let attempt = report.recentAttempt {
+                Section("最近一次连接尝试") {
+                    LabeledContent("目标", value: attempt.target.title)
+                    LabeledContent("缓存命中", value: attempt.cacheHitReason.title)
+                    LabeledContent("资源", value: "\(attempt.resourceCount) 项 / \(Int64(attempt.resourceBytes).formatted(.byteCount(style: .file)))")
+                    if let stage = attempt.lastConfirmedStage {
+                        LabeledContent("最后确认阶段", value: stage.title)
+                    }
+                    if let failure = attempt.firstFailure {
+                        LabeledContent("首个失败", value: failure.stage.title)
+                        if let domain = failure.errorDomain, let code = failure.errorCode {
+                            LabeledContent("错误代码", value: "\(domain) (\(code))").textSelection(.enabled)
+                        }
+                    }
+                    if !attempt.stages.isEmpty {
+                        DisclosureGroup("阶段耗时") {
+                            ForEach(Array(attempt.stages.enumerated()), id: \.offset) { _, item in
+                                LabeledContent(item.stage.title, value: item.durationMs.map { "\($0) ms" } ?? "—")
+                                    .font(.caption.monospacedDigit())
+                            }
+                        }
+                    }
+                }
+            }
             if let notice { Section { Text(notice).foregroundStyle(.secondary).accessibilityIdentifier("diagnostic-notice") } }
-            Section { Button("保存诊断文件", systemImage: "square.and.arrow.up", action: save).accessibilityIdentifier("diagnostic-save") }
+            Section {
+                Button(copied ? "已复制脱敏诊断" : "复制脱敏诊断", systemImage: "doc.on.doc", action: copySummary)
+                Button("保存诊断文件", systemImage: "square.and.arrow.up", action: save).accessibilityIdentifier("diagnostic-save")
+            }
         }.formStyle(.grouped).navigationTitle("诊断摘要预览")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -57,6 +90,17 @@ struct DiagnosticPreviewView: View {
            let id = UUID(uuidString: ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"] ?? "") { return "Velune Diagnostic Test " + id.uuidString }
         #endif
         return "Velune Diagnostics " + Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).dateTimeSeparator(.space).timeSeparator(.omitted))
+    }
+    private func copySummary() {
+        let text = report.clipboardSummary()
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #elseif canImport(UIKit)
+        UIPasteboard.general.string = text
+        #endif
+        copied = true
+        notice = "已复制脱敏诊断文本。"
     }
     private func save() {
         do { document = DiagnosticDocument(data: try report.encoded()); exporting = true; notice = nil }

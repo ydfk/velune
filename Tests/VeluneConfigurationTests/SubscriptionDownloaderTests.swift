@@ -90,6 +90,44 @@ struct SubscriptionDownloaderTests {
             }
         }
     }
+
+    @Test func mapsUnreachablePortToNetworkErrorCode() async throws {
+        // 端口 1 不可连接，用于验证传输错误保留脱敏 URLError 代码并标记为可识别的传输失败。
+        do {
+            _ = try await SubscriptionDownloader().fetch(URL(string: "http://127.0.0.1:1/unreachable")!)
+            Issue.record("预期不可达端口抛出 networkError")
+        } catch let error as SubscriptionDownloadError {
+            #expect(error.isTransportFailure)
+            if case .networkError(let code) = error {
+                #expect(code != 0)
+            } else {
+                Issue.record("预期 networkError，实际收到 \(error)")
+            }
+        }
+    }
+
+    @Test func retriesTransient502AndRecovers() async throws {
+        let downloader = SubscriptionDownloader(retryDelay: .milliseconds(50))
+        let downloaded = try await downloader.fetch(url("/flaky-502?case=transient"))
+        #expect(downloaded.content == Data("rules:\n  - MATCH,DIRECT\n".utf8))
+    }
+
+    @Test func fallsBackToCompatUserAgentOnGateway502() async throws {
+        let downloader = SubscriptionDownloader(retryDelay: .milliseconds(50))
+        let downloaded = try await downloader.fetch(url("/ua-clash-verge"))
+        #expect(downloaded.content == Data("rules:\n  - MATCH,DIRECT\n".utf8))
+    }
+
+    @Test func detectsGatewayStatusRetryability() {
+        for code in [502, 503, 504] {
+            #expect(SubscriptionDownloadError.httpStatus(code).isRetryableGatewayStatus)
+            #expect(SubscriptionDownloadError.httpStatus(code).isRetryableSubscriptionError)
+        }
+        for code in [400, 403, 404, 500] {
+            #expect(!SubscriptionDownloadError.httpStatus(code).isRetryableGatewayStatus)
+            #expect(!SubscriptionDownloadError.httpStatus(code).isRetryableSubscriptionError)
+        }
+    }
 }
 
 struct SubscriptionUsageTests {

@@ -13,7 +13,7 @@ struct ConnectionDetailView: View {
                 LabeledContent("地址", value: item.destination.isEmpty ? "未提供" : item.destination).textSelection(.enabled)
                 LabeledContent("网络", value: item.network.uppercased())
                 LabeledContent("来源", value: item.source.isEmpty ? "未提供" : item.source).textSelection(.enabled)
-                LabeledContent("开始时间", value: Date(timeIntervalSince1970: Double(item.startedAtMilliseconds) / 1000).formatted())
+                LabeledContent("开始时间", value: Date(timeIntervalSince1970: Double(item.startedAtMilliseconds) / 1000).displayDateTime)
             }
             Section("路由") {
                 LabeledContent("命中规则", value: item.rule.isEmpty ? "未提供" : item.rule).accessibilityIdentifier("connection-rule")

@@ -10,7 +10,9 @@ struct SyncSettingsView: View {
                 Section { Label("本机同步流程测试，不访问 iCloud。", systemImage: "testtube.2").font(.footnote) }
             }
             Section {
-                LabeledContent("iCloud 同步", value: SyncSettingsCopy.title(controller.state.phase))
+                LabeledContent {
+                    Text(SyncSettingsCopy.title(controller.state.phase)).fontWeight(.medium)
+                } label: { Label("iCloud 同步", systemImage: "icloud") }
                     .accessibilityIdentifier("sync-state")
                 if controller.isBusy { ProgressView("正在处理…") }
                 if let issue = controller.state.issue { Text(SyncSettingsCopy.message(issue)).foregroundStyle(.secondary) }
@@ -28,17 +30,19 @@ struct SyncSettingsView: View {
                             Label("处理“\(collision.name)”的上传冲突", systemImage: "doc.on.doc")
                         }.accessibilityIdentifier("sync-upload-collision-" + collision.id.uuidString)
                     }
-                    if let date = controller.state.lastCheckedAt { LabeledContent("最近检查") { Text(date, format: .dateTime.hour().minute()) } }
+                    if let date = controller.state.lastCheckedAt { LabeledContent("最近检查") { Text(date.displayClock) } }
                     if !controller.state.hasPendingWork && controller.state.lastCheckedAt != nil && controller.state.issue == nil {
                         Text("本次检查没有待处理资料。后续变化由 iCloud 调度。")
                             .font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("sync-checked")
                     }
                 }
             }
-            Section("同步范围") {
-                Text("配置名称、YAML、订阅地址和收藏会经过加密，在同一 iCloud 账号的设备间同步。")
-                Text("连接开关、当前配置、运行节点和测速保留在各设备。收到更新不会自动重启连接。")
-                    .foregroundStyle(.secondary)
+            Section {
+                DisclosureGroup("同步哪些内容？") {
+                    Text("配置名称、YAML、订阅地址和收藏会经过加密，在同一 iCloud 账号的设备间同步。")
+                    Text("连接开关、当前配置、运行节点和测速保留在各设备。收到更新不会自动重启连接。")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)

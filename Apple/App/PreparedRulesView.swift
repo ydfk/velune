@@ -25,14 +25,14 @@ struct PreparedRulesView: View {
                 }
                 Section {
                     LabeledContent("资源", value: resource.displayName)
-                    if let preparedAt { LabeledContent("准备时间", value: preparedAt.formatted()) }
+                    if let preparedAt { LabeledContent("准备时间", value: preparedAt.displayDateTime) }
                     if let page = controller.page {
                         LabeledContent("资源条目", value: page.memberTotal.formatted())
                         LabeledContent("匹配条目", value: page.total.formatted()).accessibilityIdentifier("prepared-rules-total")
                         LabeledContent("当前范围", value: page.items.isEmpty ? "0" : "\(controller.offset + 1)–\(controller.offset + page.items.count)")
                             .accessibilityIdentifier("prepared-rules-range")
                     }
-                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.formatted()) }
+                    if let readAt = controller.readAt { LabeledContent("读取时间", value: readAt.displayDateTime) }
                 }.id("prepared-rules-start")
                 if let failure = controller.failure {
                     Section { Text(failure).foregroundStyle(.secondary).accessibilityIdentifier("prepared-rules-error")
@@ -43,7 +43,7 @@ struct PreparedRulesView: View {
                         Button("取消读取", role: .cancel) { controller.cancelRead() }.accessibilityIdentifier("prepared-rules-cancel") }
                 }
                 if controller.stale {
-                    Section { ContentUnavailableView("准备记录已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回配置资源，重新读取后再打开。")) }
+                    Section { ContentUnavailableView("准备记录已变化", systemImage: "arrow.triangle.2.circlepath", description: Text("请返回配置资源，重新读取后再打开。")).frame(maxWidth: .infinity, alignment: .center) }
                 } else if let page = controller.page {
                     Section {
                         Button("上一页") { Task { await controller.back() } }.disabled(!controller.canGoBack || controller.loading).accessibilityIdentifier("prepared-rules-back")
@@ -51,7 +51,7 @@ struct PreparedRulesView: View {
                     }
                     if page.items.isEmpty {
                         Section { ContentUnavailableView(query.isEmpty ? "此资源没有规则条目" : "没有匹配的条目", systemImage: "list.bullet.rectangle",
-                            description: Text(query.isEmpty ? "这是该准备快照的实际读取结果。" : "尝试其他完整条目关键词。")) }
+                            description: Text(query.isEmpty ? "这是该准备快照的实际读取结果。" : "尝试其他完整条目关键词。")).frame(maxWidth: .infinity, alignment: .center) }
                     } else {
                         Section {
                             ForEach(page.items) { item in

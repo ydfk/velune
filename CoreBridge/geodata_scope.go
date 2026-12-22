@@ -1,8 +1,6 @@
 package corebridge
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"sync"
@@ -62,13 +60,11 @@ func applyCoreConfiguration(parsed *config.Config) {
 	executor.ApplyConfig(parsed, true)
 }
 
-// 数据库只从绑定的哈希输入复制到专属目录；不让上游以用户 URL 补下载或读旧 home。
-func prepareGeoScope(content []byte, raw *config.RawConfig, directory string) (*geoScope, error) {
-	names, err := geoNeededNames(content, raw)
-	if err != nil {
-		return nil, err
-	}
-	marker, err := decodeGeoManifest(content)
+// 数据库只从绑定的哈希输入流式复制到专属目录；不让上游以用户 URL 补下载或读旧 home。
+// skipDeepValidation 仅在 iOS 运行态启动路径使用：文件已在主 App 编译阶段完成全量校验并绑定 SHA-256，
+// 扩展运行期仍强制核对流式 SHA-256，并使用 mmap 只读打开 MMDB，避免突破 50 MiB 扩展内存限制。
+func prepareGeoScope(inputs geoInputs, raw *config.RawConfig, directory string, skipDeepValidation bool) (*geoScope, error) {
+	names, marker, err := inputs.dependencies(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -119,20 +115,31 @@ func prepareGeoScope(content []byte, raw *config.RawConfig, directory string) (*
 	}()
 	for _, entry := range marker.Files {
 		request := ResourceRequest{Filename: entry.Filename, MaximumSize: entry.ByteCount}
-		data, err := readStagedResource(directory, request)
+		targetPath := filepath.Join(home, geoCanonicalNames[entry.Name])
+		byteCount, actualSHA, err := stageAndHashGeoFile(directory, request, targetPath)
 		if err != nil {
 			return nil, err
 		}
-		digest := sha256.Sum256(data)
-		if len(data) != entry.ByteCount || hex.EncodeToString(digest[:]) != entry.SHA256 {
+		if byteCount != entry.ByteCount || actualSHA != entry.SHA256 {
 			return nil, ErrResource
 		}
-		switch entry.Name {
-		case "mmdb", "asn":
-			if _, err := validateGeoMMDB(data, entry.Name == "asn"); err != nil {
+		if !skipDeepValidation {
+			if err := withMmapReadOnly(targetPath, entry.ByteCount, func(mapped []byte) error {
+				switch entry.Name {
+				case "mmdb", "asn":
+					_, err := validateGeoMMDB(mapped, entry.Name == "asn")
+					return err
+				default:
+					_, err := validateGeoAsset(entry.Name, mapped)
+					return err
+				}
+			}); err != nil {
 				return nil, err
 			}
-			reader, err := maxminddb.FromBytes(data)
+		}
+		if entry.Name == "mmdb" || entry.Name == "asn" {
+			// 使用 OS mmap 打开 MMDB，避免整份数据库切片常驻 Go 堆。
+			reader, err := maxminddb.Open(targetPath)
 			if err != nil {
 				return nil, ErrResource
 			}
@@ -141,13 +148,6 @@ func prepareGeoScope(content []byte, raw *config.RawConfig, directory string) (*
 			} else {
 				asnReader = reader
 			}
-		default:
-			if _, err := validateGeoAsset(entry.Name, data); err != nil {
-				return nil, err
-			}
-		}
-		if err := os.WriteFile(filepath.Join(home, geoCanonicalNames[entry.Name]), data, 0400); err != nil {
-			return nil, ErrResource
 		}
 	}
 	geoSettingsMutex.Lock()

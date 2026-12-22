@@ -65,6 +65,7 @@ struct CoreControlTests {
     var blockedCommand: CoreControlRequest.Command?
     private var blocked: CheckedContinuation<CoreControlReply, any Error>?
     private var entryWaiter: CheckedContinuation<Void, Never>?
+    var globalOnNextPage = false
     var selected = "A"
     var mode: ProxyMode = .rule
     var persistence: RoutingPersistence?
@@ -78,6 +79,12 @@ struct CoreControlTests {
         }
         switch request.command {
         case .groups:
+            if globalOnNextPage, request.query?.isEmpty != false {
+                let first = (request.offset ?? 0) == 0
+                let group = ProxyGroupSummary(name: first ? "Choice" : "GLOBAL", type: "Selector",
+                                              selected: selected, selectable: true, memberCount: 2)
+                return CoreControlReply(groups: ProxyGroupPage(items: [group], total: 2, nextOffset: first ? 1 : nil))
+            }
             return CoreControlReply(groups: ProxyGroupPage(items: [
                 ProxyGroupSummary(name: request.query ?? "Choice", type: "Selector", selected: selected, selectable: true, memberCount: 2)
             ], total: 1))
@@ -99,6 +106,33 @@ struct CoreControlTests {
 struct NodeControllerTests {
     private func session() -> ProviderReport {
         ProviderReport(phase: .running, sessionID: UUID(), identity: TunnelIdentity(profileID: UUID(), revisionID: UUID()))
+    }
+
+    @Test func globalIsAvailableBeforePagingAndNotRepeated() async {
+        let driver = ControlledCore()
+        driver.mode = .global
+        driver.globalOnNextPage = true
+        let model = NodeController(driver: driver)
+        model.bind(session())
+        await model.reload()
+        #expect(model.groups.map(\.name) == ["GLOBAL", "Choice"])
+        #expect(model.nextGroupsOffset == 1)
+        await model.loadMoreGroups()
+        #expect(model.groups.map(\.name) == ["GLOBAL", "Choice"])
+        #expect(model.nextGroupsOffset == nil)
+        #expect(model.failure == nil)
+    }
+
+    @Test func ruleModePreservesConfigurationGroupOrder() async {
+        let driver = ControlledCore()
+        driver.mode = .rule
+        driver.globalOnNextPage = true
+        let model = NodeController(driver: driver)
+        model.bind(session())
+        await model.reload()
+        #expect(model.groups.map(\.name) == ["Choice"])
+        await model.loadMoreGroups()
+        #expect(model.groups.map(\.name) == ["Choice", "GLOBAL"])
     }
 
     @Test func loadingAndAcknowledgedModeComeFromDriver() async {

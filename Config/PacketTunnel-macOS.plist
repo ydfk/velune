@@ -4,10 +4,10 @@
 <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
 <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
-<key>CFBundlePackageType</key><string>SYSX</string>
+<key>CFBundlePackageType</key><string>XPC!</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>NetworkExtension</key><dict>
-<key>NEProviderClasses</key><dict><key>com.apple.networkextension.packet-tunnel</key><string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string></dict>
-<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>NSExtension</key><dict>
+<key>NSExtensionPointIdentifier</key><string>com.apple.networkextension.packet-tunnel</string>
+<key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string>
 </dict></dict></plist>

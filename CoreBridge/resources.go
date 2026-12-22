@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"sort"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/metacubex/mihomo/common/convert"
+	"github.com/metacubex/mihomo/component/trie"
 	"github.com/metacubex/mihomo/config"
 	"go.yaml.in/yaml/v3"
 )
@@ -67,7 +70,7 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 		sort.Strings(names)
 		for _, name := range names {
 			mapping := group.values[name]
-			kind, _ := mapping["type"].(string)
+			kind := normalizedStringField(mapping, "type")
 			if group.kind == "rule" {
 				if err := validateRuleResourceFormat(mapping); err != nil {
 					return plan, err
@@ -83,12 +86,10 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 			if group.kind == "proxy" {
 				request.MaximumSize = MaxConfigurationSize
 			}
-			if secret, ok := mapping["age-secret-key"]; ok && secret != "" {
+			if secret, ok := mapping["age-secret-key"].(string); ok && strings.TrimSpace(secret) != "" {
 				return plan, ErrResourceUnsupported
 			}
-			if proxy, ok := mapping["proxy"]; ok && proxy != "" && proxy != "DIRECT" {
-				return plan, ErrResourceUnsupported
-			}
+			// 外部资源统一在宿主准备阶段经系统网络拉取，编译时移除 proxy 字段并冻结为 inline。
 			if limit, exists := mapping["size-limit"]; exists {
 				n, err := strconv.ParseInt(strings.TrimSpace(toScalar(limit)), 10, 64)
 				if err != nil || n < 0 {
@@ -111,6 +112,12 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 						return plan, ErrResource
 					}
 					for key, values := range request.Headers {
+						// 忽略订阅里常见的无害传输头，其余危险头仍严格拒绝。
+						switch strings.ToLower(key) {
+						case "accept-encoding", "connection", "content-length", "if-none-match", "if-modified-since":
+							delete(request.Headers, key)
+							continue
+						}
 						if !validResourceHeader(key, values) {
 							return plan, ErrResource
 						}
@@ -141,6 +148,15 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 	}
 	plan.Resources = append(plan.Resources, geodata...)
 	return plan, nil
+}
+
+// normalizedStringField 提取字符串字段并做去空白与小写规范化，兼容 YAML 中留空导致的 nil 与大小写变体。
+func normalizedStringField(mapping map[string]any, key string) string {
+	value, ok := mapping[key].(string)
+	if !ok {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(value))
 }
 
 func toScalar(value any) string {
@@ -186,31 +202,126 @@ func validResourceHeader(key string, values []string) bool {
 	return http.CanonicalHeaderKey(key) != ""
 }
 
+func cleanRuleLine(raw string) string {
+	line := strings.TrimSpace(raw)
+	if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") || strings.HasPrefix(line, ";") {
+		return ""
+	}
+	if len(line) >= 2 && ((line[0] == '\'' && line[len(line)-1] == '\'') || (line[0] == '"' && line[len(line)-1] == '"')) {
+		line = strings.TrimSpace(line[1 : len(line)-1])
+	}
+	if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") || strings.HasPrefix(line, ";") {
+		return ""
+	}
+	return line
+}
+
+func parseTextRules(content []byte) ([]string, error) {
+	payload := []string{}
+	hasMeaningfulLine := false
+	for _, rawLine := range strings.Split(string(content), "\n") {
+		trimmed := strings.TrimSpace(rawLine)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, ";") {
+			continue
+		}
+		hasMeaningfulLine = true
+		line := cleanRuleLine(trimmed)
+		if line == "" {
+			continue
+		}
+		payload = append(payload, line)
+	}
+	if len(payload) > maxMRSRules {
+		return nil, ErrConfigurationLimit
+	}
+	if hasMeaningfulLine && len(payload) == 0 {
+		return nil, ErrResource
+	}
+	return payload, nil
+}
+
+func validateRuleEntries(values []string, behavior string) error {
+	for _, value := range values {
+		switch behavior {
+		case "ipcidr":
+			if _, err := netip.ParsePrefix(value); err != nil {
+				return ErrResource
+			}
+		case "domain":
+			if _, err := trie.ValidAndSplitDomain(value); err != nil {
+				return ErrResource
+			}
+		}
+	}
+	return nil
+}
+
 func resourcePayload(content []byte, kind string, mapping map[string]any) (any, error) {
-	if kind == "rule" && mapping["format"] == "mrs" {
-		behavior, _ := mapping["behavior"].(string)
+	// 兼容带 UTF-8 BOM 的订阅与规则文件。
+	content = bytes.TrimPrefix(content, []byte{0xEF, 0xBB, 0xBF})
+	format := normalizedStringField(mapping, "format")
+	behavior := normalizedStringField(mapping, "behavior")
+	if kind == "rule" && format == "mrs" {
 		return mrsResourcePayload(content, behavior)
 	}
 	if !utf8.Valid(content) || bytes.ContainsRune(content, 0) {
 		return nil, ErrResource
 	}
-	if kind == "rule" && mapping["format"] == "text" {
-		payload := []string{}
-		for _, line := range strings.Split(string(content), "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "//") {
-				payload = append(payload, line)
-			}
+	if kind == "rule" && format == "text" {
+		values, err := parseTextRules(content)
+		if err != nil {
+			return nil, err
 		}
-		if len(payload) == 0 || len(payload) > 100000 {
+		if err := validateRuleEntries(values, behavior); err != nil {
+			return nil, err
+		}
+		return values, nil
+	}
+	if kind == "proxy" {
+		var node yaml.Node
+		decoder := yaml.NewDecoder(bytes.NewReader(content))
+		if decoder.Decode(&node) == nil && len(node.Content) == 1 && node.Content[0].Kind == yaml.MappingNode {
+			if err := checkYAML(&node); err != nil {
+				return nil, err
+			}
+			var extra yaml.Node
+			if decoder.Decode(&extra) != io.EOF {
+				return nil, ErrResource
+			}
+			var payload struct {
+				Proxies []map[string]any `yaml:"proxies"`
+			}
+			if node.Decode(&payload) != nil || len(payload.Proxies) == 0 {
+				return nil, ErrResource
+			}
+			return payload.Proxies, nil
+		}
+		// 兼容 Base64 编码或明文节点 URI 列表格式的 proxy-provider。
+		if bytes.Contains(content, []byte("\n---")) || bytes.HasPrefix(bytes.TrimSpace(content), []byte("---")) {
 			return nil, ErrResource
 		}
-		return payload, nil
+		converted, err := convert.ConvertsV2Ray(content)
+		if err != nil || len(converted) == 0 || len(converted) > 4096 {
+			return nil, ErrResource
+		}
+		return converted, nil
 	}
+
 	var node yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
-	if decoder.Decode(&node) != nil || len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
-		return nil, ErrResource
+	if decoder.Decode(&node) != nil || len(node.Content) != 1 {
+		// 对未显式声明 format: text 的纯文本规则集做安全回退，拒绝多文档与锚点。
+		if bytes.Contains(content, []byte("---")) || bytes.ContainsRune(content, '&') {
+			return nil, ErrResource
+		}
+		values, err := parseTextRules(content)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateRuleEntries(values, behavior); err != nil {
+			return nil, err
+		}
+		return values, nil
 	}
 	if err := checkYAML(&node); err != nil {
 		return nil, err
@@ -219,42 +330,76 @@ func resourcePayload(content []byte, kind string, mapping map[string]any) (any, 
 	if decoder.Decode(&extra) != io.EOF {
 		return nil, ErrResource
 	}
-	if kind == "proxy" {
+
+	var rawValues []string
+	var explicitEmpty bool
+	switch node.Content[0].Kind {
+	case yaml.MappingNode:
 		var payload struct {
-			Proxies []map[string]any `yaml:"proxies"`
+			Payload []string `yaml:"payload"`
+			Rules   []string `yaml:"rules"`
 		}
-		if node.Decode(&payload) != nil || len(payload.Proxies) == 0 {
+		if node.Decode(&payload) != nil {
 			return nil, ErrResource
 		}
-		return payload.Proxies, nil
-	}
-	var payload struct {
-		Payload []string `yaml:"payload"`
-		Rules   []string `yaml:"rules"`
-	}
-	if node.Decode(&payload) != nil {
-		return nil, ErrResource
-	}
-	values := payload.Payload
-	if values == nil {
-		values = payload.Rules
-	}
-	if len(values) == 0 {
-		return nil, ErrResource
-	}
-	for _, value := range values {
-		if strings.TrimSpace(value) == "" {
+		if payload.Payload != nil {
+			rawValues = payload.Payload
+			explicitEmpty = len(rawValues) == 0
+		} else if payload.Rules != nil {
+			rawValues = payload.Rules
+			explicitEmpty = len(rawValues) == 0
+		} else {
 			return nil, ErrResource
 		}
+	case yaml.SequenceNode:
+		if node.Decode(&rawValues) != nil {
+			return nil, ErrResource
+		}
+		explicitEmpty = len(rawValues) == 0
+	default:
+		if bytes.Contains(content, []byte("---")) || bytes.ContainsRune(content, '&') {
+			return nil, ErrResource
+		}
+		values, err := parseTextRules(content)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateRuleEntries(values, behavior); err != nil {
+			return nil, err
+		}
+		return values, nil
 	}
-	return values, nil
+
+	cleaned := make([]string, 0, len(rawValues))
+	for _, value := range rawValues {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			if len(rawValues) == 1 {
+				return nil, ErrResource
+			}
+			continue
+		}
+		if item := cleanRuleLine(trimmed); item != "" {
+			cleaned = append(cleaned, item)
+		}
+	}
+	if len(cleaned) == 0 && !explicitEmpty {
+		return nil, ErrResource
+	}
+	if len(cleaned) > maxMRSRules {
+		return nil, ErrConfigurationLimit
+	}
+	if err := validateRuleEntries(cleaned, behavior); err != nil {
+		return nil, err
+	}
+	return cleaned, nil
 }
 
 // 校验只允许内嵌资源；外部资源必须先由宿主准备，避免解析期间出现隐式下载。
 func requirePreparedProviders(raw *config.RawConfig) error {
 	for _, group := range []map[string]map[string]any{raw.ProxyProvider, raw.RuleProvider} {
 		for _, mapping := range group {
-			if mapping["type"] != "inline" {
+			if normalizedStringField(mapping, "type") != "inline" {
 				return ErrProviderPrototype
 			}
 		}
