@@ -58,7 +58,11 @@ private struct SnapshotPointer: Codable {
 }
 
 public enum SnapshotReader {
-    public static let maximumSize = 4 * 1024 * 1024
+    #if os(macOS)
+    public static let maximumSize = 64 * 1024 * 1024
+    #else
+    public static let maximumSize = 32 * 1024 * 1024
+    #endif
 
     public static func active(in container: URL) throws -> RuntimeSnapshot {
         let pointer = container.appendingPathComponent("active-snapshot.json")
@@ -88,24 +92,26 @@ public enum SnapshotReader {
     public static func configuration(for revisionID: UUID, in container: URL) throws -> SnapshotConfiguration {
         let read = try readRevision(revisionID, in: container, includeResources: false)
         let snapshot = read.snapshot
+        let allowed = RuntimeResourceStager.requiredFilenames(in: snapshot.yaml)
         return SnapshotConfiguration(
             profileID: snapshot.profileID,
             revisionID: snapshot.revisionID,
             yaml: snapshot.yaml,
             sourceRevisionID: snapshot.sourceRevisionID,
-            runtimeResources: read.locations.filter { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
+            runtimeResources: read.locations.filter { allowed.contains($0.filename) }
         )
     }
 
     private static func configuration(fromPointer pointer: URL, in container: URL) throws -> SnapshotConfiguration {
         let read = try readPointer(pointer, in: container, includeResources: false)
         let snapshot = read.snapshot
+        let allowed = RuntimeResourceStager.requiredFilenames(in: snapshot.yaml)
         return SnapshotConfiguration(
             profileID: snapshot.profileID,
             revisionID: snapshot.revisionID,
             yaml: snapshot.yaml,
             sourceRevisionID: snapshot.sourceRevisionID,
-            runtimeResources: read.locations.filter { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
+            runtimeResources: read.locations.filter { allowed.contains($0.filename) }
         )
     }
 

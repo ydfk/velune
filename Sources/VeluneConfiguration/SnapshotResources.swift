@@ -17,9 +17,15 @@ struct SnapshotResourceManifest: Codable, Equatable {
 }
 
 enum SnapshotResources {
-    static let maximumCount = 64
-    static let maximumFileSize = 16 * 1024 * 1024
-    static let maximumTotalSize = 64 * 1024 * 1024
+    #if os(macOS)
+    static let maximumCount = 512
+    static let maximumFileSize = 128 * 1024 * 1024
+    static let maximumTotalSize = 512 * 1024 * 1024
+    #else
+    static let maximumCount = 256
+    static let maximumFileSize = 64 * 1024 * 1024
+    static let maximumTotalSize = 256 * 1024 * 1024
+    #endif
 
     // 文件名由资源标识的 SHA-256 生成，不把订阅路径或 provider 名称当作本机路径。
     static func accepts(_ filename: String) -> Bool {

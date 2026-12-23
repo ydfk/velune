@@ -21,9 +21,9 @@ struct LocalResourceRequirementTests {
     @Test func duplicateDeclarationsAndPlatformSizeLimitsAreRejected() throws {
         #expect(throws: LocalResourceAttachmentError.invalidContent) { try LocalResourceRequirement.validate([requirement(),requirement()]) }
         #expect(throws: LocalResourceAttachmentError.invalidContent) { try requirement(maximum: 0).validate() }
-        #expect(throws: LocalResourceAttachmentError.invalidContent) { try requirement(maximum: 4 * 1024 * 1024 + 1, kind: .proxy).validate() }
-        #expect(throws: LocalResourceAttachmentError.invalidContent) { try requirement(maximum: 16 * 1024 * 1024 + 1).validate() }
-        #expect(throws: LocalResourceAttachmentError.invalidContent) { try LocalResourceRequirement.validate((0..<65).map { requirement(id: $0) }) }
+        #expect(throws: LocalResourceAttachmentError.invalidContent) { try requirement(maximum: SnapshotReader.maximumSize + 1, kind: .proxy).validate() }
+        #expect(throws: LocalResourceAttachmentError.invalidContent) { try requirement(maximum: SnapshotResources.maximumFileSize + 1).validate() }
+        #expect(throws: LocalResourceAttachmentError.invalidContent) { try LocalResourceRequirement.validate((0...SnapshotResources.maximumCount).map { requirement(id: $0) }) }
     }
     @Test func explicitIdentifiersMatchRequiredPathsAndMissingOrExtraInputFails() throws {
         let requirements = [requirement(),requirement(id: 2,path: "other.yaml")]

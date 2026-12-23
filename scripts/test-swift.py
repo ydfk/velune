@@ -40,15 +40,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(200, CONTENT, {"ETag": '"v1"'})
             elif path == "/huge-declared":
                 self.send_response(200)
-                self.send_header("Content-Length", str(4 * 1024 * 1024 + 1))
+                self.send_header("Content-Length", str(16 * 1024 * 1024 + 1))
                 self.end_headers()
-                for _ in range(64):
+                for _ in range(256):
                     self.wfile.write(b"x" * 65536)
                 self.wfile.write(b"x")
             elif path == "/huge-stream":
                 self.send_response(200)
                 self.end_headers()
-                for _ in range(65):
+                for _ in range(257):
                     self.wfile.write(b"x" * 65536)
                     self.wfile.flush()
             elif path == "/error":

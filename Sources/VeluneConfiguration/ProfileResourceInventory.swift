@@ -39,11 +39,11 @@ public struct ResourceDescriptor: Codable, Equatable, Identifiable, Sendable {
 
 }
 public struct ResourceMetadataCatalog: Codable, Equatable, Sendable {
-    public static let maximumBytes = 256 * 1024
+    public static let maximumBytes = 2 * 1024 * 1024
     public let schemaVersion: Int
     public let providers: [ResourceDescriptor]
     public func validate(prepared: Bool) throws {
-        guard schemaVersion == 1, providers.count <= 64, Set(providers.map(\.id)).count == providers.count,
+        guard schemaVersion == 1, providers.count <= SnapshotResources.maximumCount, Set(providers.map(\.id)).count == providers.count,
               providers.allSatisfy({ $0.isValid && $0.matchesPreparation(prepared) }) else { throw PreparationCacheError.invalidEntry }
     }
 }
@@ -70,7 +70,7 @@ public struct ProfileResourceInventory: Equatable, Sendable {
         self.preparedAt = preparedAt; self.preparedYAMLDigest = preparedYAMLDigest; self.entries = entries
     }
     public func validate() throws {
-        guard entries.count <= 64, Set(entries.map(\.id)).count == entries.count,
+        guard entries.count <= SnapshotResources.maximumCount, Set(entries.map(\.id)).count == entries.count,
               (preparedRevisionID == nil) == (preparedAt == nil), (preparedAt == nil) == (preparedYAMLDigest == nil),
               preparedYAMLDigest.map(Self.validDigest) != false,
               preparedAt.map({ $0 >= Date(timeIntervalSince1970: 0) && $0 <= Date.distantFuture }) != false else { throw PreparationCacheError.invalidEntry }

@@ -12,15 +12,43 @@ public struct SnapshotResourceLocation: Sendable, Equatable {
     }
 }
 
-// 只暂存 Geo 数据库；provider 已冻结成 inline，扩展不同时读入全部原始资源。
+// 暂存 Geo 数据库与 velune-staged-rules 哈希绑定的大型规则文件；扩展按需流式校验复制。
 public enum RuntimeResourceStager {
     public static let geodataFilenames: Set<String> = Set(["geoip", "geosite", "mmdb", "asn"].map {
         SnapshotReader.digest(Data(("geodata\0" + $0).utf8)) + ".dat"
     })
 
-    public static func stage(_ resources: [SnapshotResource], in directory: URL) throws {
+    /// 从编译后的 YAML 中提取全部需暂存的受控文件名（Geo 数据库 + velune-staged-rules 绑定文件）。
+    public static func requiredFilenames(in yaml: Data) -> Set<String> {
+        var result = geodataFilenames
+        guard !yaml.isEmpty,
+              let text = String(data: yaml, encoding: .utf8),
+              let markerRange = text.range(of: "velune-staged-rules:") else {
+            return result
+        }
+        let tail = text[markerRange.upperBound...]
+        for rawLine in tail.split(separator: "\n", omittingEmptySubsequences: false) {
+            // 遇到新的顶层 YAML 键时结束读取清单段落。
+            if let first = rawLine.first, first != " ", first != "\t", first != "-" {
+                break
+            }
+            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("filename:") else { continue }
+            var value = trimmed.dropFirst("filename:".count).trimmingCharacters(in: .whitespaces)
+            if value.count >= 2,
+               (value.first == "'" && value.last == "'") || (value.first == "\"" && value.last == "\"") {
+                value = String(value.dropFirst().dropLast())
+            }
+            if SnapshotResources.accepts(value) {
+                result.insert(value)
+            }
+        }
+        return result
+    }
+
+    public static func stage(_ resources: [SnapshotResource], in directory: URL, allowedFilenames: Set<String> = geodataFilenames) throws {
         _ = try SnapshotResources.manifests(for: resources)
-        let selected = resources.filter { geodataFilenames.contains($0.filename) }
+        let selected = resources.filter { allowedFilenames.contains($0.filename) }
         guard !selected.isEmpty else { return }
         let target = try resourceDirectory(in: directory)
         for resource in selected {
@@ -35,9 +63,9 @@ public enum RuntimeResourceStager {
         }
     }
 
-    public static func stage(_ locations: [SnapshotResourceLocation], in directory: URL) throws {
-        let selected = locations.filter { geodataFilenames.contains($0.filename) }
-        guard selected.count <= 4, Set(selected.map(\.filename)).count == selected.count else { throw SnapshotError.invalidManifest }
+    public static func stage(_ locations: [SnapshotResourceLocation], in directory: URL, allowedFilenames: Set<String> = geodataFilenames) throws {
+        let selected = locations.filter { allowedFilenames.contains($0.filename) }
+        guard selected.count <= SnapshotResources.maximumCount, Set(selected.map(\.filename)).count == selected.count else { throw SnapshotError.invalidManifest }
         guard !selected.isEmpty else { return }
         let target = try resourceDirectory(in: directory)
         for location in selected {

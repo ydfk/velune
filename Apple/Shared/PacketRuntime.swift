@@ -42,15 +42,16 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
          resources: [SnapshotResource] = [], resourceLocations: [SnapshotResourceLocation] = [],
          localProxy: Bool = false,
          progress: @escaping (TunnelStartupTrace.Stage) -> Void = { _ in }) throws {
-        guard !configuration.isEmpty, configuration.count <= 4 * 1024 * 1024 else { throw PacketRuntimeError.invalidConfiguration }
-        let memoryGeo = resources.contains { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
-        let locatedGeo = resourceLocations.contains { RuntimeResourceStager.geodataFilenames.contains($0.filename) }
+        guard !configuration.isEmpty, configuration.count <= SnapshotReader.maximumSize else { throw PacketRuntimeError.invalidConfiguration }
+        let required = RuntimeResourceStager.requiredFilenames(in: configuration)
+        let memoryGeo = resources.contains { required.contains($0.filename) }
+        let locatedGeo = resourceLocations.contains { required.contains($0.filename) }
         guard !memoryGeo || !locatedGeo else { throw PacketRuntimeError.invalidConfiguration }
         let owned = memoryGeo || locatedGeo ? directory.appendingPathComponent("geo-runtime-" + UUID().uuidString) : nil
         let workspace = owned ?? directory
         do {
-            if memoryGeo { try RuntimeResourceStager.stage(resources, in: workspace) }
-            if locatedGeo { try RuntimeResourceStager.stage(resourceLocations, in: workspace) }
+            if memoryGeo { try RuntimeResourceStager.stage(resources, in: workspace, allowedFilenames: required) }
+            if locatedGeo { try RuntimeResourceStager.stage(resourceLocations, in: workspace, allowedFilenames: required) }
             // Go 只在本次同步调用期间使用回调，不跨越句柄生命周期。
             let observer = Unmanaged.passRetained(StartupObserver(progress))
             defer { observer.release() }

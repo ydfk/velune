@@ -9,6 +9,7 @@ struct MacCoreWorkerExecutor: CoreOperationExecuting {
         let yamlBase64: String?
         let reportBase64: String?
         let issueBase64: String?
+        let diagnosticBase64: String?
     }
 
     private let workerURL: URL?
@@ -50,9 +51,21 @@ struct MacCoreWorkerExecutor: CoreOperationExecuting {
         }
         switch envelope.status {
         case -3: throw CoreProfileValidationError.busy
-        case -7: throw ResourcePreparationError.limitExceeded
+        case -7:
+            if let diagB64 = envelope.diagnosticBase64,
+               let diagData = Data(base64Encoded: diagB64),
+               let diag = try? JSONDecoder().decode(CoreResourceDiagnostic.self, from: diagData) {
+                throw ResourcePreparationError.detailedLimitExceeded(diag.localizedMessage)
+            }
+            throw ResourcePreparationError.limitExceeded
         case -8: throw ResourcePreparationError.unsupported
-        case -9: throw ResourcePreparationError.invalidResource
+        case -9:
+            if let diagB64 = envelope.diagnosticBase64,
+               let diagData = Data(base64Encoded: diagB64),
+               let diag = try? JSONDecoder().decode(CoreResourceDiagnostic.self, from: diagData) {
+                throw ResourcePreparationError.detailedInvalidResource(diag.localizedMessage)
+            }
+            throw ResourcePreparationError.invalidResource
         case -10: throw ResourcePreparationError.geodataRequired
         default:
             if let issueB64 = envelope.issueBase64,
@@ -67,7 +80,7 @@ struct MacCoreWorkerExecutor: CoreOperationExecuting {
     func buildNodeCatalog(yaml: Data, resources: [SnapshotResource], workspace: URL) async throws -> Data {
         guard let workerURL else { return try await fallback.buildNodeCatalog(yaml: yaml, resources: resources, workspace: workspace) }
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try RuntimeResourceStager.stage(resources, in: workspace)
+        try RuntimeResourceStager.stage(resources, in: workspace, allowedFilenames: RuntimeResourceStager.requiredFilenames(in: yaml))
         let (code, output) = try await run(workerURL, arguments: ["build-catalog", workspace.path], input: yaml)
         if code == 7 { throw ResourcePreparationError.limitExceeded }
         if code == 3 { throw CoreProfileValidationError.busy }
@@ -91,7 +104,7 @@ struct MacCoreWorkerExecutor: CoreOperationExecuting {
         return output
     }
 
-    private func run(_ executable: URL, arguments: [String], input: Data, timeoutSeconds: Double = 30) async throws -> (Int32, Data) {
+    private func run(_ executable: URL, arguments: [String], input: Data, timeoutSeconds: Double = 90) async throws -> (Int32, Data) {
         try Task.checkCancellation()
         let process = Process()
         process.executableURL = executable

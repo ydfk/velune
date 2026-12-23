@@ -6,7 +6,7 @@ public enum LocalResourceFileError: Error { case invalidFile, exceedsLimit }
 // 只读取用户明确选择的常规文件；有界复制后关闭访问，不保留外部书签或路径。
 public enum LocalResourceFileReader {
     public static func read(_ url: URL, maximumBytes: Int) throws -> Data {
-        guard maximumBytes > 0, maximumBytes <= 16 * 1024 * 1024,
+        guard maximumBytes > 0, maximumBytes <= SnapshotResources.maximumFileSize,
               url.isFileURL, url.host == nil || url.host == "" || url.host?.lowercased() == "localhost" else { throw LocalResourceFileError.invalidFile }
         try Task.checkCancellation()
         let access = url.startAccessingSecurityScopedResource()

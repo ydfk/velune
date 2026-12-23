@@ -9,8 +9,8 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
-const maxGeoProtoFields = 8 * 1024 * 1024
-const maxGeoRecords = 2 * 1024 * 1024
+const maxGeoProtoFields = 16 * 1024 * 1024
+const maxGeoRecords = 4 * 1024 * 1024
 
 type geoProtoField struct {
 	number protowire.Number

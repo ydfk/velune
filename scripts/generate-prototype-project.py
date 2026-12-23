@@ -205,6 +205,27 @@ def generate():
                 dependencies.append(widget_dependency)
             phases.append(add(name+"embed", f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({copy_file}); name = "Embed Tunnel Extension"; {destination} runOnlyForDeploymentPostprocessing = 0;'))
             dependencies.append(add(name+"dependency", f'isa = PBXTargetDependency; target = {uid(extension)};'))
+            geo_files = ["GeoIP.dat", "GeoIP.dat.sha256", "GeoSite.dat", "GeoSite.dat.sha256", "Country.mmdb", "Country.mmdb.sha256", "ASN.mmdb", "ASN.mmdb.sha256"]
+            geo_inputs = [f'"$(SRCROOT)/artifacts/geo-baseline/{f}"' for f in geo_files if (ROOT / "artifacts" / "geo-baseline" / f).is_file()]
+            geo_outputs = [f'"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GeoBaseline/{f}"' for f in geo_files if (ROOT / "artifacts" / "geo-baseline" / f).is_file()]
+            geo_script = (
+                'set -e\\n'
+                'SRC=\\"${SRCROOT}/artifacts/geo-baseline\\"\\n'
+                'DST=\\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GeoBaseline\\"\\n'
+                'if [ -d \\"$SRC\\" ]; then\\n'
+                '  mkdir -p \\"$DST\\"\\n'
+                '  for f in GeoIP.dat GeoSite.dat Country.mmdb ASN.mmdb; do\\n'
+                '    if [ -f \\"$SRC/$f\\" ] && [ -f \\"$SRC/$f.sha256\\" ]; then\\n'
+                '      cp -f \\"$SRC/$f\\" \\"$DST/$f\\"\\n'
+                '      cp -f \\"$SRC/$f.sha256\\" \\"$DST/$f.sha256\\"\\n'
+                '    fi\\n'
+                '  done\\n'
+                'fi\\n'
+            )
+            phases.append(add(
+                name+"embedGeoBaseline",
+                f'isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 0; buildActionMask = 2147483647; files = (); inputPaths = ({",".join(geo_inputs)}); name = "Embed GeoBaseline"; outputPaths = ({",".join(geo_outputs)}); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "{geo_script}";'
+            ))
         target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({",".join(phases)}); buildRules = (); dependencies = ({",".join(dependencies)}); name = "{name}"; productName = "{name}"; productReference = {product}; productType = "{product_type}";')
         targets.append(target)
         schemes.append((name, target, product_path))

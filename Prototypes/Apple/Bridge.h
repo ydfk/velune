@@ -20,6 +20,7 @@ int32_t VelunePlanResources(const char *content, int32_t length, char *output, i
 int32_t VelunePlanResourcesWithInputs(const char *content, int32_t length, const char *directory, char *output, int32_t capacity);
 int32_t VeluneCompileResources(const char *content, int32_t length, const char *directory, char *output, int32_t capacity);
 int32_t VeluneCompileResourcesForTarget(const char *content, int32_t length, const char *directory, const char *target, char *output, int32_t capacity, char *reportOutput, int32_t reportCapacity, int32_t *reportLength);
+int32_t VeluneLastResourceDiagnostic(char *output, int32_t capacity);
 
 int32_t VeluneRuntimeCommand(uint64_t handle, const char *content, int32_t length, char *output, int32_t capacity);
 

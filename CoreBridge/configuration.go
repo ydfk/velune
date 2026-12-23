@@ -19,8 +19,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const MaxConfigurationSize = 4 * 1024 * 1024
-
 var ErrConfiguration = errors.New("configuration invalid")
 var ErrConfigurationLimit = errors.New("configuration exceeds resource limits")
 var ErrGeodataRequired = errors.New("geodata requires explicit resource preparation")
@@ -28,11 +26,12 @@ var ErrProviderPrototype = errors.New("provider resources require the resource p
 
 // 检查展开后的 YAML 成本，保留常见锚点用法，同时拒绝循环和过度展开。
 func checkYAML(root *yaml.Node) error {
-	budget := 100000
+	budget := 2000000
 	var visit func(*yaml.Node, int) error
 	visit = func(node *yaml.Node, depth int) error {
 		budget--
 		if budget < 0 || depth > 64 {
+			setLastResourceDiagnostic("yaml", "config", "", "yamlNodeBudgetExceeded", 2000000, 2000000)
 			return ErrConfigurationLimit
 		}
 		if node.Alias != nil {
@@ -148,8 +147,12 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	// 资源准备后转换为内嵌载荷，校验过程不触发 provider 下载。
-	if err := requirePreparedProviders(raw); err != nil {
+	stagedRules, err := inputs.stagedRules()
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	// 资源准备后转换为内嵌载荷或受控暂存规则文件，校验过程不触发 provider 下载。
+	if err := requirePreparedProviders(raw, stagedRules); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	if len(raw.Listeners) != 0 || len(raw.Tunnels) != 0 || raw.IPTables.Enable {
@@ -215,11 +218,33 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 	if err != nil {
 		return nil, scope, nil, nil, ErrConfiguration
 	}
+	stagedByName := stagedRules.byName()
 	for name, mapping := range raw.RuleProvider {
+		provider := parsed.RuleProviders[name]
+		if entry, isStaged := stagedByName[name]; isStaged {
+			if provider == nil {
+				setLastResourceDiagnostic("validate", "rule", name, "stagedRuleProviderMissing", 0, entry.RuleCount)
+				closeConfiguration(parsed)
+				return nil, scope, nil, nil, ErrResource
+			}
+			// config.ParseRawConfig 不会主动调用文件型 provider 的 Initial()，在此显式加载并核对条数。
+			if provider.Count() == 0 && entry.RuleCount > 0 {
+				if err := provider.Initial(); err != nil {
+					setLastResourceDiagnostic("validate", "rule", name, "stagedRuleInitialFailed", 0, entry.RuleCount)
+					closeConfiguration(parsed)
+					return nil, scope, nil, nil, ErrResource
+				}
+			}
+			if entry.RuleCount > 0 && (provider.Count() == 0 || provider.Count() > entry.RuleCount) {
+				setLastResourceDiagnostic("validate", "rule", name, "stagedRuleCountMismatch", provider.Count(), entry.RuleCount)
+				closeConfiguration(parsed)
+				return nil, scope, nil, nil, ErrResource
+			}
+			continue
+		}
 		// 不再为核对条数重新编码并解析整份规则集。
 		// domain/ipcidr 允许 Mihomo 去重或合并相邻 CIDR；classical 保持严格条数校验以拦截被静默忽略的未知规则。
 		count, ok := payloadCount(mapping["payload"])
-		provider := parsed.RuleProviders[name]
 		behavior := normalizedStringField(mapping, "behavior")
 		countInvalid := false
 		if behavior == "classical" {
@@ -228,6 +253,11 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 			countInvalid = provider == nil || (count > 0 && (provider.Count() == 0 || provider.Count() > count))
 		}
 		if !ok || countInvalid {
+			actual := 0
+			if provider != nil {
+				actual = provider.Count()
+			}
+			setLastResourceDiagnostic("validate", "rule", name, "ruleCountMismatch", actual, count)
 			closeConfiguration(parsed)
 			return nil, scope, nil, nil, ErrResource
 		}

@@ -127,12 +127,13 @@ struct LocalResourceAttachmentTests {
     @Test func realResourceCountFileAndAggregateBudgetsAreEnforcedBeforeWriting() async throws {
         let root = root(); defer { try? FileManager.default.removeItem(at: root) }
         let store = LocalResourceAttachmentStore(root: root), binding = try binding()
-        let tooMany = (0..<65).map { SnapshotResource(filename: String(format: "%064x", $0) + ".dat", content: Data([1])) }
+        let tooMany = (0...SnapshotResources.maximumCount).map { SnapshotResource(filename: String(format: "%064x", $0) + ".dat", content: Data([1])) }
         await #expect(throws: LocalResourceAttachmentError.invalidContent) { try await store.save(tooMany, for: binding, replacing: nil) }
-        let large = Data(repeating: 1, count: 16 * 1024 * 1024)
+        let large = Data(repeating: 1, count: SnapshotResources.maximumFileSize)
         let overFile = SnapshotResource(filename: resource().filename, content: large + Data([1]))
         await #expect(throws: LocalResourceAttachmentError.invalidContent) { try await store.save([overFile], for: binding, replacing: nil) }
-        let overTotal = (0..<5).map { SnapshotResource(filename: String(format: "%064x", $0) + ".dat", content: large) }
+        let countForOverTotal = SnapshotResources.maximumTotalSize / SnapshotResources.maximumFileSize + 1
+        let overTotal = (0..<countForOverTotal).map { SnapshotResource(filename: String(format: "%064x", $0) + ".dat", content: large) }
         await #expect(throws: LocalResourceAttachmentError.invalidContent) { try await store.save(overTotal, for: binding, replacing: nil) }
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }

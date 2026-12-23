@@ -25,7 +25,7 @@ public struct LocalResourceRequirement: Codable, Equatable, Identifiable, Sendab
         }
     }
     public static func validate(_ requirements: [Self]) throws {
-        guard requirements.count <= 64, Set(requirements.map(\.id)).count == requirements.count else { throw LocalResourceAttachmentError.invalidContent }
+        guard requirements.count <= SnapshotResources.maximumCount, Set(requirements.map(\.id)).count == requirements.count else { throw LocalResourceAttachmentError.invalidContent }
         for requirement in requirements { try requirement.validate() }
     }
     // 只按明确的资源标识匹配；同一规范路径的声明必须使用相同字节，不能静默改变 file 语义。
@@ -85,7 +85,7 @@ public struct LocalResourceInventory: Equatable, Sendable {
     public func validate() throws {
         try state.binding.validate(); try LocalResourceRequirement.validate(requirements)
         guard (state.matchingRevisionID == nil ? state.files.isEmpty : state.matchingRevisionID == state.storedRevisionID),
-              state.files.count <= 64, Set(state.files.map(\.resourceID)).count == state.files.count,
+              state.files.count <= SnapshotResources.maximumCount, Set(state.files.map(\.resourceID)).count == state.files.count,
               (preparedRevisionID == nil) == (preparedAt == nil), preparedAt.map({ $0.timeIntervalSince1970.isFinite }) != false,
               preparedAt == nil || requirements.isEmpty || (state.matchingRevisionID != nil && missing.isEmpty) else { throw LocalResourceAttachmentError.invalidContent }
         var total = 0
@@ -93,7 +93,7 @@ public struct LocalResourceInventory: Equatable, Sendable {
         for file in state.files {
             guard let requirement = requirements.first(where: { $0.id == file.resourceID }),
                   file.byteCount > 0, file.byteCount <= requirements.reduce(requirement.maximumSize, { $1.relativePath == requirement.relativePath ? min($0, $1.maximumSize) : $0 }),
-                  file.byteCount <= 64 * 1024 * 1024 - total, file.digest.utf8.count == 64,
+                  file.byteCount <= SnapshotResources.maximumTotalSize - total, file.digest.utf8.count == 64,
                   file.digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw LocalResourceAttachmentError.invalidContent }
             if let other = paths[requirement.relativePath], other.digest != file.digest || other.byteCount != file.byteCount { throw LocalResourceAttachmentError.invalidContent }
             paths[requirement.relativePath] = file; total += file.byteCount

@@ -50,7 +50,7 @@ func (g *geoRuleCollector) parse(kind, payload, target string, params []string, 
 	g.depth++
 	g.calls++
 	defer func() { g.depth-- }()
-	if g.depth > 64 || g.calls > 100000 {
+	if g.depth > 64 || g.calls > 1000000 {
 		return nil, ErrConfigurationLimit
 	}
 	if kind == "AND" || kind == "OR" || kind == "NOT" || kind == "SUB-RULE" {
@@ -63,7 +63,7 @@ func (g *geoRuleCollector) parse(kind, payload, target string, params []string, 
 			if c == ')' {
 				depth--
 			}
-			if depth > 64 || count > 100000 {
+			if depth > 64 || count > 1000000 {
 				return nil, ErrConfigurationLimit
 			}
 		}
@@ -97,9 +97,14 @@ func (g *geoRuleCollector) rule(value string, target bool) error {
 
 // 只解码 Geo 相关字段，避免把冻结的节点与规则载荷再复制进通用字典。
 type geoInputs struct {
-	DNS      any       `yaml:"dns"`
-	Sniffer  any       `yaml:"sniffer"`
-	Manifest yaml.Node `yaml:"velune-geodata"`
+	DNS         any       `yaml:"dns"`
+	Sniffer     any       `yaml:"sniffer"`
+	Manifest    yaml.Node `yaml:"velune-geodata"`
+	StagedRules yaml.Node `yaml:"velune-staged-rules"`
+}
+
+func (inputs geoInputs) stagedRules() (*stagedRulesManifest, error) {
+	return parseStagedRulesManifestNode(inputs.StagedRules)
 }
 
 func geoNeededNames(inputs geoInputs, raw *config.RawConfig) ([]string, error) {

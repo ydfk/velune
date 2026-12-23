@@ -52,6 +52,7 @@ public enum SubscriptionDownloadError: Error, Equatable {
 public struct SubscriptionDownloader: SubscriptionFetching, ResourceFetching {
     public static let defaultUserAgent = "clash.meta/1.19.34"
     public static let fallbackUserAgent = "clash-verge/v2.2.3"
+    public static let maximumSubscriptionSize = 16 * 1024 * 1024
     fileprivate static let defaultAccept = "*/*"
 
     private let configuration: @Sendable () -> URLSessionConfiguration
@@ -269,7 +270,7 @@ private final class DownloadRequest: NSObject, URLSessionDataDelegate, @unchecke
         url: URL,
         etag: String?,
         configuration: URLSessionConfiguration,
-        maximumSize: Int = SnapshotReader.maximumSize,
+        maximumSize: Int = SubscriptionDownloader.maximumSubscriptionSize,
         headers: [String: [String]] = [:],
         userAgent: String = SubscriptionDownloader.defaultUserAgent,
         requestTimeout: TimeInterval = 45,

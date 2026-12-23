@@ -102,30 +102,44 @@ struct ResourceDownloadError: Error, Equatable, Sendable, DeferredResourceFailur
 /// 为常见公共 GitHub Raw / MetaCubeX Geo 默认地址生成官方 jsDelivr 镜像回退列表。
 /// 携带自定义请求头时绝不启用镜像，防止向第三方 CDN 转发敏感认证头。
 enum ResourceFallbackURLs {
-    static func candidates(kind: String, name: String, sourceURL: String, headers: [String: [String]]) -> [URL] {
+    static func candidates(
+        kind: String,
+        name: String,
+        sourceURL: String,
+        headers: [String: [String]],
+        preferLocalGeoMirrors: Bool = false
+    ) -> [URL] {
         let trimmed = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let original = URL(string: trimmed) else { return [] }
         guard headers.isEmpty else { return [original] }
 
-        var urls: [URL] = [original]
-        var seen = Set<String>([original.absoluteString])
+        var urls: [URL] = []
+        var seen = Set<String>()
         func append(_ raw: String) {
             guard let url = URL(string: raw), seen.insert(url.absoluteString).inserted else { return }
             urls.append(url)
         }
 
         if kind == "geodata" {
-            // 无论默认源还是订阅自定义 geox-url，均在主地址后追加国内可达的 MetaCubeX 公共镜像（不转发自定义请求头）。
-            for mirror in GeoBaselineStore.publicMirrorURLs(for: name, preferredFilename: original.lastPathComponent) {
-                append(mirror.absoluteString)
+            let mirrors = GeoBaselineStore.publicMirrorURLs(for: name, preferredFilename: original.lastPathComponent)
+            if preferLocalGeoMirrors {
+                // 默认优先使用国内高可达 CDN 镜像，避免无缓存时先卡在境外或自建自定义 geox-url 上。
+                for mirror in mirrors { append(mirror.absoluteString) }
+                append(original.absoluteString)
+            } else {
+                append(original.absoluteString)
+                for mirror in mirrors { append(mirror.absoluteString) }
             }
             return urls
         }
 
+        append(original.absoluteString)
         if let githubMirrorPath = githubRawMirrorPath(for: original) {
             for mirrorHost in ["testingcf.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net", "cdn.jsdelivr.net"] {
                 append("https://\(mirrorHost)/gh/\(githubMirrorPath)")
             }
+            append("https://gh-proxy.com/\(original.absoluteString)")
+            append("https://ghfast.top/\(original.absoluteString)")
             return urls
         }
         if let host = original.host?.lowercased(),
@@ -140,6 +154,8 @@ enum ResourceFallbackURLs {
             for mirror in releaseMirrors {
                 append(mirror)
             }
+            append("https://gh-proxy.com/\(original.absoluteString)")
+            append("https://ghfast.top/\(original.absoluteString)")
         }
         return urls
     }
@@ -201,8 +217,60 @@ enum ResourceFallbackURLs {
     }
 }
 
+/// 脱敏后的 CoreBridge 资源诊断摘要（绝不包含订阅 URL、本机路径或凭据）。
+struct CoreResourceDiagnostic: Decodable, Sendable, Equatable {
+    let schemaVersion: Int
+    let stage: String
+    let kind: String
+    let name: String
+    let reason: String
+    let actual: Int
+    let limit: Int
+
+    var localizedMessage: String {
+        let kindLabel: String
+        switch kind {
+        case "proxy": kindLabel = "节点资源"
+        case "rule": kindLabel = "规则资源"
+        case "geodata": kindLabel = "Geo 数据库"
+        default: kindLabel = "配置"
+        }
+        let target = name.isEmpty ? kindLabel : "\(kindLabel)「\(name)」"
+        let byteReasons: Set<String> = [
+            "compiledYAMLSizeExceeded", "totalResourceSizeExceeded",
+            "expandedRuleSizeExceeded", "mrsDecodedSizeExceeded", "mrsExpandedSizeExceeded"
+        ]
+        if byteReasons.contains(reason), actual > 0, limit > 0 {
+            let actualText = Int64(actual).formatted(.byteCount(style: .binary))
+            let limitText = Int64(limit).formatted(.byteCount(style: .binary))
+            return "\(target)超出容量上限（当前 \(actualText)，上限 \(limitText)）。"
+        }
+        if reason == "providerCountExceeded" || reason == "resourceCountExceeded", limit > 0 {
+            return "\(target)数量超出上限（当前 \(actual) 项，上限 \(limit) 项）。"
+        }
+        if reason == "mrsRuleCountExceeded", limit > 0 {
+            return "\(target)规则条数超出上限（当前 \(actual) 条，上限 \(limit) 条）。"
+        }
+        if reason == "yamlNodeBudgetExceeded" {
+            return "\(target)展开后的结构节点过多（超出解析预算 \(limit)）。"
+        }
+        if reason == "geoDigestMismatch" || reason == "ruleDigestMismatch" {
+            return "\(target)文件校验不一致，请重新准备资源。"
+        }
+        if reason == "geoBinaryInvalid" || reason == "invalidMRS" || reason == "invalidMRSHeader" || reason == "invalidMRSZstd" || reason == "invalidResourcePayload" {
+            return "\(target)格式或内容无法通过检查。"
+        }
+        if !name.isEmpty {
+            return "\(target)准备失败（\(reason)）。"
+        }
+        return "配置与资源超过当前容量限制（\(reason)）。"
+    }
+}
+
 enum ResourcePreparationError: Error, LocalizedError {
     case unsupported, geodataRequired, missingAttachment, invalidResource, limitExceeded
+    case detailedLimitExceeded(String)
+    case detailedInvalidResource(String)
 
     var errorDescription: String? {
         switch self {
@@ -211,6 +279,8 @@ enum ResourcePreparationError: Error, LocalizedError {
         case .missingAttachment: return "配置引用了本地资源，请同时导入对应的资源文件。"
         case .invalidResource: return "资源无法通过检查，已保留原来的配置。"
         case .limitExceeded: return "配置与资源超过当前容量限制，请减少资源后重试。"
+        case .detailedLimitExceeded(let detail): return detail
+        case .detailedInvalidResource(let detail): return detail
         }
     }
 }
@@ -390,9 +460,10 @@ actor CoreConfigurationPreparer {
                 guard let request = representative[key] else { return }
                 group.addTask { [fetcher, geoBaseline] in
                     try Task.checkCancellation()
-                    // 默认公共 Geo 源命中经校验的本地基线时直接复用；自定义 geox-url 不会被覆盖。
+                    let preferLocalGeo = !UserDefaults.standard.bool(forKey: "velune.geo.preferSubscriptionURL")
+                    // 默认优先 0ms 复用本地缓存或应用内置 Geo 基线；仅当用户主动关闭该开关时才尊重订阅自定义 geox-url。
                     if request.kind == "geodata",
-                       let baseline = await geoBaseline.asset(for: request.name, sourceURL: request.source),
+                       let baseline = await geoBaseline.preferredAsset(for: request.name, sourceURL: request.source, preferLocalOverCustom: preferLocalGeo),
                        !baseline.isEmpty, baseline.count <= request.maximumSize {
                         return (key, baseline)
                     }
@@ -401,7 +472,8 @@ actor CoreConfigurationPreparer {
                         kind: request.kind,
                         name: request.name,
                         sourceURL: request.source,
-                        headers: request.headers
+                        headers: request.headers,
+                        preferLocalGeoMirrors: preferLocalGeo
                     )
                     let bytes = try await Self.fetchWithFallback(
                         fetcher: fetcher,

@@ -14,9 +14,9 @@ import (
 	"go4.org/netipx"
 )
 
-const maxMRSDecodedSize = 16 * 1024 * 1024
-const maxMRSRules = 350000
-const maxMRSNodes = 2 * 1024 * 1024
+const maxMRSDecodedSize = 64 * 1024 * 1024
+const maxMRSRules = 1000000
+const maxMRSNodes = 8 * 1024 * 1024
 const maxMRSDomainDepth = 4096
 
 type mrsCursor struct {
@@ -154,23 +154,27 @@ type mrsStrategy interface {
 	DumpMrs(func(string) bool)
 }
 
-func mrsResourcePayload(content []byte, behavior string) ([]string, error) {
+func decodeAndValidateMRS(content []byte, behavior string) (mrsStrategy, int, error) {
 	behavior = strings.ToLower(strings.TrimSpace(behavior))
 	if behavior != "domain" && behavior != "ipcidr" {
-		return nil, ErrResourceUnsupported
+		setLastResourceDiagnostic("mrs", "rule", "", "unsupportedMRSBehavior", 0, 0)
+		return nil, 0, ErrResourceUnsupported
 	}
 	reader, err := zstd.NewReader(bytes.NewReader(content), zstd.WithDecoderConcurrency(1),
 		zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(maxMRSDecodedSize), zstd.WithDecoderMaxWindow(8*1024*1024))
 	if err != nil {
-		return nil, ErrResource
+		setLastResourceDiagnostic("mrs", "rule", "", "invalidMRSZstd", len(content), maxMRSDecodedSize)
+		return nil, 0, ErrResource
 	}
 	defer reader.Close()
 	decoded, err := io.ReadAll(io.LimitReader(reader, maxMRSDecodedSize+1))
 	if err != nil {
-		return nil, ErrResource
+		setLastResourceDiagnostic("mrs", "rule", "", "invalidMRSZstdStream", len(content), maxMRSDecodedSize)
+		return nil, 0, ErrResource
 	}
 	if len(decoded) > maxMRSDecodedSize {
-		return nil, ErrConfigurationLimit
+		setLastResourceDiagnostic("mrs", "rule", "", "mrsDecodedSizeExceeded", len(decoded), maxMRSDecodedSize)
+		return nil, 0, ErrConfigurationLimit
 	}
 	c := mrsCursor{data: decoded}
 	header, err := c.take(5)
@@ -179,18 +183,26 @@ func mrsResourcePayload(content []byte, behavior string) ([]string, error) {
 		expected = 1
 	}
 	if err != nil || !bytes.Equal(header[:4], []byte{'M', 'R', 'S', 1}) || header[4] != expected {
-		return nil, ErrResource
+		setLastResourceDiagnostic("mrs", "rule", "", "invalidMRSHeader", len(decoded), maxMRSDecodedSize)
+		return nil, 0, ErrResource
 	}
 	count, err := c.number()
 	if err != nil || count < 1 || count > maxMRSRules {
-		return nil, ErrResource
+		if count > maxMRSRules {
+			setLastResourceDiagnostic("mrs", "rule", "", "mrsRuleCountExceeded", int(count), maxMRSRules)
+		} else {
+			setLastResourceDiagnostic("mrs", "rule", "", "invalidMRSCount", int(count), maxMRSRules)
+		}
+		return nil, 0, ErrResource
 	}
 	extra, err := c.number()
 	if err != nil || extra > uint64(len(decoded)-c.offset) {
-		return nil, ErrResource
+		setLastResourceDiagnostic("mrs", "rule", "", "invalidMRSExtra", len(decoded), maxMRSDecodedSize)
+		return nil, 0, ErrResource
 	}
 	if _, err = c.take(int(extra)); err != nil {
-		return nil, ErrResource
+		setLastResourceDiagnostic("mrs", "rule", "", "invalidMRSExtra", len(decoded), maxMRSDecodedSize)
+		return nil, 0, ErrResource
 	}
 	body := decoded[c.offset:]
 	var strategy mrsStrategy
@@ -202,11 +214,27 @@ func mrsResourcePayload(content []byte, behavior string) ([]string, error) {
 		strategy = provider.NewIPCidrStrategy()
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	bodyReader := bytes.NewReader(body)
 	if strategy.FromMrs(bodyReader, int(count)) != nil || bodyReader.Len() != 0 {
-		return nil, ErrResource
+		setLastResourceDiagnostic("mrs", "rule", "", "invalidMRSBody", int(count), maxMRSRules)
+		return nil, 0, ErrResource
+	}
+	return strategy, int(count), nil
+}
+
+// validateMRSAndCount 仅验证压缩 .mrs 文件完整性并返回规则数，避免将大型规则集展开成明文字符串数组。
+func validateMRSAndCount(content []byte, behavior string) (int, error) {
+	_, count, err := decodeAndValidateMRS(content, behavior)
+	return count, err
+}
+
+func mrsResourcePayload(content []byte, behavior string) ([]string, error) {
+	behavior = strings.ToLower(strings.TrimSpace(behavior))
+	strategy, count, err := decodeAndValidateMRS(content, behavior)
+	if err != nil {
+		return nil, err
 	}
 	payload := []string{}
 	total := 0
@@ -225,7 +253,8 @@ func mrsResourcePayload(content []byte, behavior string) ([]string, error) {
 			payloadError = ErrResource
 			return false
 		}
-		if len(payload) >= int(count) || len(value) > MaxConfigurationSize-total {
+		if len(payload) >= count || len(value) > MaxConfigurationSize-total {
+			setLastResourceDiagnostic("mrs", "rule", "", "mrsExpandedSizeExceeded", total+len(value), MaxConfigurationSize)
 			payloadError = ErrConfigurationLimit
 			return false
 		}

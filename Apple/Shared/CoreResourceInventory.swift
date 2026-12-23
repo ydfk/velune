@@ -43,8 +43,8 @@ extension CoreResourceInventory {
             switch resource {
             case .missingAttachment: return .missingAttachment
             case .unsupported, .geodataRequired: return .unsupported
-            case .limitExceeded: return .limitExceeded
-            case .invalidResource: return .invalidResource
+            case .limitExceeded, .detailedLimitExceeded: return .limitExceeded
+            case .invalidResource, .detailedInvalidResource: return .invalidResource
             }
         }
         if let attachment = error as? LocalResourceAttachmentError {

@@ -7,7 +7,7 @@ import (
 	"github.com/metacubex/mihomo/config"
 )
 
-const MaxResourceInventorySize = 256 * 1024
+const MaxResourceInventorySize = 2 * 1024 * 1024
 
 type ResourceDescriptor struct {
 	ID                   string `json:"id"`
@@ -51,11 +51,17 @@ func DescribeResources(source, compiled []byte) ([]byte, error) {
 		return nil, err
 	}
 	var prepared *config.RawConfig
+	var stagedByName map[string]stagedRuleAssetManifest
 	if len(compiled) > 0 {
 		prepared, err = readRawConfiguration(compiled)
 		if err != nil {
 			return nil, err
 		}
+		staged, err := decodeStagedRulesManifest(compiled)
+		if err != nil {
+			return nil, err
+		}
+		stagedByName = staged.byName()
 	}
 	inventory := ResourceInventory{SchemaVersion: 1, Providers: []ResourceDescriptor{}}
 	for _, kind := range []string{"proxy", "rule"} {
@@ -100,6 +106,17 @@ func DescribeResources(source, compiled []byte) ([]byte, error) {
 			}
 			if prepared != nil {
 				frozen := providerValues(prepared, kind)[name]
+				if kind == "rule" {
+					if entry, isStaged := stagedByName[name]; isStaged {
+						if frozen == nil || normalizedStringField(frozen, "type") != "file" {
+							return nil, ErrResource
+						}
+						count := entry.RuleCount
+						value.PreparedPayloadCount = &count
+						inventory.Providers = append(inventory.Providers, value)
+						continue
+					}
+				}
 				if frozen == nil || normalizedStringField(frozen, "type") != "inline" {
 					return nil, ErrResource
 				}

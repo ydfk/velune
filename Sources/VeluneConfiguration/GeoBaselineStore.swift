@@ -8,27 +8,36 @@ public struct GeoBaselineStatus: Identifiable, Sendable, Equatable {
     public let displayName: String
     public let byteCount: Int?
     public let updatedAt: Date?
+    public let isBundled: Bool
 
-    public init(name: String, filename: String, displayName: String, byteCount: Int?, updatedAt: Date?) {
+    public init(name: String, filename: String, displayName: String, byteCount: Int?, updatedAt: Date?, isBundled: Bool = false) {
         self.name = name
         self.filename = filename
         self.displayName = displayName
         self.byteCount = byteCount
         self.updatedAt = updatedAt
+        self.isBundled = isBundled
     }
 
     public var isCached: Bool { byteCount != nil }
 }
 
-/// 公共 Geo 资源本地基线查询接口；直接命中路径绝不覆盖自定义 geox-url，仅在回退时读取本地基线。
+/// 公共 Geo 资源本地基线查询接口；默认优先使用本机缓存或应用内置基线，避免每次准备都联网探测订阅自定义地址。
 public protocol GeoBaselineProviding: Sendable {
     func asset(for name: String, sourceURL: String) async -> Data?
+    func preferredAsset(for name: String, sourceURL: String, preferLocalOverCustom: Bool) async -> Data?
     func store(name: String, sourceURL: String, data: Data) async
     func fallbackAsset(for name: String) async -> Data?
     func storeFallback(name: String, data: Data) async
 }
 
 public extension GeoBaselineProviding {
+    func preferredAsset(for name: String, sourceURL: String, preferLocalOverCustom: Bool) async -> Data? {
+        if preferLocalOverCustom {
+            if let local = await fallbackAsset(for: name) { return local }
+        }
+        return await asset(for: name, sourceURL: sourceURL)
+    }
     func store(name: String, sourceURL: String, data: Data) async {}
     func fallbackAsset(for name: String) async -> Data? { nil }
     func storeFallback(name: String, data: Data) async {}
@@ -136,6 +145,8 @@ public struct GeoBaselineStore: GeoBaselineProviding {
             "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/",
             "https://gcore.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/",
             "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/",
+            "https://gh-proxy.com/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/",
+            "https://ghfast.top/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/",
             "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/",
             "https://raw.gitmirror.com/MetaCubeX/meta-rules-dat/release/"
         ]
@@ -170,6 +181,13 @@ public struct GeoBaselineStore: GeoBaselineProviding {
         return readCachedOrBundled(name: name)
     }
 
+    public func preferredAsset(for name: String, sourceURL: String, preferLocalOverCustom: Bool) async -> Data? {
+        if preferLocalOverCustom {
+            return readCachedOrBundled(name: name)
+        }
+        return await asset(for: name, sourceURL: sourceURL)
+    }
+
     public func store(name: String, sourceURL: String, data: Data) async {
         guard Self.isDefaultPublicSource(name: name, sourceURL: sourceURL) else { return }
         try? store(name: name, data: data)
@@ -184,25 +202,36 @@ public struct GeoBaselineStore: GeoBaselineProviding {
         try? store(name: name, data: data)
     }
 
-    /// 返回 4 类 Geo 数据库在本机基线缓存目录中的大小与更新时间状态。
+    /// 返回 4 类 Geo 数据库在本机基线缓存目录或应用内置目录中的大小、来源与更新时间状态。
     public func statusList() -> [GeoBaselineStatus] {
         Self.managedAssets.map { item in
-            guard let root = cacheDirectory else {
-                return GeoBaselineStatus(name: item.name, filename: item.filename, displayName: item.displayName, byteCount: nil, updatedAt: nil)
+            let roots: [(URL, Bool)] = [
+                cacheDirectory.map { ($0, false) },
+                bundleDirectory.map { ($0, true) }
+            ].compactMap { $0 }
+            for (root, isBundled) in roots {
+                let fileURL = root.appendingPathComponent(item.filename)
+                let manifestURL = root.appendingPathComponent(item.filename + ".sha256")
+                guard FileManager.default.fileExists(atPath: fileURL.path),
+                      FileManager.default.fileExists(atPath: manifestURL.path),
+                      let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]),
+                      values.isRegularFile == true,
+                      values.isSymbolicLink != true,
+                      let size = values.fileSize,
+                      size > 0,
+                      size <= SnapshotResources.maximumFileSize else {
+                    continue
+                }
+                return GeoBaselineStatus(
+                    name: item.name,
+                    filename: item.filename,
+                    displayName: item.displayName,
+                    byteCount: size,
+                    updatedAt: values.contentModificationDate,
+                    isBundled: isBundled
+                )
             }
-            let fileURL = root.appendingPathComponent(item.filename)
-            let manifestURL = root.appendingPathComponent(item.filename + ".sha256")
-            guard FileManager.default.fileExists(atPath: fileURL.path),
-                  FileManager.default.fileExists(atPath: manifestURL.path),
-                  let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]),
-                  values.isRegularFile == true,
-                  values.isSymbolicLink != true,
-                  let size = values.fileSize,
-                  size > 0,
-                  size <= SnapshotResources.maximumFileSize else {
-                return GeoBaselineStatus(name: item.name, filename: item.filename, displayName: item.displayName, byteCount: nil, updatedAt: nil)
-            }
-            return GeoBaselineStatus(name: item.name, filename: item.filename, displayName: item.displayName, byteCount: size, updatedAt: values.contentModificationDate)
+            return GeoBaselineStatus(name: item.name, filename: item.filename, displayName: item.displayName, byteCount: nil, updatedAt: nil, isBundled: false)
         }
     }
 

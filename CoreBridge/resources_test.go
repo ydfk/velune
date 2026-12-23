@@ -409,3 +409,124 @@ rules:
 		t.Fatalf("expected empty placeholder classical rule-provider to compile, got: %v", err)
 	}
 }
+
+func TestLargeExpandedRuleSetExceedingLegacyFourMiBAndCountLimits(t *testing.T) {
+	// 构造 70 个 rule-providers（超过旧 64 上限），展开后规则总大小超过旧 4 MiB 与 100,000 YAML 节点上限。
+	var cfg strings.Builder
+	cfg.WriteString("mode: rule\nrule-providers:\n")
+	for i := 0; i < 70; i++ {
+		cfg.WriteString("  p")
+		cfg.WriteString(string(rune('0' + (i / 10))))
+		cfg.WriteString(string(rune('0' + (i % 10))))
+		cfg.WriteString(":\n    type: file\n    path: rules/")
+		cfg.WriteString(string(rune('0' + (i / 10))))
+		cfg.WriteString(string(rune('0' + (i % 10))))
+		cfg.WriteString(".yaml\n    behavior: domain\n")
+	}
+	cfg.WriteString("rules:\n")
+	for i := 0; i < 70; i++ {
+		cfg.WriteString("  - RULE-SET,p")
+		cfg.WriteString(string(rune('0' + (i / 10))))
+		cfg.WriteString(string(rune('0' + (i % 10))))
+		cfg.WriteString(",DIRECT\n")
+	}
+	cfg.WriteString("  - MATCH,REJECT\n")
+	source := []byte(cfg.String())
+	plan, err := PlanResources(source)
+	if err != nil {
+		t.Fatalf("expected 70 rule-providers to pass PlanResources, got: %v", err)
+	}
+	if len(plan.Resources) != 70 {
+		t.Fatalf("expected 70 planned resources, got %d", len(plan.Resources))
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var payloadBuf strings.Builder
+	payloadBuf.WriteString("payload:\n")
+	for j := 0; j < 1800; j++ {
+		payloadBuf.WriteString("  - 'very-long-synthetic-domain-entry-for-limit-test-")
+		payloadBuf.WriteString(string(rune('a' + (j % 26))))
+		payloadBuf.WriteString("-")
+		payloadBuf.WriteString(string(rune('0' + ((j / 1000) % 10))))
+		payloadBuf.WriteString(string(rune('0' + ((j / 100) % 10))))
+		payloadBuf.WriteString(string(rune('0' + ((j / 10) % 10))))
+		payloadBuf.WriteString(string(rune('0' + (j % 10))))
+		payloadBuf.WriteString(".example.invalid'\n")
+	}
+	shared := []byte(payloadBuf.String())
+	for _, req := range plan.Resources {
+		if err := os.WriteFile(filepath.Join(dir, "resources", req.Filename), shared, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compiled, err := CompileResourceConfiguration(source, dir)
+	if err != nil {
+		t.Fatalf("expected large expanded config to compile, got: %v diag=%s", err, string(LastResourceDiagnosticJSON()))
+	}
+	if !bytes.Contains(compiled, []byte("velune-staged-rules:")) && len(compiled) <= 4*1024*1024 {
+		t.Fatalf("expected either staged rules manifest or compiled config > 4 MiB, got %d bytes", len(compiled))
+	}
+	frozenPlan, err := PlanResources(compiled)
+	if err != nil || len(frozenPlan.Resources) != 0 {
+		t.Fatalf("expected compiled 70-provider config to require 0 external resources, got %d err=%v", len(frozenPlan.Resources), err)
+	}
+}
+
+func TestLargeMRSRuleProviderStagedAsFileWithoutInlineExpansion(t *testing.T) {
+	// 构造 3000 条域名（超过 inlineRuleMaxCount=2048）的合成 .mrs 规则集，验证编译后走受控文件直读而非明文展开。
+	var text strings.Builder
+	for i := 0; i < 3000; i++ {
+		text.WriteString("d")
+		text.WriteString(string(rune('0' + ((i / 1000) % 10))))
+		text.WriteString(string(rune('0' + ((i / 100) % 10))))
+		text.WriteString(string(rune('0' + ((i / 10) % 10))))
+		text.WriteString(string(rune('0' + (i % 10))))
+		text.WriteString(".synthetic.test\n")
+	}
+	source := []byte("mode: rule\nrule-providers:\n  largeMRS:\n    type: file\n    path: large.mrs\n    behavior: domain\n    format: mrs\nrules:\n  - RULE-SET,largeMRS,DIRECT\n  - MATCH,REJECT\n")
+	blob := syntheticMRS(t, "domain", text.String())
+	directory := stagedResources(t, source, map[string][]byte{"rule": blob})
+	compiled, err := CompileResourceConfiguration(source, directory)
+	if err != nil {
+		t.Fatalf("expected large .mrs to compile via staged file, got: %v diag=%s", err, string(LastResourceDiagnosticJSON()))
+	}
+	if !bytes.Contains(compiled, []byte("velune-staged-rules:")) {
+		t.Fatal("expected compiled config to contain velune-staged-rules manifest")
+	}
+	if len(compiled) >= 8*1024 {
+		t.Fatalf("expected compact compiled config (< 8 KiB) without inline expansion, got %d bytes", len(compiled))
+	}
+	frozenPlan, err := PlanResources(compiled)
+	if err != nil || len(frozenPlan.Resources) != 0 {
+		t.Fatalf("expected frozen staged .mrs config to require 0 external resources, got %d err=%v", len(frozenPlan.Resources), err)
+	}
+	invBytes, err := DescribeResources(source, compiled)
+	if err != nil {
+		t.Fatalf("DescribeResources failed for staged .mrs: %v", err)
+	}
+	if !bytes.Contains(invBytes, []byte(`"preparedPayloadCount":3000`)) {
+		t.Fatalf("expected preparedPayloadCount 3000 in inventory, got: %s", string(invBytes))
+	}
+	rt, err := StartRuntime(compiled, directory, "")
+	if err != nil {
+		t.Fatalf("expected StartRuntime to load staged .mrs file, got: %v", err)
+	}
+	_ = rt.Stop()
+
+	// 篡改暂存文件后必须拒绝启动并记录脱敏诊断。
+	plan, _ := PlanResources(source)
+	targetFile := filepath.Join(directory, "resources", plan.Resources[0].Filename)
+	tampered := bytes.Clone(blob)
+	tampered[0] ^= 0xff
+	if err := os.WriteFile(targetFile, tampered, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartRuntime(compiled, directory, ""); !errors.Is(err, ErrResource) {
+		t.Fatalf("expected tampered staged .mrs to fail with ErrResource, got: %v", err)
+	}
+	if diag := LastResourceDiagnosticJSON(); !bytes.Contains(diag, []byte("largeMRS")) {
+		t.Fatalf("expected sanitized diagnostic mentioning largeMRS, got: %s", string(diag))
+	}
+}

@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// 双端通用 Geo 数据库本机基线管理页：支持镜像一键更新、本地文件导入与缓存清理。
 struct GeoDatabaseSettingsView: View {
     @Bindable var model: VeluneAppModel
+    @AppStorage("velune.geo.preferSubscriptionURL") private var preferSubscriptionURL = false
     @State private var statuses: [GeoBaselineStatus] = []
     @State private var updating = false
     @State private var updateTask: Task<Void, Never>?
@@ -13,6 +14,15 @@ struct GeoDatabaseSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle("优先使用本地/内置 Geo 基线", isOn: Binding(
+                    get: { !preferSubscriptionURL },
+                    set: { preferSubscriptionURL = !$0 }
+                ))
+            } footer: {
+                Text("开启后，导入和准备配置时直接复用应用内置或本地缓存的 Geo 数据库，不跟随订阅中的自定义地址每次下载；关闭后将优先尝试订阅配置内声明的 Geo 地址。")
+            }
+
             Section {
                 ForEach(statuses) { item in
                     HStack(alignment: .center, spacing: 10) {
@@ -89,7 +99,7 @@ struct GeoDatabaseSettingsView: View {
                     statusMessage = "已导入并校验本地 \(name) 文件。"
                     reloadStatuses()
                 } catch {
-                    statusMessage = "导入失败：文件无效或超过 16 MB 上限。"
+                    statusMessage = "导入失败：文件无效或超过 \(Int64(SnapshotResources.maximumFileSize).formatted(.byteCount(style: .binary))) 上限。"
                 }
             case .failure(let error):
                 if (error as? CocoaError)?.code != .userCancelled {
@@ -104,10 +114,11 @@ struct GeoDatabaseSettingsView: View {
             return "\(item.filename) · 未缓存"
         }
         let sizeText = Int64(bytes).formatted(.byteCount(style: .file))
+        let sourceLabel = item.isBundled ? "应用内置" : "本地缓存"
         if let updated = item.updatedAt {
-            return "\(item.filename) · \(sizeText) · \(updated.displayDateTime)"
+            return "\(item.filename) · \(sourceLabel) · \(sizeText) · \(updated.displayDateTime)"
         }
-        return "\(item.filename) · \(sizeText)"
+        return "\(item.filename) · \(sourceLabel) · \(sizeText)"
     }
 
     private func reloadStatuses() {

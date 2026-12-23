@@ -60,7 +60,7 @@ func applyCoreConfiguration(parsed *config.Config) {
 	executor.ApplyConfig(parsed, true)
 }
 
-// 数据库只从绑定的哈希输入流式复制到专属目录；不让上游以用户 URL 补下载或读旧 home。
+// 数据库与受控规则文件均只从绑定的哈希输入流式复制到专属临时目录；不让上游以用户 URL 补下载或读旧 home。
 // skipDeepValidation 仅在 iOS 运行态启动路径使用：文件已在主 App 编译阶段完成全量校验并绑定 SHA-256，
 // 扩展运行期仍强制核对流式 SHA-256，并使用 mmap 只读打开 MMDB，避免突破 50 MiB 扩展内存限制。
 func prepareGeoScope(inputs geoInputs, raw *config.RawConfig, directory string, skipDeepValidation bool) (*geoScope, error) {
@@ -68,25 +68,35 @@ func prepareGeoScope(inputs geoInputs, raw *config.RawConfig, directory string, 
 	if err != nil {
 		return nil, err
 	}
-	if len(names) == 0 {
+	stagedRules, err := inputs.stagedRules()
+	if err != nil {
+		return nil, err
+	}
+	hasGeo := len(names) > 0
+	hasStagedRules := stagedRules != nil && len(stagedRules.Files) > 0
+	if !hasGeo {
 		if marker != nil {
 			return nil, ErrResource
 		}
-		return nil, nil
+		if !hasStagedRules {
+			return nil, nil
+		}
 	}
-	if marker == nil {
+	if hasGeo && marker == nil {
 		return nil, ErrGeodataRequired
 	}
-	required := map[string]bool{}
-	for _, name := range names {
-		required[name] = true
-	}
-	if len(required) != len(marker.Files) {
-		return nil, ErrResource
-	}
-	for _, entry := range marker.Files {
-		if !required[entry.Name] {
+	if hasGeo {
+		required := map[string]bool{}
+		for _, name := range names {
+			required[name] = true
+		}
+		if len(required) != len(marker.Files) {
 			return nil, ErrResource
+		}
+		for _, entry := range marker.Files {
+			if !required[entry.Name] {
+				return nil, ErrResource
+			}
 		}
 	}
 	if !filepath.IsAbs(directory) {
@@ -113,41 +123,52 @@ func prepareGeoScope(inputs geoInputs, raw *config.RawConfig, directory string, 
 			scope.close()
 		}
 	}()
-	for _, entry := range marker.Files {
-		request := ResourceRequest{Filename: entry.Filename, MaximumSize: entry.ByteCount}
-		targetPath := filepath.Join(home, geoCanonicalNames[entry.Name])
-		byteCount, actualSHA, err := stageAndHashGeoFile(directory, request, targetPath)
-		if err != nil {
-			return nil, err
-		}
-		if byteCount != entry.ByteCount || actualSHA != entry.SHA256 {
-			return nil, ErrResource
-		}
-		if !skipDeepValidation {
-			if err := withMmapReadOnly(targetPath, entry.ByteCount, func(mapped []byte) error {
-				switch entry.Name {
-				case "mmdb", "asn":
-					_, err := validateGeoMMDB(mapped, entry.Name == "asn")
-					return err
-				default:
-					_, err := validateGeoAsset(entry.Name, mapped)
-					return err
-				}
-			}); err != nil {
+	if hasGeo {
+		for _, entry := range marker.Files {
+			request := ResourceRequest{Filename: entry.Filename, MaximumSize: entry.ByteCount}
+			targetPath := filepath.Join(home, geoCanonicalNames[entry.Name])
+			byteCount, actualSHA, err := stageAndHashGeoFile(directory, request, targetPath)
+			if err != nil {
+				setLastResourceDiagnostic("stageGeo", "geodata", entry.Name, "geoFileUnavailable", byteCount, entry.ByteCount)
 				return nil, err
 			}
-		}
-		if entry.Name == "mmdb" || entry.Name == "asn" {
-			// 使用 OS mmap 打开 MMDB，避免整份数据库切片常驻 Go 堆。
-			reader, err := maxminddb.Open(targetPath)
-			if err != nil {
+			if byteCount != entry.ByteCount || actualSHA != entry.SHA256 {
+				setLastResourceDiagnostic("stageGeo", "geodata", entry.Name, "geoDigestMismatch", byteCount, entry.ByteCount)
 				return nil, ErrResource
 			}
-			if entry.Name == "mmdb" {
-				ipReader = reader
-			} else {
-				asnReader = reader
+			if !skipDeepValidation {
+				if err := withMmapReadOnly(targetPath, entry.ByteCount, func(mapped []byte) error {
+					switch entry.Name {
+					case "mmdb", "asn":
+						_, err := validateGeoMMDB(mapped, entry.Name == "asn")
+						return err
+					default:
+						_, err := validateGeoAsset(entry.Name, mapped)
+						return err
+					}
+				}); err != nil {
+					setLastResourceDiagnostic("validateGeo", "geodata", entry.Name, "geoBinaryInvalid", byteCount, MaxResourceSize)
+					return nil, err
+				}
 			}
+			if entry.Name == "mmdb" || entry.Name == "asn" {
+				// 使用 OS mmap 打开 MMDB，避免整份数据库切片常驻 Go 堆。
+				reader, err := maxminddb.Open(targetPath)
+				if err != nil {
+					setLastResourceDiagnostic("stageGeo", "geodata", entry.Name, "mmdbOpenFailed", byteCount, MaxResourceSize)
+					return nil, ErrResource
+				}
+				if entry.Name == "mmdb" {
+					ipReader = reader
+				} else {
+					asnReader = reader
+				}
+			}
+		}
+	}
+	if hasStagedRules {
+		if err := prepareStagedRuleFiles(stagedRules, directory, home); err != nil {
+			return nil, err
 		}
 	}
 	geoSettingsMutex.Lock()

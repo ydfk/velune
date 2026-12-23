@@ -21,10 +21,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const MaxResourceCount = 64
-const MaxResourceSize = 16 * 1024 * 1024
-const MaxResourceTotal = 64 * 1024 * 1024
-
 var ErrResource = errors.New("resource invalid or unavailable")
 var ErrResourceUnsupported = errors.New("resource format or download route is unsupported")
 
@@ -49,12 +45,18 @@ func resourceFilename(kind, name string) string {
 }
 
 func PlanResources(content []byte) (ResourcePlan, error) {
+	clearLastResourceDiagnostic()
 	plan := ResourcePlan{SchemaVersion: 1, Resources: []ResourceRequest{}}
 	raw, err := readRawConfiguration(content)
 	if err != nil {
 		return plan, err
 	}
+	stagedRules, err := decodeStagedRulesManifest(content)
+	if err != nil {
+		return plan, err
+	}
 	if len(raw.ProxyProvider)+len(raw.RuleProvider) > MaxResourceCount {
+		setLastResourceDiagnostic("plan", "config", "", "providerCountExceeded", len(raw.ProxyProvider)+len(raw.RuleProvider), MaxResourceCount)
 		return plan, ErrConfigurationLimit
 	}
 	for _, group := range []struct {
@@ -79,7 +81,11 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 			if kind == "inline" {
 				continue
 			}
+			if group.kind == "rule" && isStagedRuleProvider(stagedRules, name, mapping) {
+				continue
+			}
 			if len(plan.Resources) >= MaxResourceCount {
+				setLastResourceDiagnostic("plan", group.kind, name, "resourceCountExceeded", len(plan.Resources)+1, MaxResourceCount)
 				return plan, ErrConfigurationLimit
 			}
 			request := ResourceRequest{Filename: resourceFilename(group.kind, name), Kind: group.kind, Name: name, Type: kind, Headers: map[string][]string{}, MaximumSize: MaxResourceSize}
@@ -144,6 +150,7 @@ func PlanResources(content []byte) (ResourcePlan, error) {
 		return plan, err
 	}
 	if len(raw.ProxyProvider)+len(raw.RuleProvider)+len(geodata) > MaxResourceCount {
+		setLastResourceDiagnostic("plan", "geodata", "", "resourceCountExceeded", len(raw.ProxyProvider)+len(raw.RuleProvider)+len(geodata), MaxResourceCount)
 		return plan, ErrConfigurationLimit
 	}
 	plan.Resources = append(plan.Resources, geodata...)
@@ -241,7 +248,13 @@ func parseTextRules(content []byte) ([]string, error) {
 }
 
 func validateRuleEntries(values []string, behavior string) error {
+	total := 0
 	for _, value := range values {
+		if len(value) >= MaxConfigurationSize-total {
+			setLastResourceDiagnostic("validate", "rule", "", "expandedRuleSizeExceeded", total+len(value), MaxConfigurationSize)
+			return ErrConfigurationLimit
+		}
+		total += len(value)
 		switch behavior {
 		case "ipcidr":
 			if _, err := netip.ParsePrefix(value); err != nil {
@@ -395,14 +408,20 @@ func resourcePayload(content []byte, kind string, mapping map[string]any) (any, 
 	return cleaned, nil
 }
 
-// 校验只允许内嵌资源；外部资源必须先由宿主准备，避免解析期间出现隐式下载。
-func requirePreparedProviders(raw *config.RawConfig) error {
-	for _, group := range []map[string]map[string]any{raw.ProxyProvider, raw.RuleProvider} {
-		for _, mapping := range group {
-			if normalizedStringField(mapping, "type") != "inline" {
-				return ErrProviderPrototype
-			}
+// 校验只允许内嵌资源或已在 velune-staged-rules 清单中哈希绑定的受控规则文件。
+func requirePreparedProviders(raw *config.RawConfig, stagedRules *stagedRulesManifest) error {
+	for name, mapping := range raw.ProxyProvider {
+		if normalizedStringField(mapping, "type") != "inline" {
+			setLastResourceDiagnostic("validate", "proxy", name, "providerNotPrepared", 0, 0)
+			return ErrProviderPrototype
 		}
+	}
+	for name, mapping := range raw.RuleProvider {
+		if normalizedStringField(mapping, "type") == "inline" || isStagedRuleProvider(stagedRules, name, mapping) {
+			continue
+		}
+		setLastResourceDiagnostic("validate", "rule", name, "providerNotPrepared", 0, 0)
+		return ErrProviderPrototype
 	}
 	return nil
 }

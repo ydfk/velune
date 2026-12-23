@@ -59,53 +59,156 @@ func normalizeTarget(target string) string {
 	return TargetAppleTunnel
 }
 
-// 第一步只冻结已有 provider；其 classical 载荷可能声明第二步才发现的 Geo 依赖。
-func inlineProviderDocument(content []byte, directory string) (map[string]any, *config.RawConfig, int, int, error) {
+// 第一步只冻结已有 provider；大型 domain/ipcidr 规则集保留受控文件供内核直读，避免膨胀主 YAML。
+func inlineProviderDocument(content []byte, directory string) (map[string]any, *config.RawConfig, *stagedRulesManifest, int, int, error) {
 	if !filepath.IsAbs(directory) {
-		return nil, nil, 0, 0, ErrResource
+		return nil, nil, nil, 0, 0, ErrResource
 	}
 	plan, err := PlanResources(content)
 	if err != nil {
-		return nil, nil, 0, 0, err
+		return nil, nil, nil, 0, 0, err
 	}
 	var document map[string]any
 	if yaml.Unmarshal(content, &document) != nil {
-		return nil, nil, 0, 0, ErrConfiguration
+		return nil, nil, nil, 0, 0, ErrConfiguration
 	}
 	raw, err := readRawConfiguration(content)
 	if err != nil {
-		return nil, nil, 0, 0, err
+		return nil, nil, nil, 0, 0, err
 	}
+	var stagedFiles []stagedRuleAssetManifest
 	total, expandedRuleBytes, count := 0, 0, 0
 	for _, request := range plan.Resources {
 		if request.Kind == "geodata" {
 			continue
 		}
-		resource, err := readStagedResource(directory, request)
-		if err != nil {
-			return nil, nil, 0, 0, err
-		}
-		if len(resource) > MaxResourceTotal-total {
-			return nil, nil, 0, 0, ErrConfigurationLimit
-		}
-		total += len(resource)
-		count++
 		mapping := raw.ProxyProvider[request.Name]
 		if request.Kind == "rule" {
 			mapping = raw.RuleProvider[request.Name]
 		}
+		format := normalizedStringField(mapping, "format")
+		behavior := normalizedStringField(mapping, "behavior")
+
+		// 大型 .mrs 规则集直接流式校验哈希并保留紧凑二进制文件，绝不展开为百万级明文 YAML。
+		if request.Kind == "rule" && format == "mrs" && (behavior == "domain" || behavior == "ipcidr") {
+			resource, err := readStagedResource(directory, request)
+			if err != nil {
+				setLastResourceDiagnostic("compile", "rule", request.Name, "ruleFileUnavailable", 0, request.MaximumSize)
+				return nil, nil, nil, 0, 0, err
+			}
+			if len(resource) > MaxResourceTotal-total {
+				setLastResourceDiagnostic("compile", "rule", request.Name, "totalResourceSizeExceeded", total+len(resource), MaxResourceTotal)
+				return nil, nil, nil, 0, 0, ErrConfigurationLimit
+			}
+			ruleCount, err := validateMRSAndCount(resource, behavior)
+			if err != nil {
+				setLastResourceDiagnostic("compile", "rule", request.Name, "invalidMRS", len(resource), request.MaximumSize)
+				return nil, nil, nil, 0, 0, err
+			}
+			total += len(resource)
+			count++
+			if ruleCount > inlineRuleMaxCount || len(resource) > inlineRuleMaxBytes {
+				_, byteCount, shaHex, err := hashStagedGeoFile(directory, request)
+				if err != nil {
+					setLastResourceDiagnostic("compile", "rule", request.Name, "ruleFileHashFailed", len(resource), request.MaximumSize)
+					return nil, nil, nil, 0, 0, err
+				}
+				for _, key := range []string{"url", "header", "proxy", "interval", "size-limit", "age-secret-key", "path-in-bundle", "payload"} {
+					delete(mapping, key)
+				}
+				mapping["type"] = "file"
+				mapping["format"] = "mrs"
+				mapping["behavior"] = behavior
+				mapping["path"] = "./rules/" + request.Filename
+				stagedFiles = append(stagedFiles, stagedRuleAssetManifest{
+					Name:      request.Name,
+					Filename:  request.Filename,
+					Format:    "mrs",
+					ByteCount: byteCount,
+					SHA256:    shaHex,
+					RuleCount: ruleCount,
+				})
+				continue
+			}
+			payload, err := mrsResourcePayload(resource, behavior)
+			if err != nil {
+				setLastResourceDiagnostic("compile", "rule", request.Name, "invalidMRS", len(resource), request.MaximumSize)
+				return nil, nil, nil, 0, 0, err
+			}
+			for _, value := range payload {
+				if len(value) > MaxConfigurationSize-expandedRuleBytes {
+					setLastResourceDiagnostic("compile", "rule", request.Name, "expandedRuleSizeExceeded", expandedRuleBytes+len(value), MaxConfigurationSize)
+					return nil, nil, nil, 0, 0, ErrConfigurationLimit
+				}
+				expandedRuleBytes += len(value)
+			}
+			for _, key := range []string{"url", "path", "header", "proxy", "interval", "size-limit", "age-secret-key", "path-in-bundle"} {
+				delete(mapping, key)
+			}
+			mapping["format"] = "yaml"
+			mapping["behavior"] = behavior
+			mapping["type"], mapping["payload"] = "inline", payload
+			continue
+		}
+
+		resource, err := readStagedResource(directory, request)
+		if err != nil {
+			setLastResourceDiagnostic("compile", request.Kind, request.Name, "resourceFileUnavailable", 0, request.MaximumSize)
+			return nil, nil, nil, 0, 0, err
+		}
+		if len(resource) > MaxResourceTotal-total {
+			setLastResourceDiagnostic("compile", request.Kind, request.Name, "totalResourceSizeExceeded", total+len(resource), MaxResourceTotal)
+			return nil, nil, nil, 0, 0, ErrConfigurationLimit
+		}
+		total += len(resource)
+		count++
 		payload, err := resourcePayload(resource, request.Kind, mapping)
 		if err != nil {
-			return nil, nil, 0, 0, err
+			setLastResourceDiagnostic("compile", request.Kind, request.Name, "invalidResourcePayload", len(resource), request.MaximumSize)
+			return nil, nil, nil, 0, 0, err
 		}
 		if request.Kind == "rule" {
 			values, ok := payload.([]string)
 			if !ok {
-				return nil, nil, 0, 0, ErrResource
+				setLastResourceDiagnostic("compile", "rule", request.Name, "invalidRulePayloadType", len(resource), request.MaximumSize)
+				return nil, nil, nil, 0, 0, ErrResource
+			}
+			// 大型原生 yaml/text domain/ipcidr 规则集直读受控文件，避免展开成巨型 inline YAML。
+			nativeFormat := ""
+			if behavior == "domain" || behavior == "ipcidr" {
+				if format == "text" {
+					nativeFormat = "text"
+				} else if (format == "" || format == "yaml" || format == "yml") && isNativeYAMLMappingPayload(resource) {
+					nativeFormat = "yaml"
+				}
+			}
+			if nativeFormat != "" && (len(values) > inlineRuleMaxCount || len(resource) > inlineRuleMaxBytes) {
+				_, byteCount, shaHex, err := hashStagedGeoFile(directory, request)
+				if err != nil {
+					setLastResourceDiagnostic("compile", "rule", request.Name, "ruleFileHashFailed", len(resource), request.MaximumSize)
+					return nil, nil, nil, 0, 0, err
+				}
+				for _, key := range []string{"url", "header", "proxy", "interval", "size-limit", "age-secret-key", "path-in-bundle", "payload"} {
+					delete(mapping, key)
+				}
+				mapping["type"] = "file"
+				mapping["format"] = nativeFormat
+				mapping["behavior"] = behavior
+				mapping["path"] = "./rules/" + request.Filename
+				stagedFiles = append(stagedFiles, stagedRuleAssetManifest{
+					Name:      request.Name,
+					Filename:  request.Filename,
+					Format:    nativeFormat,
+					ByteCount: byteCount,
+					SHA256:    shaHex,
+					RuleCount: len(values),
+				})
+				continue
 			}
 			for _, value := range values {
 				if len(value) > MaxConfigurationSize-expandedRuleBytes {
-					return nil, nil, 0, 0, ErrConfigurationLimit
+					setLastResourceDiagnostic("compile", "rule", request.Name, "expandedRuleSizeExceeded", expandedRuleBytes+len(value), MaxConfigurationSize)
+					return nil, nil, nil, 0, 0, ErrConfigurationLimit
 				}
 				expandedRuleBytes += len(value)
 			}
@@ -114,17 +217,21 @@ func inlineProviderDocument(content []byte, directory string) (map[string]any, *
 			delete(mapping, key)
 		}
 		if request.Kind == "rule" {
-			format := normalizedStringField(mapping, "format")
 			if format == "mrs" || format == "yml" {
 				mapping["format"] = "yaml"
 			} else if format != "" {
 				mapping["format"] = format
 			}
-			if behavior := normalizedStringField(mapping, "behavior"); behavior != "" {
+			if behavior != "" {
 				mapping["behavior"] = behavior
 			}
 		}
 		mapping["type"], mapping["payload"] = "inline", payload
+	}
+	var stagedManifest *stagedRulesManifest
+	if len(stagedFiles) > 0 {
+		stagedManifest = &stagedRulesManifest{SchemaVersion: 1, Files: stagedFiles}
+		document[stagedRulesManifestKey] = stagedManifest
 	}
 	if raw.ProxyProvider != nil {
 		document["proxy-providers"] = raw.ProxyProvider
@@ -132,7 +239,7 @@ func inlineProviderDocument(content []byte, directory string) (map[string]any, *
 	if raw.RuleProvider != nil {
 		document["rule-providers"] = raw.RuleProvider
 	}
-	return document, raw, total, count, nil
+	return document, raw, stagedManifest, total, count, nil
 }
 
 // 兼容其他客户端的端口别名，跳过当前内核无法匹配的 URL-REGEX 并写入结构化报告。
@@ -306,6 +413,7 @@ func adaptRuleList(values []string) ([]string, int, int, error) {
 func marshalResourceDocument(document map[string]any) ([]byte, error) {
 	content, err := yaml.Marshal(document)
 	if err != nil || len(content) > MaxConfigurationSize {
+		setLastResourceDiagnostic("compile", "config", "", "compiledYAMLSizeExceeded", len(content), MaxConfigurationSize)
 		return nil, ErrConfigurationLimit
 	}
 	return content, nil
@@ -313,8 +421,9 @@ func marshalResourceDocument(document map[string]any) ([]byte, error) {
 
 // 不解析内核或下载；只根据已取得的 provider 字节返回完整 Geo 依赖。
 func PlanResourcesWithInputs(content []byte, directory string) (ResourcePlan, error) {
+	clearLastResourceDiagnostic()
 	plan := ResourcePlan{SchemaVersion: 1, Resources: []ResourceRequest{}}
-	document, raw, _, _, err := inlineProviderDocument(content, directory)
+	document, raw, _, _, _, err := inlineProviderDocument(content, directory)
 	if err != nil {
 		return plan, err
 	}
@@ -327,6 +436,7 @@ func PlanResourcesWithInputs(content []byte, directory string) (ResourcePlan, er
 		return plan, err
 	}
 	if len(raw.ProxyProvider)+len(raw.RuleProvider)+len(plan.Resources) > MaxResourceCount {
+		setLastResourceDiagnostic("plan", "geodata", "", "resourceCountExceeded", len(raw.ProxyProvider)+len(raw.RuleProvider)+len(plan.Resources), MaxResourceCount)
 		return plan, ErrConfigurationLimit
 	}
 	return plan, nil
@@ -340,7 +450,8 @@ func CompileResourceConfiguration(content []byte, directory string) ([]byte, err
 
 // CompileResourceConfigurationForTarget 按目标平台生成运行配置与脱敏适配报告。
 func CompileResourceConfigurationForTarget(content []byte, directory, target string) ([]byte, []byte, error) {
-	document, raw, total, resourceCount, err := inlineProviderDocument(content, directory)
+	clearLastResourceDiagnostic()
+	document, raw, _, total, resourceCount, err := inlineProviderDocument(content, directory)
 	if err != nil {
 		return nil, nil, err
 	}
