@@ -89,7 +89,7 @@ private struct VeluneQuickMenu: View {
         }
         Divider()
 
-        // 第二组：分流模式、当前节点与收藏节点
+        // 第二组：分流模式与当前节点
         if model.tunnel.confirmedSession != nil {
             Menu("分流模式") {
                 ForEach(ProxyMode.allCases, id: \.self) { mode in
@@ -106,30 +106,12 @@ private struct VeluneQuickMenu: View {
                 }
             }.disabled(model.nodes.mutating)
         }
-        if let session = model.tunnel.confirmedSession, session == model.nodes.session,
-           let profileID = session.identity?.profileID, model.nodeCollection.profileID == profileID,
-           let favorites = model.nodeCollection.snapshot?.favorites, !favorites.isEmpty {
-            Menu("收藏节点") {
-                ForEach(favorites) { favorite in
-                    Button("\(favorite.node) · \(favorite.group)") {
-                        Task {
-                            guard session == model.nodes.session else { return }
-                            do { _ = try await model.nodes.select(group: favorite.group, node: favorite.node) }
-                            catch {
-                                model.errorMessage = "未能切换收藏节点，请在策略组内确认节点是否可用。"
-                                show(.nodes)
-                            }
-                        }
-                    }
-                }
-            }.disabled(model.nodes.mutating || model.nodes.mode == .direct)
-        }
         Button("选择节点") { show(.nodes) }
         Divider()
 
         // 第三组：配置、打开窗口、设置与退出
         if !model.profiles.isEmpty {
-            Menu(model.tunnel.canDisconnect ? "下次连接使用" : "配置") {
+            Menu("配置") {
                 ForEach(model.profiles) { profile in
                     Button { Task { await model.select(profile.id) } } label: {
                         if model.selectedID == profile.id { Label(profile.name, systemImage: "checkmark") }

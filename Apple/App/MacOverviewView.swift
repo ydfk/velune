@@ -1,20 +1,15 @@
 #if os(macOS)
+import Charts
 import SwiftUI
 
-/// macOS 桌面概览仪表盘：充分利用宽屏空间，顶部状态/接入/开关同行，下方 2×2 卡片网格。
+/// macOS 桌面概览仪表盘：充分利用宽屏空间，顶部状态/接入/开关同行，下方实时流量图表与卡片网格。
 struct MacOverviewView: View {
     @Bindable var model: VeluneAppModel
-    @Environment(\.scenePhase) private var phase
-    @State private var sample: ActivitySample?
-    @State private var readFailed = false
     @State private var copiedDiagnostics = false
     @State private var quickURL = ""
 
     private var firstRun: Bool { model.profiles.isEmpty && model.nodes.session == nil && !model.tunnel.canDisconnect }
-    private var liveID: UUID? {
-        guard phase == .active, model.mainSection == .overview, !model.importPresented else { return nil }
-        return model.nodes.session?.sessionID
-    }
+    private var monitor: TrafficMonitor { model.trafficMonitor }
 
     var body: some View {
         ScrollView {
@@ -32,26 +27,9 @@ struct MacOverviewView: View {
                     .accessibilityIdentifier("import-profile")
             }
         }
-        .task(id: liveID) {
-            sample = nil
-            readFailed = false
-            guard let id = liveID, let session = model.nodes.session else { return }
-            await model.nodes.reload()
-            let request = CoreControlRequest(.connections, query: "", limit: 1)
-            while !Task.isCancelled && liveID == id {
-                do {
-                    let reply = try await model.controlDriver.control(request, session: session)
-                    try reply.validate(for: request)
-                    guard let page = reply.connections else { throw TunnelMessageError.invalidMessage }
-                    guard !Task.isCancelled, liveID == id else { return }
-                    sample = ActivitySample(page: page, uptime: ProcessInfo.processInfo.systemUptime, previous: sample)
-                    readFailed = false
-                } catch {
-                    guard !Task.isCancelled, liveID == id else { return }
-                    sample = nil
-                    readFailed = true
-                }
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        .task(id: model.nodes.session?.sessionID) {
+            if model.nodes.session != nil {
+                await model.nodes.reload()
             }
         }
     }
@@ -311,7 +289,7 @@ struct MacOverviewView: View {
                         Text(group.name).font(.caption).foregroundStyle(.secondary)
                         Text(queued ?? recent ?? group.defaultSelection)
                             .font(.headline).lineLimit(2)
-                        Text(queued != nil ? "下次连接预选" : (recent != nil ? "上次使用" : "配置默认"))
+                        Text(queued != nil ? "已预选" : (recent != nil ? "上次使用" : "配置默认"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -324,25 +302,57 @@ struct MacOverviewView: View {
     }
 
     private var trafficCard: some View {
-        desktopCard(title: "实时流量与活动", symbol: "speedometer", actionTitle: "查看连接") {
+        desktopCard(title: "流量统计", symbol: "chart.xyaxis.line", actionTitle: "查看连接") {
             model.mainSection = .connections
         } content: {
-            HStack(spacing: 12) {
-                rateBox(title: "下载速率", symbol: "arrow.down.circle", rate: sample?.downRate)
-                Divider().frame(height: 44)
-                rateBox(title: "上传速率", symbol: "arrow.up.circle", rate: sample?.upRate)
-                Divider().frame(height: 44)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("活跃连接").font(.caption).foregroundStyle(.secondary)
-                    Text(sample?.count.formatted() ?? "—")
-                        .font(.title3.weight(.semibold)).monospacedDigit()
+            if model.tunnel.canDisconnect && monitor.points.count >= 2 {
+                Chart {
+                    ForEach(monitor.points) { point in
+                        AreaMark(
+                            x: .value("时间", point.timestamp),
+                            y: .value("下载", Double(point.downRate) / 1024.0)
+                        )
+                        .foregroundStyle(by: .value("方向", "下载"))
+                        .opacity(0.18)
+                        LineMark(
+                            x: .value("时间", point.timestamp),
+                            y: .value("下载", Double(point.downRate) / 1024.0)
+                        )
+                        .foregroundStyle(by: .value("方向", "下载"))
+                        LineMark(
+                            x: .value("时间", point.timestamp),
+                            y: .value("上传", Double(point.upRate) / 1024.0)
+                        )
+                        .foregroundStyle(by: .value("方向", "上传"))
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .chartForegroundStyleScale(["下载": Color("VeluneAccent"), "上传": Color.orange])
+                .chartYAxisLabel("KB/s")
+                .chartXAxis(.hidden)
+                .chartLegend(position: .top, alignment: .trailing)
+                .frame(height: 112)
+            } else {
+                Text(model.tunnel.canDisconnect ? "正在采集实时流量趋势…" : "连接代理后显示实时上下行流量趋势图。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 80, alignment: .center)
             }
-            if readFailed {
+
+            Divider()
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                statTile(title: "下载速率", value: model.tunnel.canDisconnect ? monitor.currentDownRate.formatted(.byteCount(style: .file)) + "/s" : "—")
+                statTile(title: "上传速率", value: model.tunnel.canDisconnect ? monitor.currentUpRate.formatted(.byteCount(style: .file)) + "/s" : "—")
+                statTile(title: "活跃连接", value: model.tunnel.canDisconnect ? monitor.activeConnections.formatted() : "—")
+                statTile(title: "累计下载", value: model.tunnel.canDisconnect ? monitor.totalDownload.formatted(.byteCount(style: .file)) : "—")
+                statTile(title: "累计上传", value: model.tunnel.canDisconnect ? monitor.totalUpload.formatted(.byteCount(style: .file)) : "—")
+                statTile(title: "内核内存", value: monitor.memoryBytes.map { Int64(clamping: $0).formatted(.byteCount(style: .memory)) } ?? "—")
+            }
+
+            if monitor.readFailed {
                 Text("暂时无法读取流量统计，正在重试。").font(.caption).foregroundStyle(.secondary)
             }
-            Divider()
+
             HStack(spacing: 10) {
                 Button("活跃连接", systemImage: "arrow.left.arrow.right") { model.mainSection = .connections }
                     .buttonStyle(.bordered).controlSize(.small)
@@ -353,6 +363,14 @@ struct MacOverviewView: View {
                 Spacer()
             }
         }
+    }
+
+    private func statTile(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var activeProfileCard: some View {
@@ -398,7 +416,7 @@ struct MacOverviewView: View {
                     }
                 }
                 if let running = model.running, running.id != selected.id {
-                    Text("当前运行中：\(running.name)（新配置下次连接生效）")
+                    Text("当前运行中：\(running.name)（重新连接后切换生效）")
                         .font(.caption).foregroundStyle(Color("VeluneAccent"))
                 }
             } else {

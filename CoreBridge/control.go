@@ -30,6 +30,9 @@ func validControlRequest(request ControlRequest) bool {
 		return true
 	case "rules":
 		return request.RuleScope >= 0
+	case "ruleMatch":
+		return len(strings.TrimSpace(request.MatchTarget)) > 0 && len(request.MatchTarget) <= 256 &&
+			(request.MatchNetwork == "" || request.MatchNetwork == "tcp" || request.MatchNetwork == "udp")
 	case "ruleText":
 		return request.RuleScope >= 0 && ((request.RuleField == "scopeName" && request.RuleIndex == nil) ||
 			((request.RuleField == "payload" || request.RuleField == "target") && request.RuleIndex != nil && *request.RuleIndex >= 0))
@@ -79,6 +82,8 @@ func (r *Runtime) Command(request ControlRequest) ControlReply {
 		return r.ruleScopes(request)
 	case "rules":
 		return r.rules(request)
+	case "ruleMatch":
+		return r.matchRule(request)
 	case "ruleText":
 		return r.ruleText(request)
 	case "logs":
@@ -117,10 +122,23 @@ func (r *Runtime) Command(request ControlRequest) ControlReply {
 	return controlFailure("invalidRequest")
 }
 
+func sanitizeIconURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || len(trimmed) > 1024 || !utf8.ValidString(trimmed) || strings.ContainsAny(trimmed, "\x00\r\n") {
+		return ""
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil {
+		return ""
+	}
+	return trimmed
+}
+
 func summarizeGroup(group outboundgroup.ProxyGroup) GroupSummary {
 	return GroupSummary{
 		Name: group.Name(), Type: group.Type().String(), Selected: group.Now(),
 		Selectable: group.Type() == C.Selector, Hidden: group.Hidden(), MemberCount: len(group.Proxies()),
+		Icon: sanitizeIconURL(group.Icon()),
 	}
 }
 
@@ -221,7 +239,8 @@ func (r *Runtime) members(request ControlRequest) ControlReply {
 func (r *Runtime) measure(request ControlRequest) ControlReply {
 	target := request.URL
 	if target == "" {
-		target = C.DefaultTestURL
+		// 默认使用 HTTP 204 减少移动端冷 TLS 握手耗时导致的假超时。
+		target = "http://www.gstatic.com/generate_204"
 	}
 	parsed, err := url.Parse(target)
 	if err != nil || len(target) > 4096 || parsed.User != nil || parsed.Hostname() == "" ||
@@ -230,9 +249,9 @@ func (r *Runtime) measure(request ControlRequest) ControlReply {
 	}
 	timeout := request.TimeoutMS
 	if timeout == 0 {
-		timeout = 3000
+		timeout = 5000
 	}
-	if timeout < 100 || timeout > 5000 {
+	if timeout < 100 || timeout > 10000 {
 		return controlFailure("invalidRequest")
 	}
 
@@ -270,7 +289,7 @@ func (r *Runtime) measure(request ControlRequest) ControlReply {
 	defer func() { <-r.controlSlots }()
 	defer cancel()
 
-	expected, _ := utils.NewUnsignedRanges[uint16]("204")
+	expected, _ := utils.NewUnsignedRanges[uint16]("200-399")
 	delay, testErr := proxy.URLTest(ctx, target, expected)
 	if r.controlContext.Err() != nil {
 		return controlFailure("notRunning")
@@ -278,7 +297,7 @@ func (r *Runtime) measure(request ControlRequest) ControlReply {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return controlFailure("timeout")
 	}
-	if testErr != nil || !proxy.AliveForTestUrl(target) {
+	if testErr != nil || !proxy.AliveForTestUrl(target) || delay == 0 {
 		return controlFailure("testFailed")
 	}
 	return ControlReply{Measurement: &Measurement{Node: request.Node, DurationMS: delay}}

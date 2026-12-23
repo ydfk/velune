@@ -79,10 +79,12 @@ public struct DiagnosticReport: Codable, Equatable, Sendable {
     public let logAccess: DiagnosticLogAccess
     public let entries: [CoreLogEntry]
     public let recentAttempt: ConnectionAttemptRecord?
+    public let tunnelMemoryFootprintBytes: UInt64?
     public init(environment: DiagnosticEnvironment, host: DiagnosticHostState, snapshot: LogReadSnapshot?, current: ProviderReport?, logReadFailed: Bool = false, recentAttempt: ConnectionAttemptRecord? = nil, now: Date = Date()) {
         schemaVersion = 1; generatedAtMilliseconds = Int64(now.timeIntervalSince1970 * 1000)
         self.environment = environment; self.host = host; coreVersion = "1.19.34"; controlProtocol = 1
         self.recentAttempt = recentAttempt
+        self.tunnelMemoryFootprintBytes = current?.memoryFootprintBytes
         logAccess = logReadFailed ? .failed : snapshot == nil ? .notRead : current?.isReady == true && current == snapshot?.source ? .current : .stale
         entries = snapshot?.entries ?? []
         coverage = snapshot.map {
@@ -99,6 +101,10 @@ public struct DiagnosticReport: Codable, Equatable, Sendable {
         lines.append("内核版本: \(coreVersion)")
         lines.append("状态: \(host.phase) / 系统: \(host.systemStatus)")
         if let failure = host.failure { lines.append("错误代码: \(failure)") }
+        if environment.platform == .iOS, let bytes = tunnelMemoryFootprintBytes {
+            let mib = Double(bytes) / 1_048_576.0
+            lines.append(String(format: "扩展物理内存: %.1f MiB / 50.0 MiB", mib))
+        }
         lines.append("已加载日志摘要: \(entries.count) 条 (\(logAccess.rawValue))")
         if let recentAttempt {
             lines.append("")

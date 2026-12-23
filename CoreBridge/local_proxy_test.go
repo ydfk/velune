@@ -264,3 +264,49 @@ func (b *countingBackend) HandleTCPConn(conn net.Conn, metadata *C.Metadata) {
 func (b *countingBackend) HandleUDPPacket(packet C.UDPPacket, _ *C.Metadata) {
 	packet.Drop()
 }
+
+func TestLocalProxyCustomPortConflictAndSOCKS5(t *testing.T) {
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "mixed-ok")
+	}))
+	defer origin.Close()
+
+	// 先占一个空闲端口确认 ErrPortInUse 返回。
+	occupied, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer occupied.Close()
+	busyPort := occupied.Addr().(*net.TCPAddr).Port
+	if _, _, err := StartLocalProxyWithOptions(staticConfiguration(), t.TempDir(), busyPort, false); err != ErrPortInUse {
+		t.Fatalf("expected ErrPortInUse, got %v", err)
+	}
+	occupied.Close()
+
+	instance, actualPort, err := StartLocalProxyWithOptions(staticConfiguration(), t.TempDir(), busyPort, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer instance.Stop()
+	if actualPort != busyPort {
+		t.Fatalf("expected port %d, got %d", busyPort, actualPort)
+	}
+
+	// 验证同端口 SOCKS5 握手（NO AUTH）。
+	conn, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", actualPort), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := conn.Write([]byte{0x05, 0x01, 0x00}); err != nil {
+		t.Fatal(err)
+	}
+	reply := make([]byte, 2)
+	if _, err := io.ReadFull(conn, reply); err != nil {
+		t.Fatalf("SOCKS5 handshake failed: %v", err)
+	}
+	if reply[0] != 0x05 || reply[1] != 0x00 {
+		t.Fatalf("unexpected SOCKS5 reply: %v", reply)
+	}
+}

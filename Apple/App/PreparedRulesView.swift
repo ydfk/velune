@@ -18,7 +18,7 @@ struct PreparedRulesView: View {
         ScrollViewReader { scroll in
             Form {
                 Section {
-                    Text("查看准备快照中的规则条目，供下次连接使用；不是当前运行成员或命中记录。搜索完整条目，每次只保留一页。").foregroundStyle(.secondary)
+                    Text("查看已准备快照中的只读规则条目。").foregroundStyle(.secondary)
                     #if DEBUG && targetEnvironment(simulator)
                     if ResourceUITestSupport.enabled { Text("合成资源测试，使用实际缓存与内核桥接，不建立系统隧道。").foregroundStyle(.secondary) }
                     #endif

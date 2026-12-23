@@ -47,7 +47,7 @@ private struct ConflictRecoveryDetailView: View {
                         }.accessibilityIdentifier("retain-conflict-recovery")
                             .disabled(stale || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    Button(model.selectedID == id ? "已设为下次连接配置" : "设为下次连接配置") {
+                    Button(model.selectedID == id ? "已设为当前配置" : "设为当前配置") {
                         Task { await model.select(id) }
                     }.disabled(model.selectedID == id).accessibilityIdentifier("select-conflict-recovery")
                     Text("保留不会替换原配置或重启连接；编辑后的副本按其原有同步归属继续排队。")
@@ -61,7 +61,7 @@ private struct ConflictRecoveryDetailView: View {
                     if let collection = preview.currentCollection { collectionPreview(collection) }
                 }
                 Section("副本内容") {
-                    if preview.currentYAML == preview.copyYAML { Text("YAML 相同；名称、收藏或其他资料可能不同。").foregroundStyle(.secondary) }
+                    if preview.currentYAML == preview.copyYAML { Text("YAML 相同；名称或其他配置信息可能不同。").foregroundStyle(.secondary) }
                     yamlPreview(preview.copyYAML, title: "查看副本 YAML")
                     collectionPreview(preview.copyCollection)
                     if let record = model.profiles.first(where: { $0.id == id }) {

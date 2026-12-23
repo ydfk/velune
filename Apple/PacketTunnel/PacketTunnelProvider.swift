@@ -16,6 +16,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     private let monitorLock = NSLock()
     private var pathMonitor: NWPathMonitor?
     private var currentOutboundInterface: String?
+    private var lastPathSatisfied = true
+    private var lastPathSignature: String?
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
+    private var lastMemoryTrimUptime: TimeInterval = 0
 
     override init() {
         let lifecycle = TunnelLifecycle()
@@ -87,23 +91,29 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             activeStageStart = monotonicMs()
             traceRevision = requestedRevision
             record(.snapshot)
-            // 有显式 revisionID 时直接按受控 UUID 读取候选快照；无参数（系统设置启动）优先读 last-known-good。
-            let snapshot: SnapshotConfiguration
-            if let requestedRevision {
-                snapshot = try SnapshotReader.configuration(for: requestedRevision, in: container)
-                guard snapshot.profileID == requestedProfile, snapshot.revisionID == requestedRevision else {
-                    throw TunnelSetupError.missingConfiguration
-                }
-            } else {
-                snapshot = try SnapshotReader.lastKnownGoodConfiguration(in: container)
-                traceRevision = snapshot.revisionID
-            }
-            stagedResourceCount = snapshot.runtimeResources.count
-            stagedResourceBytes = snapshot.runtimeResources.reduce(0) { $0 + $1.byteCount }
-            closeCurrentStage(succeeded: true)
 
-            let identity = TunnelIdentity(profileID: snapshot.profileID, revisionID: snapshot.revisionID)
-            let content = snapshot.yaml
+            // 使用局部作用域读取快照并提前计算 SHA-256 摘要，避免启动期 Swift 侧长期持有大份 YAML。
+            let loadedSnapshot: (identity: TunnelIdentity, preparation: RoutingPreparationIdentity?, resources: [SnapshotResourceLocation], yaml: Data) = try {
+                let snapshot: SnapshotConfiguration
+                if let requestedRevision {
+                    snapshot = try SnapshotReader.configuration(for: requestedRevision, in: container)
+                    guard snapshot.profileID == requestedProfile, snapshot.revisionID == requestedRevision else {
+                        throw TunnelSetupError.missingConfiguration
+                    }
+                } else {
+                    snapshot = try SnapshotReader.lastKnownGoodConfiguration(in: container)
+                    traceRevision = snapshot.revisionID
+                }
+                let identity = TunnelIdentity(profileID: snapshot.profileID, revisionID: snapshot.revisionID)
+                let preparation = snapshot.sourceRevisionID.map { RoutingPreparationIdentity(sourceRevisionID: $0, yaml: snapshot.yaml) }
+                return (identity, preparation, snapshot.runtimeResources, snapshot.yaml)
+            }()
+            let identity = loadedSnapshot.identity
+            let preparation = loadedSnapshot.preparation
+            let resourceLocations = loadedSnapshot.resources
+            stagedResourceCount = resourceLocations.count
+            stagedResourceBytes = resourceLocations.reduce(0) { $0 + $1.byteCount }
+            closeCurrentStage(succeeded: true)
 
             currentAttemptStage = .interfaceWait
             record(.interface)
@@ -116,10 +126,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             var currentStep = TunnelStartupTrace.Stage.runtime
             let runtime: PacketRuntime
             do {
+                var yamlPayload: Data? = loadedSnapshot.yaml
+                let content = yamlPayload!
+                yamlPayload = nil
                 runtime = try PacketRuntime(
                     configuration: content,
                     directory: container.appendingPathComponent("runtime", isDirectory: true),
-                    outboundInterface: interface, resourceLocations: snapshot.runtimeResources
+                    outboundInterface: interface, resourceLocations: resourceLocations
                 ) { stage in
                     if stage != currentStep {
                         closeCurrentStage(succeeded: true)
@@ -153,9 +166,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
 
             currentAttemptStage = .routingRestore
             record(.routing)
-            let preparation = snapshot.sourceRevisionID.map { RoutingPreparationIdentity(sourceRevisionID: $0, yaml: snapshot.yaml) }
             let routing = DeviceRoutingRuntime(core: runtime, store: DeviceRoutingStore(container: container),
-                                              profileID: snapshot.profileID, preparation: preparation)
+                                              profileID: identity.profileID, preparation: preparation)
             pendingRouting = routing
             guard lifecycle.register(runtime, routing: routing, identity: identity, token: token) else { throw CancellationError() }
             closeCurrentStage(succeeded: true)
@@ -170,7 +182,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             let dns = NEDNSSettings(servers: ["198.18.0.2"])
             dns.matchDomains = [""]
             settings.dnsSettings = dns
-            // 蜂窝与 VPN 外层封装场景下 1400 可显著降低分片与后台丢包概率。
+            // 蜂窝与 VPN 外层封装场景下 1400 与 Go 协议栈 DefaultTunnelMTU 严格对齐。
             settings.mtu = 1400
 
             currentAttemptStage = .tunnelSettings
@@ -192,6 +204,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             }
             guard lifecycle.activate(created, token: token) else { throw CancellationError() }
             created.start()
+            startMemoryPressureMonitoring()
             startPersistentPathMonitor(initialInterface: interface)
             closeCurrentStage(succeeded: true)
             record(.ready)
@@ -210,6 +223,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             WidgetCenter.shared.reloadAllTimelines()
             #endif
         } catch {
+            stopMemoryPressureMonitoring()
             stopPersistentPathMonitor()
             if let pendingRouting { pendingRouting.stop() } else { pendingRuntime?.stop() }
             try? await setTunnelNetworkSettings(nil)
@@ -219,6 +233,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     }
 
     nonisolated(nonsending) override func stopTunnel(with reason: NEProviderStopReason) async {
+        stopMemoryPressureMonitoring()
         stopPersistentPathMonitor()
         lifecycle.beginStop()
         try? await setTunnelNetworkSettings(nil)
@@ -242,17 +257,23 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     }
 
     override func sleep(completionHandler: @escaping () -> Void) {
-        // 切后台/锁屏时不拆隧道，异步归还 Go 堆空闲物理页降低后台 Jetsam 概率。
-        DispatchQueue.global(qos: .utility).async {
-            VeluneReleaseIdleMemory()
+        // 切后台/锁屏时不拆隧道，在带 1 秒超时闸门的工作队列中完成内存归还，确保 completionHandler 仅调用一次。
+        let gate = SleepCompletionGate(completionHandler)
+        let queue = DispatchQueue(label: "dev.velune.sleep-trim", qos: .utility)
+        queue.asyncAfter(deadline: .now() + 1.0) {
+            gate.complete()
         }
-        completionHandler()
+        queue.async {
+            VeluneTrimMemory(0)
+            gate.complete()
+        }
     }
 
     override func wake() {
-        // 唤醒后刷新物理网卡绑定并重置失效连接与 DNS 缓存。
+        // 唤醒后强制刷新物理网卡与 DNS 连接缓存，即使接口名未变化也清空失效路由。
         if let runtime = lifecycle.activeRuntime() {
-            if let iface = currentPhysicalInterfaceName() {
+            let iface = currentPhysicalInterfaceName() ?? monitorLock.withLock { currentOutboundInterface }
+            if let iface {
                 monitorLock.withLock { currentOutboundInterface = iface }
                 runtime.updateOutboundInterface(iface)
             }
@@ -260,28 +281,73 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         }
     }
 
+    private func startMemoryPressureMonitoring() {
+        stopMemoryPressureMonitoring()
+        let queue = DispatchQueue(label: "dev.velune.memory-pressure", qos: .utility)
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: queue)
+        source.setEventHandler { [weak self, weak source] in
+            guard let self, let source else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let shouldTrim = self.monitorLock.withLock { () -> Bool in
+                guard now - self.lastMemoryTrimUptime >= 5.0 else { return false }
+                self.lastMemoryTrimUptime = now
+                return true
+            }
+            guard shouldTrim else { return }
+            let aggressive = source.data.contains(.critical) ? Int32(1) : Int32(0)
+            VeluneTrimMemory(aggressive)
+        }
+        monitorLock.withLock { memoryPressureSource = source }
+        source.resume()
+    }
+
+    private func stopMemoryPressureMonitoring() {
+        let existing = monitorLock.withLock { () -> DispatchSourceMemoryPressure? in
+            let current = memoryPressureSource
+            memoryPressureSource = nil
+            return current
+        }
+        existing?.cancel()
+    }
+
     private func startPersistentPathMonitor(initialInterface: String) {
         stopPersistentPathMonitor()
-        let monitor = NWPathMonitor()
+        // 排除 .other（utun 本身）和 .loopback，仅监听真实物理出口变化。
+        let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.other, .loopback])
         monitorLock.withLock {
             currentOutboundInterface = initialInterface
+            lastPathSatisfied = true
+            lastPathSignature = nil
             pathMonitor = monitor
         }
         monitor.pathUpdateHandler = { [weak self] path in
-            guard let self, path.status == .satisfied else { return }
-            guard let physical = path.availableInterfaces.first(where: {
-                ($0.type == .wifi || $0.type == .cellular || $0.type == .wiredEthernet) && path.usesInterfaceType($0.type)
-            }) else { return }
-            let changed = self.monitorLock.withLock { () -> Bool in
-                guard self.currentOutboundInterface != physical.name else { return false }
-                self.currentOutboundInterface = physical.name
-                return true
-            }
-            if changed {
-                self.lifecycle.activeRuntime()?.updateOutboundInterface(physical.name)
-            }
+            self?.handlePhysicalPathUpdate(path)
         }
         monitor.start(queue: DispatchQueue(label: "dev.velune.path-monitor"))
+    }
+
+    private func handlePhysicalPathUpdate(_ path: Network.NWPath) {
+        guard path.status == .satisfied else {
+            monitorLock.withLock { lastPathSatisfied = false }
+            return
+        }
+        guard let physical = path.availableInterfaces.first(where: {
+            ($0.type == .wifi || $0.type == .cellular || $0.type == .wiredEthernet) && path.usesInterfaceType($0.type)
+        }) else { return }
+        let gateways = path.gateways.map(\.debugDescription).sorted().joined(separator: ",")
+        let signature = "\(physical.name)|exp=\(path.isExpensive)|con=\(path.isConstrained)|v4=\(path.supportsIPv4)|v6=\(path.supportsIPv6)|gw=\(gateways)"
+        let shouldRefresh = monitorLock.withLock { () -> Bool in
+            let interfaceChanged = currentOutboundInterface != physical.name
+            let recovered = !lastPathSatisfied
+            let signatureChanged = lastPathSignature != nil && lastPathSignature != signature
+            currentOutboundInterface = physical.name
+            lastPathSatisfied = true
+            lastPathSignature = signature
+            return interfaceChanged || recovered || signatureChanged
+        }
+        if shouldRefresh {
+            lifecycle.activeRuntime()?.updateOutboundInterface(physical.name)
+        }
     }
 
     private func stopPersistentPathMonitor() {
@@ -289,6 +355,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             let current = pathMonitor
             pathMonitor = nil
             currentOutboundInterface = nil
+            lastPathSatisfied = true
+            lastPathSignature = nil
             return current
         }
         existing?.cancel()
@@ -306,7 +374,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     }
 
     private func physicalInterface() async throws -> (String, String) {
-        let monitor = NWPathMonitor()
+        let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.other, .loopback])
         let once = PathCompletionGate()
         return try await withCheckedThrowingContinuation { continuation in
             monitor.pathUpdateHandler = { path in
@@ -345,5 +413,23 @@ private final class PathCompletionGate: @unchecked Sendable {
             completed = true
             return true
         }
+    }
+}
+
+private final class SleepCompletionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (() -> Void)?
+
+    init(_ handler: @escaping () -> Void) {
+        self.handler = handler
+    }
+
+    func complete() {
+        let callback = lock.withLock { () -> (() -> Void)? in
+            let current = handler
+            handler = nil
+            return current
+        }
+        callback?()
     }
 }

@@ -2,10 +2,29 @@ import Foundation
 import NetworkExtension
 
 @MainActor final class SystemTunnelDriver: TunnelDriving, CoreControlling {
+    private static let keepAliveOnDemandKey = "velune.ios.keepAliveOnDemand"
+
     private var manager: NETunnelProviderManager?
     private var detail: TunnelFailureDetail?
     private var timingsByAttempt: [UUID: [StageTiming]] = [:]
     private var currentAttemptID: UUID?
+    private var isUpdatingOnDemand = false
+
+    private static var preferencesStore: UserDefaults {
+        UserDefaults(suiteName: TunnelIdentifiers.appGroup) ?? .standard
+    }
+
+    /// 是否在隧道已连接期间启用系统级 On-Demand 断线自动重连；默认开启，手动断开时会自动关闭。
+    var keepAliveOnDemandEnabled: Bool {
+        get {
+            let store = Self.preferencesStore
+            guard store.object(forKey: Self.keepAliveOnDemandKey) != nil else { return true }
+            return store.bool(forKey: Self.keepAliveOnDemandKey)
+        }
+        set {
+            Self.preferencesStore.set(newValue, forKey: Self.keepAliveOnDemandKey)
+        }
+    }
 
     var targetKind: ConnectionTarget {
         #if os(macOS)
@@ -161,22 +180,73 @@ import NetworkExtension
         }
     }
 
+    /// 仅在隧道已处于已连接状态时同步按需保活规则，避免未连接或异常配置触发系统循环重连。
+    func syncOnDemandForActiveSession() async {
+        #if !targetEnvironment(simulator)
+        guard !isUpdatingOnDemand else { return }
+        guard let manager = try? await existingManager(),
+              manager.connection.status == .connected else { return }
+        let desired = keepAliveOnDemandEnabled
+        let hasConnectRule = (manager.onDemandRules?.count == 1) && (manager.onDemandRules?.first is NEOnDemandRuleConnect)
+        if manager.isOnDemandEnabled == desired && (!desired || hasConnectRule) && (desired || (manager.onDemandRules?.isEmpty ?? true)) {
+            return
+        }
+        isUpdatingOnDemand = true
+        defer { isUpdatingOnDemand = false }
+        if desired {
+            let rule = NEOnDemandRuleConnect()
+            rule.interfaceTypeMatch = .any
+            manager.onDemandRules = [rule]
+            manager.isOnDemandEnabled = true
+        } else {
+            manager.isOnDemandEnabled = false
+            manager.onDemandRules = nil
+        }
+        do {
+            try await manager.saveToPreferences()
+            try await manager.loadFromPreferences()
+            self.manager = manager
+        } catch {
+            self.manager = nil
+        }
+        #endif
+    }
+
     func stop() async {
         #if !targetEnvironment(simulator)
         let existing = try? await existingManager()
+        if let existing, existing.isOnDemandEnabled || !(existing.onDemandRules?.isEmpty ?? true) {
+            isUpdatingOnDemand = true
+            existing.isOnDemandEnabled = false
+            existing.onDemandRules = nil
+            try? await existing.saveToPreferences()
+            try? await existing.loadFromPreferences()
+            isUpdatingOnDemand = false
+            self.manager = existing
+        }
         (existing?.connection as? NETunnelProviderSession)?.stopTunnel()
         #endif
     }
 
     func report() async throws -> ProviderReport {
-        try await exchange(TunnelRequest(), timeoutSeconds: 3).report
+        do {
+            return try await exchange(TunnelRequest(), timeoutSeconds: 5).report
+        } catch TunnelControlError.providerUnreachable {
+            // 扩展刚从休眠唤醒时可能出现瞬时 IPC 抖动，短暂退避后自动重试一次再上报失败。
+            guard let session = manager?.connection as? NETunnelProviderSession,
+                  session.status == .connected else {
+                throw TunnelControlError.providerUnreachable
+            }
+            try await Task.sleep(for: .milliseconds(400))
+            return try await exchange(TunnelRequest(), timeoutSeconds: 5).report
+        }
     }
 
     func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
         _ = try CoreControlCodec.encode(request)
         guard session.isReady else { throw CoreControlFailure.notRunning }
         let envelope = TunnelRequest(command: .control, sessionID: session.sessionID, identity: session.identity, control: request)
-        let reply = try await exchange(envelope, timeoutSeconds: request.command == .delay ? 6 : 3)
+        let reply = try await exchange(envelope, timeoutSeconds: request.command == .delay ? 12 : 3)
         if let failure = reply.failure {
             throw failure == .busy ? CoreControlFailure.busy : CoreControlFailure.notRunning
         }

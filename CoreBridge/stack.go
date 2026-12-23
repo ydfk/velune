@@ -35,13 +35,13 @@ func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession) (tun.Stack,
 		stackContext = session.Context()
 		ownedHandler = &packetSessionStackHandler{ListenerHandler: handler, session: session, dnsSlots: make(chan struct{}, 64)}
 	}
-	return tun.NewStack("mips", tun.StackOptions{
+	return newLowMemoryMipstack(tun.StackOptions{
 		Context:     stackContext,
 		Tun:         flow,
-		TunOptions:  tun.Options{MTU: MaxPacketSize, Inet4Address: addresses, Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9877::1/126")}},
+		TunOptions:  tun.Options{MTU: DefaultTunnelMTU, Inet4Address: addresses, Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9877::1/126")}},
 		Handler:     ownedHandler,
 		Logger:      log.SingLogger,
 		UDPTimeout:  time.Minute,
 		ICMPTimeout: 10 * time.Second,
-	})
+	}, flow), nil
 }

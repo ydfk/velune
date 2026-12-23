@@ -3,6 +3,7 @@ package corebridge
 import (
 	"encoding/json"
 	"net"
+	"runtime/metrics"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ type ConnectionPage struct {
 	NextCursor  string              `json:"nextCursor,omitempty"`
 	Upload      int64               `json:"upload"`
 	Download    int64               `json:"download"`
+	MemoryBytes uint64              `json:"memoryBytes,omitempty"`
 }
 
 func validConnectionID(value string) bool {
@@ -41,7 +43,7 @@ func validConnectionID(value string) bool {
 }
 func connectionText(value string, truncated *bool) string {
 	clean := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError {
+		if unicode.IsControl(r) || (unicode.Is(unicode.Cf, r) && !isAllowedEmojiFormatRune(r)) || r == utf8.RuneError {
 			*truncated = true
 			return '\uFFFD'
 		}
@@ -126,7 +128,17 @@ func (r *Runtime) connections(request ControlRequest) ControlReply {
 	upload, download := statistic.DefaultManager.Total()
 	page.Upload = max(0, upload-r.uploadBase)
 	page.Download = max(0, download-r.downloadBase)
+	page.MemoryBytes = currentCoreMemoryBytes()
 	return ControlReply{Connections: page}
+}
+
+func currentCoreMemoryBytes() uint64 {
+	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(samples)
+	if samples[0].Value.Kind() == metrics.KindUint64 {
+		return samples[0].Value.Uint64()
+	}
+	return 0
 }
 func (r *Runtime) closeConnection(request ControlRequest) ControlReply {
 	coreMu.Lock()

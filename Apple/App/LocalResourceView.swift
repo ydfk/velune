@@ -29,7 +29,7 @@ struct LocalResourceView: View {
     var body: some View {
         Form {
             Section {
-                Text("附件仅用于这台设备的此源版本，不随 iCloud 或备份携带。保存后仍需准备校验；新结果供下次连接使用，不改变当前会话。").foregroundStyle(.secondary)
+                Text("附件仅用于这台设备的此源版本，不随 iCloud 或备份携带。保存后仍需准备校验，重新连接后生效。").foregroundStyle(.secondary)
                 #if DEBUG && targetEnvironment(simulator)
                 if LocalResourceUITestSupport.enabled { Text("合成本地文件测试，使用实际资料库、文件读取、编译与缓存，不建立系统隧道。").foregroundStyle(.secondary) }
                 #endif
@@ -111,7 +111,7 @@ struct LocalResourceView: View {
         .alert("移除本机附件？", isPresented: $confirmRemoval) {
             Button("取消", role: .cancel) {}
             Button("移除附件", role: .destructive) { Task { if await controller.remove() { await onChanged() } } }
-        } message: { Text("只移除此源版本在本机保存的附件。下次连接需要重新选择并准备资源；原始配置和当前会话不变。") }
+        } message: { Text("只移除此源版本在本机保存的附件。重新连接前需要重新选择并准备资源；原始配置和当前会话不变。") }
         .task(id: profile.revisionID) { await controller.bind(profileID: profile.id, sourceRevisionID: profile.revisionID) }
         .onDisappear { controller.close() }
         .onChange(of: scenePhase) { _, phase in

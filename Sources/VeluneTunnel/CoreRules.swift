@@ -29,8 +29,38 @@ public struct CoreRule: Codable, Equatable, Identifiable, Sendable {
             (type == "SubRules" ? subScopeID.map { $0 > 0 } == true : subScopeID == nil) && (disabled == nil) == (hitCount == nil)
     }
 }
+private func isAllowedEmojiFormatScalar(_ scalar: Unicode.Scalar) -> Bool {
+    scalar.value == 0x200D || scalar.value == 0xFE0E || scalar.value == 0xFE0F
+}
 private func ruleDisplayValid(_ value: String) -> Bool {
-    value.utf8.count <= 256 && !value.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || $0.properties.generalCategory == .format }
+    value.utf8.count <= 256 && !value.unicodeScalars.contains {
+        CharacterSet.controlCharacters.contains($0) || ($0.properties.generalCategory == .format && !isAllowedEmojiFormatScalar($0))
+    }
+}
+public struct CoreRuleMatchResult: Codable, Equatable, Sendable {
+    public let matched: Bool
+    public let mode: String
+    public let target: String
+    public let scopeID: Int
+    public let scopeName: String
+    public let ruleIndex: Int
+    public let ruleType: String
+    public let rulePayload: String
+    public let adapter: String
+    public let chains: [String]
+    public let note: String?
+    public init(matched: Bool, mode: String, target: String, scopeID: Int = 0, scopeName: String = "",
+                ruleIndex: Int = 0, ruleType: String = "", rulePayload: String = "", adapter: String = "",
+                chains: [String] = [], note: String? = nil) {
+        self.matched = matched; self.mode = mode; self.target = target; self.scopeID = scopeID
+        self.scopeName = scopeName; self.ruleIndex = ruleIndex; self.ruleType = ruleType
+        self.rulePayload = rulePayload; self.adapter = adapter; self.chains = chains; self.note = note
+    }
+    var isValid: Bool {
+        scopeID >= 0 && ruleIndex >= 0 && chains.count <= 8 &&
+            [target, scopeName, ruleType, rulePayload, adapter].allSatisfy(ruleDisplayValid) &&
+            chains.allSatisfy(ruleDisplayValid)
+    }
 }
 private func validateRulePagination(offset: Int, count: Int, total: Int, next: Int?, limit: Int) throws {
     guard offset >= 0, total >= offset, count <= total - offset, count <= limit,

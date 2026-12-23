@@ -84,7 +84,7 @@ struct RoutePanel: View {
                                                 preselection: model.preselection)
                     } label: {
                         route("当前代理", detail: queued ?? recent ?? group.defaultSelection,
-                              subtitle: "\(group.name) · " + (queued != nil ? "下次连接" : recent != nil ? "上次使用" : "配置默认"))
+                              subtitle: "\(group.name) · " + (queued != nil ? "已预选" : recent != nil ? "上次使用" : "配置默认"))
                     }.accessibilityIdentifier("overview-offline-group")
                 } else {
                     browse

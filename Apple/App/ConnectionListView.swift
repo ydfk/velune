@@ -18,6 +18,9 @@ struct ConnectionListView: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        MacConnectionsView(controller: controller, simulationNotice: simulationNotice)
+        #else
         Form {
             if let simulationNotice { Section { Text(simulationNotice).foregroundStyle(.secondary) } }
             if controller.session == nil {
@@ -89,5 +92,6 @@ struct ConnectionListView: View {
                 if automatic && !controller.loading && !controller.mutating { await controller.reload(query: query) }
             }
         }
+        #endif
     }
 }

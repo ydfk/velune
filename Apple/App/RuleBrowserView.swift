@@ -14,6 +14,9 @@ struct RuleBrowserView: View {
         _controller = State(initialValue: RuleBrowserController(driver: driver, kind: kind, expected: expected))
     }
     var body: some View {
+        #if os(macOS)
+        MacRulesView(driver: driver, report: report, simulationNotice: simulationNotice)
+        #else
         Form {
             if let simulationNotice { Section { Text(simulationNotice).foregroundStyle(.secondary) } }
             if controller.sourceChanged {
@@ -66,6 +69,7 @@ struct RuleBrowserView: View {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             await controller.reload(query: query)
         }
+        #endif
     }
     private var isScopes: Bool { controller.kind == .scopes }
     @ViewBuilder private var scopes: some View {

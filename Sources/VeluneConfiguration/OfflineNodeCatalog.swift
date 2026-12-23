@@ -16,13 +16,14 @@ public struct CatalogGroup: Codable, Equatable, Identifiable, Sendable {
     public let defaultSelection: String
     public let selectable: Bool
     public let hidden: Bool
+    public let icon: String?
     public let members: [CatalogMember]
     public var id: String { name }
 
     public init(name: String, type: String, defaultSelection: String, selectable: Bool,
-                hidden: Bool = false, members: [CatalogMember]) {
+                hidden: Bool = false, icon: String? = nil, members: [CatalogMember]) {
         self.name = name; self.type = type; self.defaultSelection = defaultSelection
-        self.selectable = selectable; self.hidden = hidden; self.members = members
+        self.selectable = selectable; self.hidden = hidden; self.icon = icon; self.members = members
     }
 }
 

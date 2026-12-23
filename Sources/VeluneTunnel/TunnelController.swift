@@ -87,6 +87,7 @@ public extension TunnelDriving {
     @ObservationIgnored private var startDeadline: TimeInterval?
     @ObservationIgnored private var observedStart = false
     @ObservationIgnored private var refreshSequence: UInt64 = 0
+    @ObservationIgnored private var consecutiveReportFailures = 0
 
     public init(driver: any TunnelDriving, startTimeout: TimeInterval = 30,
                 now: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
@@ -302,10 +303,14 @@ public extension TunnelDriving {
                 return
             }
             apply(status)
-            guard status == .connected else { return }
+            guard status == .connected else {
+                consecutiveReportFailures = 0
+                return
+            }
             let confirmStart = monotonicMs()
             let report = try await driver.report()
             guard sequence == refreshSequence, systemStatus == .connected else { return }
+            consecutiveReportFailures = 0
             guard report.isReady else { confirmedSession = nil; phase = .verifying; return }
             guard expectedIdentity == nil || report.identity == expectedIdentity else {
                 let mismatchIdentity = expectedIdentity
@@ -356,6 +361,15 @@ public extension TunnelDriving {
         } catch {
             guard sequence == refreshSequence else { return }
             let errorKind = (error as? TunnelControlError) ?? .providerUnreachable
+            // 已连接会话从后台唤醒时可能遭遇单次瞬时 IPC 超时，容忍一次抖动避免误报断连。
+            if phase == .connected && systemStatus == .connected && errorKind == .providerUnreachable && startDeadline == nil {
+                consecutiveReportFailures += 1
+                if consecutiveReportFailures < 2 {
+                    return
+                }
+            } else {
+                consecutiveReportFailures = 0
+            }
             if attemptFirstFailure == nil {
                 attemptFirstFailure = captureFailureDetail(fallbackKind: errorKind, stage: .sessionConfirm)
             }

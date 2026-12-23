@@ -4,6 +4,7 @@ enum PacketRuntimeError: Error, LocalizedError {
     case invalidConfiguration
     case alreadyRunning
     case stopped
+    case portInUse(Int)
     case bridge(Int32)
 
     var errorDescription: String? {
@@ -11,6 +12,7 @@ enum PacketRuntimeError: Error, LocalizedError {
         case .invalidConfiguration: return "配置无效或包含当前尚不支持的资源。"
         case .alreadyRunning: return "已有运行中的内核会话。"
         case .stopped: return "内核会话已停止。"
+        case .portInUse(let port): return "端口 \(port) 已被其他程序占用，请在设置中更换端口。"
         case .bridge: return "内核数据包处理失败。"
         }
     }
@@ -40,7 +42,7 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
 
     init(configuration: Data, directory: URL, outboundInterface: String,
          resources: [SnapshotResource] = [], resourceLocations: [SnapshotResourceLocation] = [],
-         localProxy: Bool = false,
+         localProxy: Bool = false, requestedProxyPort: Int = 0, allowLAN: Bool = false,
          progress: @escaping (TunnelStartupTrace.Stage) -> Void = { _ in }) throws {
         guard !configuration.isEmpty, configuration.count <= SnapshotReader.maximumSize else { throw PacketRuntimeError.invalidConfiguration }
         let required = RuntimeResourceStager.requiredFilenames(in: configuration)
@@ -61,8 +63,8 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
                 workspace.path.withCString { path in
                     #if os(macOS)
                     if localProxy {
-                        return VeluneLocalProxyStart(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
-                                                     Int32(bytes.count), path, &identifier, &port)
+                        return VeluneLocalProxyStartWithOptions(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
+                                                                Int32(bytes.count), path, Int32(requestedProxyPort), allowLAN ? 1 : 0, &identifier, &port)
                     }
                     #endif
                     return outboundInterface.withCString { interface in
@@ -76,6 +78,7 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
             }
             guard code == 0 else {
                 if code == 3 { throw PacketRuntimeError.alreadyRunning }
+                if code == 9 { throw PacketRuntimeError.portInUse(requestedProxyPort) }
                 throw PacketRuntimeError.invalidConfiguration
             }
             handle = identifier
@@ -115,6 +118,22 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
         if result == -2 || result == -6 { throw PacketRuntimeError.stopped }
         guard result > 0 else { throw PacketRuntimeError.bridge(result) }
         return Data(bytes: buffer, count: Int(result))
+    }
+
+    // 批量拉取回包写入调用方复用缓冲，降低后台高频数据包的跨语言与系统调用开销。
+    func pullBatch(into buffer: inout [CChar], lengths: inout [Int32], maxPackets: Int = 32) throws -> Int {
+        let count = min(maxPackets, lengths.count)
+        guard count > 0, buffer.count >= 1500 else { return 0 }
+        let capacity = Int32(buffer.count)
+        let result = buffer.withUnsafeMutableBufferPointer { dst in
+            lengths.withUnsafeMutableBufferPointer { lens in
+                VeluneRuntimePullBatch(handle, dst.baseAddress, capacity, lens.baseAddress, Int32(count), 1000)
+            }
+        }
+        if result == -5 { return 0 }
+        if result == -2 || result == -6 { throw PacketRuntimeError.stopped }
+        guard result > 0 else { throw PacketRuntimeError.bridge(result) }
+        return Int(result)
     }
 
     func updateOutboundInterface(_ interface: String) {

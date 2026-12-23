@@ -5,13 +5,16 @@ int32_t VeluneRuntimeStart(const char *content, int32_t length, const char *dire
 typedef void (*VeluneStartupCallback)(void *, int32_t);
 int32_t VeluneRuntimeStartObserved(const char *content, int32_t length, const char *directory, const char *outbound, uint64_t *output, VeluneStartupCallback callback, void *context);
 int32_t VeluneLocalProxyStart(const char *content, int32_t length, const char *directory, uint64_t *output, int32_t *port);
+int32_t VeluneLocalProxyStartWithOptions(const char *content, int32_t length, const char *directory, int32_t requestedPort, int32_t allowLAN, uint64_t *output, int32_t *port);
 int32_t VeluneRuntimeStop(uint64_t handle);
 int32_t VeluneRuntimePush(uint64_t handle, const char *packet, int32_t length);
 int32_t VeluneRuntimePull(uint64_t handle, char *buffer, int32_t capacity, int32_t timeoutMilliseconds);
+int32_t VeluneRuntimePullBatch(uint64_t handle, char *buffer, int32_t capacity, int32_t *lengths, int32_t maxPackets, int32_t timeoutMilliseconds);
 
 int32_t VeluneRuntimeDNSReady(uint64_t handle);
 int32_t VeluneRuntimeSetInterface(uint64_t handle, const char *outbound);
 int32_t VeluneRuntimeSetSuspended(uint64_t handle, int32_t suspended);
+void VeluneTrimMemory(int32_t aggressive);
 void VeluneReleaseIdleMemory(void);
 
 int32_t VeluneValidateConfiguration(const char *content, int32_t length, const char *directory);

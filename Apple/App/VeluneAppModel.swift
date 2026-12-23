@@ -56,6 +56,7 @@ enum AutoSubscriptionCheckReason: Sendable {
     #if os(macOS)
     let macDriver = MacProxyDriver()
     let systemIntegration = MacSystemIntegration()
+    let trafficMonitor = TrafficMonitor()
     #else
     let iosDriver = SystemTunnelDriver()
     #endif
@@ -500,7 +501,7 @@ enum AutoSubscriptionCheckReason: Sendable {
                         preparationProfileID = target.id
                         preparationNotice = PreparedConfiguration.compatibilityNotice(result.profile.snapshot.yaml, report: result.profile.adaptationReport)
                         if let active = tunnel.activeIdentity?.profileID, active == target.id {
-                            pendingBackgroundUpdateNotice = "新版本已就绪，下次连接生效。"
+                            pendingBackgroundUpdateNotice = "配置已更新，重新连接后生效。"
                         }
                     }
                 }
@@ -688,7 +689,7 @@ enum AutoSubscriptionCheckReason: Sendable {
                                 preparationProfileID = target.id
                                 preparationNotice = PreparedConfiguration.compatibilityNotice(result.profile.snapshot.yaml, report: result.profile.adaptationReport)
                                 if let active = tunnel.activeIdentity?.profileID, active == target.id {
-                                    pendingBackgroundUpdateNotice = "新版本已就绪，下次连接生效。"
+                                    pendingBackgroundUpdateNotice = "配置已更新，重新连接后生效。"
                                 }
                             } catch { failures.append("「\(target.name)」已更新，运行版本尚未准备完成。") }
                         }
@@ -847,6 +848,9 @@ enum AutoSubscriptionCheckReason: Sendable {
         let store = SnapshotStore(container: sharedContainer)
         try? await store.markConfirmedGood(identity.revisionID)
         _ = try? await store.prune(retaining: [identity.revisionID])
+        #if os(iOS)
+        await iosDriver.syncOnDemandForActiveSession()
+        #endif
         activeAttemptSnapshotID = nil
         publishWidgetSnapshot()
         scheduleAutoSubscriptionCheck(reason: .connected)
@@ -859,7 +863,7 @@ enum AutoSubscriptionCheckReason: Sendable {
                 do {
                     _ = try await preparationService.buildAndPublish(staleID, target: target, force: true)
                     await MainActor.run {
-                        self?.pendingBackgroundUpdateNotice = "新版本已就绪，下次连接生效。"
+                        self?.pendingBackgroundUpdateNotice = "配置已更新，重新连接后生效。"
                     }
                 } catch {
                     // 后台更新失败绝不改变当前已确认会话。
@@ -924,6 +928,56 @@ enum AutoSubscriptionCheckReason: Sendable {
         }
     }
 
+    func loadProfileSourceYAML(_ profileID: UUID) async throws -> String {
+        guard let library else { throw ProfileLibraryError.fileUnavailable }
+        let content = try await library.content(for: profileID)
+        return String(decoding: content, as: UTF8.self)
+    }
+
+    func loadRuntimeYAML(for profileID: UUID) async -> RuntimeYAMLResult {
+        if let active = tunnel.activeIdentity, active.profileID == profileID, let container = sharedContainer {
+            let readTask = Task.detached(priority: .userInitiated) {
+                try SnapshotReader.configuration(for: active.revisionID, in: container)
+            }
+            if let snapshot = try? await readTask.value {
+                return .loaded(
+                    text: String(decoding: snapshot.yaml, as: UTF8.self),
+                    title: "当前运行配置",
+                    notice: "这是内核正在执行的实际配置。已合并入站端口、DNS、Geo 与规则适配，可能与订阅下载的原文不同。"
+                )
+            }
+        }
+        if let service = preparationService {
+            let target = activeRuntimeTarget
+            if let build = try? await service.readySnapshot(profileID, target: target) {
+                return .loaded(
+                    text: String(decoding: build.yaml, as: UTF8.self),
+                    title: "已准备的运行配置",
+                    notice: "当前未运行此配置；以下为最近一次编译生成的运行配置（已合并端口、DNS 与规则适配，可能与订阅原文不同）。"
+                )
+            }
+        }
+        return .unavailable("尚未生成运行配置，请先连接或完成配置资源准备后再查看。")
+    }
+
+    func updateSubscriptionURL(_ profileID: UUID, urlString: String) async -> Bool {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = try? SubscriptionAddress.parse(trimmed) else {
+            errorMessage = "请输入有效的 HTTPS 订阅链接。"
+            return false
+        }
+        return await perform { try await $0.updateSubscriptionURL(profileID, to: parsed) }
+    }
+
+    func copyTextToPasteboard(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #elseif canImport(UIKit)
+        UIPasteboard.general.string = text
+        #endif
+    }
+
     func copySanitizedDiagnostics() {
         #if os(macOS)
         let platform = DiagnosticEnvironment.Platform.macOS
@@ -944,12 +998,7 @@ enum AutoSubscriptionCheckReason: Sendable {
             recentAttempt: tunnel.lastAttempt
         )
         let text = report.clipboardSummary()
-        #if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #elseif canImport(UIKit)
-        UIPasteboard.general.string = text
-        #endif
+        copyTextToPasteboard(text)
     }
 
     func recoveryPreview(_ id: UUID) async throws -> ConflictRecoveryPreview {

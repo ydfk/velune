@@ -52,12 +52,18 @@ func (s *geoScope) close() {
 func parseCoreConfiguration(raw *config.RawConfig) (*config.Config, error) {
 	geoSettingsMutex.Lock()
 	defer geoSettingsMutex.Unlock()
-	return config.ParseRawConfig(raw)
+	parsed, err := config.ParseRawConfig(raw)
+	// 解析完成后立即清空原始 Geo protobuf 缓存，避免已编译 matcher 之外重复占用堆内存。
+	geodata.ClearGeoSiteCache()
+	geodata.ClearGeoIPCache()
+	return parsed, err
 }
 func applyCoreConfiguration(parsed *config.Config) {
 	geoSettingsMutex.Lock()
 	defer geoSettingsMutex.Unlock()
 	executor.ApplyConfig(parsed, true)
+	geodata.ClearGeoSiteCache()
+	geodata.ClearGeoIPCache()
 }
 
 // 数据库与受控规则文件均只从绑定的哈希输入流式复制到专属临时目录；不让上游以用户 URL 补下载或读旧 home。

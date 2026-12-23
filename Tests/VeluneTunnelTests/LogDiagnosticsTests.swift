@@ -122,4 +122,18 @@ struct LogCodecTests {
         #expect(throws: (any Error).self) { try DiagnosticReport.decode(JSONSerialization.data(withJSONObject: object)) }
         #expect(throws: TunnelMessageError.oversizedMessage) { try DiagnosticReport.decode(Data(repeating: 0, count: DiagnosticReport.maximumBytes + 1)) }
     }
+
+    @Test func memoryFootprintBackwardCompatibleAndIncludedInIOSSummary() throws {
+        let legacyJSON = #"{"phase":"running","sessionID":"00000001-0000-4000-8000-000000000001","identity":{"profileID":"00000002-0000-4000-8000-000000000002","revisionID":"00000003-0000-4000-8000-000000000003"}}"#
+        let legacy = try JSONDecoder().decode(ProviderReport.self, from: Data(legacyJSON.utf8))
+        #expect(legacy.isReady && legacy.memoryFootprintBytes == nil)
+
+        let withMemory = ProviderReport(phase: .running, sessionID: UUID(), identity: TunnelIdentity(profileID: UUID(), revisionID: UUID()), memoryFootprintBytes: 24 * 1_048_576)
+        let decoded = try JSONDecoder().decode(ProviderReport.self, from: JSONEncoder().encode(withMemory))
+        #expect(decoded.memoryFootprintBytes == 24 * 1_048_576)
+
+        let iosEnv = DiagnosticEnvironment(platform: .iOS, os: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0), appVersion: "0.1.0", buildVersion: "1")
+        let report = DiagnosticReport(environment: iosEnv, host: DiagnosticHostState(phase: .connected, systemStatus: .connected, failure: nil, mode: .system), snapshot: nil, current: withMemory)
+        #expect(report.clipboardSummary().contains("扩展物理内存: 24.0 MiB / 50.0 MiB"))
+    }
 }

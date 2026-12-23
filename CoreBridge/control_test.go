@@ -147,7 +147,7 @@ func TestControlDelayStatusTimeoutAndPrivacy(t *testing.T) {
 }
 
 func TestControlDelayConcurrencyAndStopCancellation(t *testing.T) {
-	entered := make(chan struct{}, 4)
+	entered := make(chan struct{}, 12)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/blocked" {
 			entered <- struct{}{}
@@ -162,16 +162,16 @@ func TestControlDelayConcurrencyAndStopCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer runtime.Stop()
-	replies := make(chan ControlReply, 4)
+	replies := make(chan ControlReply, 12)
 	var group sync.WaitGroup
-	for index := 0; index < 4; index++ {
+	for index := 0; index < 12; index++ {
 		group.Add(1)
 		go func() {
 			defer group.Done()
 			replies <- runtime.Command(ControlRequest{Command: "delay", Group: "Choice", Node: "A", URL: server.URL + "/blocked", TimeoutMS: 5000})
 		}()
 	}
-	for index := 0; index < 4; index++ {
+	for index := 0; index < 12; index++ {
 		select {
 		case <-entered:
 		case <-time.After(3 * time.Second):

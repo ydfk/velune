@@ -1,7 +1,7 @@
 #if os(macOS)
 import SwiftUI
 
-/// macOS 桌面端节点视图：参考 Clash Verge Rev，采用纵向手风琴策略组（严格遵循配置原序）+ 多列紧凑节点卡片网格。
+/// macOS 桌面端节点视图：纵向手风琴策略组（严格遵循配置原序）+ 多列紧凑节点卡片网格，完整展示 Emoji 图标。
 struct MacNodesView: View {
     @Bindable var controller: NodeController
     @Bindable var collection: NodeCollectionController
@@ -14,7 +14,6 @@ struct MacNodesView: View {
 
     @State private var filter = StrategyFilter.all
     @State private var query = ""
-    @State private var favoritesOnly = false
     @State private var expandedGroups: Set<String> = []
     @State private var hasInitializedExpansion = false
     @State private var globalSortOrder: NodeSortOrder = .configuration
@@ -29,9 +28,6 @@ struct MacNodesView: View {
     @State private var batchProgress: [String: (done: Int, total: Int)] = [:]
 
     private var isLive: Bool { controller.session != nil }
-    private var pins: [PinnedNodeGroup] { collection.profileID == profileID ? (collection.snapshot?.pins ?? []) : [] }
-    private var favorites: [NodeFavorite] { collection.profileID == profileID ? (collection.snapshot?.favorites ?? []) : [] }
-    private var collectionReady: Bool { collection.canEdit && collection.profileID == profileID }
 
     private var offlineEffectiveMode: ProxyMode {
         if let prepared = offline.prepared, let catalog = prepared.catalog {
@@ -95,9 +91,6 @@ struct MacNodesView: View {
                         if isLive, let notice = controller.persistenceNotice ?? controller.restorationNotice {
                             Text(notice).font(.caption).foregroundStyle(.secondary)
                         }
-                        if !favorites.isEmpty {
-                            favoritesStrip
-                        }
                         if !isLive, preselection.pending != nil {
                             offlinePreselectionBanner
                         }
@@ -155,9 +148,7 @@ struct MacNodesView: View {
                 initializeDefaultExpansionIfNeeded()
             }
         }
-        .onAppear {
-            initializeDefaultExpansionIfNeeded()
-        }
+        .onAppear { initializeDefaultExpansionIfNeeded() }
         .onDisappear { cancelAllBatchTasks() }
     }
 
@@ -206,7 +197,6 @@ struct MacNodesView: View {
                     Text("延迟优先").tag(NodeSortOrder.latency)
                     Text("名称排序").tag(NodeSortOrder.name)
                 }
-                Toggle("仅看收藏", isOn: $favoritesOnly)
             } label: {
                 Label("排序", systemImage: "arrow.up.arrow.down")
             }
@@ -234,7 +224,6 @@ struct MacNodesView: View {
 
             Button {
                 Task {
-                    await collection.bind(profileID)
                     if isLive {
                         await controller.reloadAll()
                         for name in expandedGroups { await loadLiveMembers(for: name) }
@@ -255,41 +244,12 @@ struct MacNodesView: View {
         .background(.bar)
     }
 
-    private var favoritesStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Label("收藏", systemImage: "star.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
-                ForEach(favorites.filter { matches($0.node) || matches($0.group) }) { fav in
-                    Button {
-                        expandedGroups.insert(fav.group)
-                        if isLive && liveMembersByGroup[fav.group] == nil {
-                            Task { await loadLiveMembers(for: fav.group) }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(fav.node).font(.caption.weight(.medium))
-                            Text("· \(fav.group)").font(.caption2).foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
-                        .overlay { Capsule().strokeBorder(.primary.opacity(0.08)) }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
     private var offlinePreselectionBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "clock").foregroundStyle(.secondary)
-            Text("离线预选会在下次连接时生效（运行后可测速）。").font(.caption).foregroundStyle(.secondary)
+            Text("当前所选节点将在连接后生效（连接后可测速）。").font(.caption).foregroundStyle(.secondary)
             Spacer()
-            Button("清除全部预选") { Task { await preselection.clear() } }
+            Button("清除预选") { Task { await preselection.clear() } }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(!preselection.canClear)
@@ -301,9 +261,10 @@ struct MacNodesView: View {
 
     private func liveGroupAccordion(_ group: ProxyGroupSummary) -> some View {
         let isExpanded = expandedGroups.contains(group.name)
-        let isPinned = pins.contains(where: { $0.name == group.name })
         let testing = batchTasks[group.name] != nil
         let progress = batchProgress[group.name]
+        let parts = EmojiNameParts.split(group.name)
+        let selectedParts = EmojiNameParts.split(group.selected)
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
@@ -325,19 +286,30 @@ struct MacNodesView: View {
                             .foregroundStyle(.secondary)
                             .rotationEffect(.degrees(isExpanded ? 90 : 0))
                             .frame(width: 14)
-                        Text(group.name).font(.headline)
+                        ProxyBadgeIcon(
+                            emoji: parts.emoji,
+                            iconURL: group.icon,
+                            fallbackSymbol: group.selectable ? "arrow.right.circle.fill" : "arrow.triangle.2.circlepath.circle.fill",
+                            size: 18
+                        )
+                        Text(parts.title).font(.headline)
                         Text(group.type)
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(.primary.opacity(0.06), in: Capsule())
                         if !group.selected.isEmpty {
-                            Text(group.selected)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Color("VeluneAccent"))
-                                .lineLimit(1)
-                                .padding(.horizontal, 8).padding(.vertical, 2)
-                                .background(Color("VeluneAccent").opacity(0.11), in: Capsule())
+                            HStack(spacing: 3) {
+                                if let emoji = selectedParts.emoji {
+                                    Text(emoji).font(.system(size: 11))
+                                }
+                                Text(selectedParts.title)
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(Color("VeluneAccent"))
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(Color("VeluneAccent").opacity(0.11), in: Capsule())
                         }
                         Text("\(group.memberCount)")
                             .font(.caption2.monospacedDigit())
@@ -370,19 +342,6 @@ struct MacNodesView: View {
                     .buttonStyle(.plain)
                     .help("测试本组延迟")
                 }
-
-                Button {
-                    Task { await collection.apply(.pin(PinnedNodeGroup(name: group.name, kind: group.type), enabled: !isPinned)) }
-                } label: {
-                    Image(systemName: isPinned ? "pin.fill" : "pin")
-                        .font(.caption)
-                        .foregroundStyle(isPinned ? Color("VeluneAccent") : .secondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!collectionReady)
-                .help(isPinned ? "取消固定" : "固定策略组")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -397,9 +356,7 @@ struct MacNodesView: View {
                     if loadingGroups.contains(group.name) && members.isEmpty {
                         ProgressView("正在加载节点…").controlSize(.small).padding(.vertical, 12)
                     } else {
-                        let filtered = members.filter { member in
-                            matches(member.name) && (!favoritesOnly || isFavorite(group: group.name, node: member.name, kind: member.type))
-                        }
+                        let filtered = members.filter { matches($0.name) }
                         let groupDelays = delaysByGroup[group.name] ?? [:]
                         let measured = groupDelays.compactMapValues(\.milliseconds)
                         let orderedIndices = NodeDisplayOrder.indices(names: filtered.map(\.name), delays: measured, order: globalSortOrder)
@@ -407,14 +364,12 @@ struct MacNodesView: View {
                             ForEach(orderedIndices, id: \.self) { idx in
                                 let member = filtered[idx]
                                 let selected = group.selected == member.name
-                                let fav = isFavorite(group: group.name, node: member.name, kind: member.type)
                                 compactNodeCard(
                                     name: member.name,
                                     protocolType: member.type,
                                     supportsUDP: member.supportsUDP,
                                     isGroup: member.isGroup,
                                     selected: selected,
-                                    favorite: fav,
                                     delay: groupDelays[member.name],
                                     selectable: group.selectable && !controller.mutating,
                                     onSelect: {
@@ -427,10 +382,6 @@ struct MacNodesView: View {
                                             Task { await selectLiveMember(group: group.name, node: member.name) }
                                         }
                                     },
-                                    onToggleFavorite: collectionReady ? {
-                                        let item = NodeFavorite(group: group.name, node: member.name, kind: member.type)
-                                        Task { await collection.apply(.favorite(item, enabled: !fav)) }
-                                    } : nil,
                                     onMeasure: {
                                         Task { await measureSingle(group: group.name, node: member.name) }
                                     }
@@ -462,7 +413,7 @@ struct MacNodesView: View {
         let isExpanded = expandedGroups.contains(group.name)
         let queued = (offline.prepared.map { preselection.profileID == $0.snapshot.profileID && !preselection.stale } ?? false)
             ? preselection.pending?.selections[group.name] : nil
-        let isPinned = pins.contains(where: { $0.name == group.name })
+        let parts = EmojiNameParts.split(group.name)
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
@@ -478,13 +429,19 @@ struct MacNodesView: View {
                             .foregroundStyle(.secondary)
                             .rotationEffect(.degrees(isExpanded ? 90 : 0))
                             .frame(width: 14)
-                        Text(group.name).font(.headline)
+                        ProxyBadgeIcon(
+                            emoji: parts.emoji,
+                            iconURL: group.icon,
+                            fallbackSymbol: group.selectable ? "arrow.right.circle.fill" : "arrow.triangle.2.circlepath.circle.fill",
+                            size: 18
+                        )
+                        Text(parts.title).font(.headline)
                         Text(group.type)
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(.primary.opacity(0.06), in: Capsule())
-                        let badgeText = queued.map { "预选：\($0.node)" } ?? group.defaultSelection
+                        let badgeText = queued?.node ?? group.defaultSelection
                         if !badgeText.isEmpty {
                             Text(badgeText)
                                 .font(.caption.weight(.medium))
@@ -502,45 +459,25 @@ struct MacNodesView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("offline-group-" + group.name)
-
-                Button {
-                    Task { await collection.apply(.pin(PinnedNodeGroup(name: group.name, kind: group.type), enabled: !isPinned)) }
-                } label: {
-                    Image(systemName: isPinned ? "pin.fill" : "pin")
-                        .font(.caption)
-                        .foregroundStyle(isPinned ? Color("VeluneAccent") : .secondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!collectionReady)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
 
             if isExpanded {
                 Divider()
-                let filtered = group.members.filter { member in
-                    matches(member.name) && (!favoritesOnly || isFavorite(group: group.name, node: member.name, kind: member.type))
-                }
+                let filtered = group.members.filter { matches($0.name) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 185, maximum: 245), spacing: 8)], spacing: 8) {
                     ForEach(Array(filtered.enumerated()), id: \.offset) { _, member in
                         let selected = queued?.node == member.name && queued?.nodeType == member.type
-                        let fav = isFavorite(group: group.name, node: member.name, kind: member.type)
                         compactNodeCard(
                             name: member.name,
                             protocolType: member.type,
                             supportsUDP: member.supportsUDP,
                             isGroup: member.isGroup,
                             selected: selected,
-                            favorite: fav,
                             delay: nil,
                             selectable: group.selectable && preselection.canQueue && !preselection.stale,
                             onSelect: { Task { await preselection.queue(group: group.name, node: member.name) } },
-                            onToggleFavorite: collectionReady ? {
-                                let item = NodeFavorite(group: group.name, node: member.name, kind: member.type)
-                                Task { await collection.apply(.favorite(item, enabled: !fav)) }
-                            } : nil,
                             onMeasure: nil
                         )
                     }
@@ -562,29 +499,23 @@ struct MacNodesView: View {
         supportsUDP: Bool,
         isGroup: Bool,
         selected: Bool,
-        favorite: Bool,
         delay: MacDelayState?,
         selectable: Bool,
         onSelect: @escaping () -> Void,
-        onToggleFavorite: (() -> Void)?,
         onMeasure: (() -> Void)?
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 6) {
-                Text(name)
+        let parts = EmojiNameParts.split(name)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 5) {
+                if let emoji = parts.emoji {
+                    Text(emoji).font(.system(size: 14))
+                }
+                Text(parts.title)
                     .font(.callout.weight(selected ? .semibold : .medium))
                     .foregroundStyle(selected ? Color("VeluneAccent") : .primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let onToggleFavorite {
-                    Button(action: onToggleFavorite) {
-                        Image(systemName: favorite ? "star.fill" : "star")
-                            .font(.system(size: 11))
-                            .foregroundStyle(favorite ? Color.orange : Color.secondary.opacity(0.55))
-                    }
-                    .buttonStyle(.plain)
-                }
             }
             Spacer(minLength: 0)
             HStack(alignment: .center, spacing: 5) {
@@ -646,8 +577,9 @@ struct MacNodesView: View {
         query.isEmpty || text.localizedCaseInsensitiveContains(query)
     }
 
-    private func isFavorite(group: String, node: String, kind: String) -> Bool {
-        favorites.contains(NodeFavorite(group: group, node: node, kind: kind))
+    nonisolated private static func failureLabel(for error: any Error) -> String {
+        if case CoreControlFailure.timeout = error { return "超时" }
+        return "失败"
     }
 
     private func loadLiveMembers(for groupName: String, startOffset: Int = 0, append: Bool = false) async {
@@ -692,7 +624,7 @@ struct MacNodesView: View {
         } catch is CancellationError { return }
         catch {
             if controller.session == session {
-                delaysByGroup[group, default: [:]][node] = .failed("超时")
+                delaysByGroup[group, default: [:]][node] = .failed(Self.failureLabel(for: error))
             }
         }
     }
@@ -724,7 +656,7 @@ struct MacNodesView: View {
                         let result = try await controller.measure(group: groupName, node: name)
                         return (name, .measured(result.durationMilliseconds))
                     } catch {
-                        return (name, .failed("超时"))
+                        return (name, .failed(Self.failureLabel(for: error)))
                     }
                 }
             }
@@ -763,7 +695,7 @@ private enum MacDelayState: Sendable {
     var color: Color {
         switch self {
         case .measuring: .secondary
-        case .measured(let value): value < 150 ? .green : (value < 400 ? .orange : .red)
+        case .measured(let value): value < 800 ? .green : (value < 1500 ? .orange : .red)
         case .failed: .red
         }
     }

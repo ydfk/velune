@@ -143,4 +143,56 @@ func TestRulePreviewsBoundUnicodeAndEscapeUnsafeDisplayCharacters(t *testing.T) 
 	if !changed || len(value) > 256 || !utf8.ValidString(value) || strings.ContainsAny(value, "\u202E\x00") {
 		t.Fatal("unsafe summary")
 	}
+	emojiChanged := false
+	emoji := "🇭🇰 节点选择 \u200D⚙️"
+	if got := rulePreview(emoji, &emojiChanged); emojiChanged || got != emoji {
+		t.Fatalf("emoji corrupted: got=%q changed=%v", got, emojiChanged)
+	}
+}
+
+func TestRuleRegexSearchAndRuleMatch(t *testing.T) {
+	configYAML := []byte(`mode: rule
+proxies:
+  - {name: "🇭🇰 香港-01", type: direct}
+proxy-groups:
+  - {name: "🚀 节点选择", type: select, proxies: ["🇭🇰 香港节点", "DIRECT"]}
+  - {name: "🇭🇰 香港节点", type: select, proxies: ["🇭🇰 香港-01"]}
+rules:
+  - IP-CIDR,192.0.2.0/24,DIRECT
+  - DOMAIN-SUFFIX,example.test,🚀 节点选择
+  - DOMAIN-REGEX,^api-\d+\.velune\.test$,🚀 节点选择
+  - MATCH,DIRECT
+`)
+	r, err := StartRuntime(configYAML, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Stop()
+
+	regexReply := r.Command(ControlRequest{Command: "rules", Query: `^DomainRegex\s+.*api-\\d\+`, QueryRegex: true, Limit: 16})
+	if regexReply.Error != "" || regexReply.Rules == nil || regexReply.Rules.Total != 1 || regexReply.Rules.Items[0].Index != 2 {
+		t.Fatalf("regex rule search failed: %+v", regexReply)
+	}
+	if bad := r.Command(ControlRequest{Command: "rules", Query: `[unclosed`, QueryRegex: true}); bad.Error != "invalidRequest" {
+		t.Fatalf("expected invalidRequest for bad regex, got %+v", bad)
+	}
+
+	domainMatch := r.Command(ControlRequest{Command: "ruleMatch", MatchTarget: "https://sub.example.test/path"})
+	if domainMatch.Error != "" || domainMatch.RuleMatch == nil || !domainMatch.RuleMatch.Matched {
+		t.Fatalf("domain ruleMatch failed: %+v", domainMatch)
+	}
+	if domainMatch.RuleMatch.RuleType != "DomainSuffix" || domainMatch.RuleMatch.RuleIndex != 1 {
+		t.Fatalf("unexpected domain match: %+v", domainMatch.RuleMatch)
+	}
+	if strings.Join(domainMatch.RuleMatch.Chains, "->") != "🚀 节点选择->🇭🇰 香港节点->🇭🇰 香港-01" {
+		t.Fatalf("unexpected chains: %+v", domainMatch.RuleMatch.Chains)
+	}
+	if domainMatch.RuleMatch.Note == "" {
+		t.Fatal("expected note explaining skipped IP rule without DNS")
+	}
+
+	ipMatch := r.Command(ControlRequest{Command: "ruleMatch", MatchTarget: "192.0.2.42:8080"})
+	if ipMatch.Error != "" || ipMatch.RuleMatch == nil || !ipMatch.RuleMatch.Matched || ipMatch.RuleMatch.RuleType != "IPCIDR" {
+		t.Fatalf("ip ruleMatch failed: %+v", ipMatch)
+	}
 }

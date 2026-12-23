@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum BackupMethod: Hashable { case export, restore }
+enum BackupMethod: Hashable { case export, restore }
 
 struct BackupSettingsView: View {
     @State private var controller: BackupController
@@ -15,11 +15,12 @@ struct BackupSettingsView: View {
     @State private var exporting = false
     @State private var document = BackupDocument(data: Data())
     @State private var savedExport = false
-    @State private var method = BackupMethod.export
+    @State private var method: BackupMethod
     @State private var fileError: (any Error)?
     @Environment(\.dismiss) private var dismiss
-    init(service: BackupService, changed: @escaping @MainActor () async -> Void) {
+    init(service: BackupService, initialMethod: BackupMethod = .export, changed: @escaping @MainActor () async -> Void) {
         _controller = State(initialValue: BackupController(service: service, changed: changed))
+        _method = State(initialValue: initialMethod)
     }
     var body: some View {
         Form {
@@ -115,7 +116,7 @@ struct BackupSettingsView: View {
                         .accessibilityIdentifier("backup-export-profile-" + profile.id.uuidString)
                 }
             } header: { Text("要备份的配置") } footer: {
-                Text("备份包含原始 YAML、订阅地址和收藏。每次最多 \(BackupLimits.maximumProfiles) 份，内容较多时请分批备份。连接状态与云同步密钥保留在本机。")
+                Text("备份包含原始 YAML 与订阅地址。每次最多 \(BackupLimits.maximumProfiles) 份，内容较多时请分批备份。连接状态与云同步密钥保留在本机。")
             }.disabled(controller.isBusy)
             if !controller.profiles.isEmpty {
                 Section {

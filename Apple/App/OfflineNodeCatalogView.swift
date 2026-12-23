@@ -20,7 +20,6 @@ struct OfflineGroupSections: View {
             let filtered = catalog.groups.filter { group in
                 !group.hidden
                     && (effectiveMode == .global || group.name != "GLOBAL")
-                    && collection.snapshot?.pins.contains(where: { $0.name == group.name }) != true
                     && (query.isEmpty || group.name.localizedCaseInsensitiveContains(query)
                         || group.members.contains { $0.name.localizedCaseInsensitiveContains(query) })
             }
@@ -28,7 +27,7 @@ struct OfflineGroupSections: View {
             let groups = effectiveMode == .global
                 ? filtered.sorted { $0.name == "GLOBAL" && $1.name != "GLOBAL" }
                 : filtered
-            Section("离线策略组") {
+            Section("策略组") {
                 ForEach(groups) { group in
                     let choice = preselection.stale ? nil : preselection.pending?.selections[group.name]?.node
                     Button {
@@ -38,16 +37,17 @@ struct OfflineGroupSections: View {
                         StrategyRow(
                             name: group.name,
                             manual: group.selectable,
-                            detail: choice.map { "下次连接 · " + $0 } ?? group.defaultSelection,
+                            detail: choice ?? group.defaultSelection,
                             count: group.members.count,
                             kind: group.type,
+                            iconURL: group.icon,
                             showsChevron: true
                         )
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("offline-group-" + group.name)
                 }
-                if groups.isEmpty { Text("没有其他符合条件的策略组").foregroundStyle(.secondary) }
+                if groups.isEmpty { Text("没有符合条件的策略组").foregroundStyle(.secondary) }
             }
         } else if let prepared = offline.prepared {
             Text(prepared.catalogAvailability == .exceedsLimit ? "节点较多，请连接后分页查看。" : "未生成节点目录，可重新读取或连接后查看。")
@@ -58,7 +58,7 @@ struct OfflineGroupSections: View {
                 Task { await offline.refresh() }
             }.disabled(offline.preparing || offline.loading || offline.profileID == nil).accessibilityIdentifier("prepare-offline-catalog")
         } footer: {
-            Text("预选在下次连接时生效，连接后可测速。重新读取可能下载配置资源。")
+            Text("连接前选中的节点将在连接后生效，连接后可测速。")
         }
     }
 
@@ -66,24 +66,24 @@ struct OfflineGroupSections: View {
         Section {
             if preselection.loading { ProgressView("正在读取预选") }
             if preselection.stale {
-                Text("已有预选来自其他准备版本，请先清除旧预选，再按当前目录重新选择。").font(.footnote).foregroundStyle(.secondary)
+                Text("已有预选来自旧版本配置，请先清除后再重新选择。").font(.footnote).foregroundStyle(.secondary)
             }
             if let pending = preselection.pending {
                 if let mode = pending.mode { LabeledContent("预选模式", value: mode.title) }
                 if !pending.selections.isEmpty {
-                    Text("已保存 \(pending.selections.count) 个策略组的下次连接预选。").font(.footnote)
+                    Text("已保存 \(pending.selections.count) 个策略组的默认选择。").font(.footnote)
                 }
-                Button("清除全部预选") { Task { await preselection.clear() } }.disabled(!preselection.canClear)
+                Button("清除预选") { Task { await preselection.clear() } }.disabled(!preselection.canClear)
             }
             if !preselection.enabled {
-                Text("正在连接或已有运行会话，请先断开再设置离线预选。").font(.footnote).foregroundStyle(.secondary)
+                Text("当前已连接，请先断开再修改连接前默认节点。").font(.footnote).foregroundStyle(.secondary)
             }
             if let failure = preselection.failure { Text(failure).foregroundStyle(.secondary) }
         }
     }
 }
 
-/// 对齐 Clash Mi 底部弹窗：离线策略组点击后弹出高密度节点预选列表，选中后自动收起。
+/// 离线策略组底部弹窗：点击成员直接保存并收起（不再深入子策略组）。
 struct OfflineGroupSheetView: View {
     let prepared: PreparedProfile
     let group: CatalogGroup
@@ -118,22 +118,25 @@ struct OfflineCatalogGroupView: View {
     var onPreselected: (() -> Void)?
     var onCloseSheet: (() -> Void)?
 
-    private var canEdit: Bool { collection.canEdit && collection.profileID == prepared.snapshot.profileID }
-
     private var queuedChoice: RoutingNodeChoice? {
         guard preselection.profileID == prepared.snapshot.profileID, !preselection.stale else { return nil }
         return preselection.pending?.selections[group.name]
     }
 
     private func memberLabel(_ member: CatalogMember, rowNumber: Int, isQueued: Bool) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+        let parts = EmojiNameParts.split(member.name)
+        return HStack(alignment: .center, spacing: 8) {
             Text("\(rowNumber)")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(isQueued ? Color("VeluneAccent") : .secondary)
                 .frame(minWidth: 22, alignment: .trailing)
 
+            if let emoji = parts.emoji {
+                Text(emoji).font(.system(size: 16))
+            }
+
             VStack(alignment: .leading, spacing: 1) {
-                Text(member.name)
+                Text(parts.title)
                     .font(.subheadline.weight(isQueued ? .semibold : .regular))
                     .foregroundStyle(isQueued ? Color("VeluneAccent") : .primary)
                     .lineLimit(1)
@@ -143,19 +146,19 @@ struct OfflineCatalogGroupView: View {
             }
             Spacer(minLength: 4)
             if isQueued {
-                Image(systemName: "clock.badge.checkmark")
+                Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(Color("VeluneAccent"))
-                    .accessibilityLabel("下次连接预选")
+                    .accessibilityLabel("已预选")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .padding(.vertical, 1)
+        .padding(.vertical, 2)
     }
 
     private func memberRow(_ member: CatalogMember, rowNumber: Int) -> some View {
         let isQueued = queuedChoice?.node == member.name && queuedChoice?.nodeType == member.type
-        return HStack(alignment: .center, spacing: 4) {
+        return Group {
             if group.selectable {
                 Button {
                     Task {
@@ -168,39 +171,14 @@ struct OfflineCatalogGroupView: View {
                     memberLabel(member, rowNumber: rowNumber, isQueued: isQueued)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("预选 \(member.name)")
+                .accessibilityLabel("选择 \(member.name)")
                 .disabled(!preselection.canQueue || preselection.profileID != prepared.snapshot.profileID)
             } else {
                 memberLabel(member, rowNumber: rowNumber, isQueued: isQueued)
             }
-            if member.isGroup, let nested = prepared.catalog?.groups.first(where: { $0.name == member.name }) {
-                NavigationLink {
-                    OfflineCatalogGroupView(prepared: prepared, group: nested, collection: collection, preselection: preselection)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 22, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("打开离线策略组 \(member.name)")
-            }
-            let favorite = NodeFavorite(group: group.name, node: member.name, kind: member.type)
-            let saved = collection.snapshot?.contains(favorite) == true
-            Button { Task { await collection.apply(.favorite(favorite, enabled: !saved)) } } label: {
-                Image(systemName: saved ? "star.fill" : "star")
-                    .font(.system(size: 13))
-                    .foregroundStyle(saved ? Color.orange : Color.secondary.opacity(0.55))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("\(saved ? "取消收藏" : "收藏") \(member.name)")
-            .disabled(!canEdit)
         }
         .listRowBackground(isQueued ? Color("VeluneAccent").opacity(0.11) : nil)
-        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 10))
+        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
     }
 
     var body: some View {
@@ -208,52 +186,42 @@ struct OfflineCatalogGroupView: View {
         List {
             Section {
                 HStack(alignment: .center, spacing: 8) {
-                    Text(group.selectable ? "预选下次连接" : "自动策略")
+                    Text(group.selectable ? "连接后默认使用" : "自动策略")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                     if let choice = queuedChoice {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
+                        Text("·").foregroundStyle(.tertiary)
                         Text(choice.node)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Color("VeluneAccent"))
                             .lineLimit(1)
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("下次连接节点")
+                            .accessibilityLabel("已选节点")
                             .accessibilityValue(choice.node)
                             .accessibilityIdentifier("queued-node")
                     } else if !group.defaultSelection.isEmpty {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
+                        Text("·").foregroundStyle(.tertiary)
                         Text(group.defaultSelection)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    Button(collection.snapshot?.pins.contains(where: { $0.name == group.name }) == true ? "取消固定" : "固定") {
-                        Task { await collection.apply(.pin(PinnedNodeGroup(name: group.name, kind: group.type),
-                            enabled: collection.snapshot?.pins.contains(where: { $0.name == group.name }) != true)) }
-                    }
-                    .font(.caption)
-                    .buttonStyle(.borderless)
-                    .disabled(!canEdit)
                 }
                 .listRowInsets(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14))
-                if !group.selectable { Text("此策略组由内核自动选择，无需手动预选。").font(.footnote).foregroundStyle(.secondary) }
+                if !group.selectable { Text("此策略组由内核自动选择，无需手动切换。").font(.footnote).foregroundStyle(.secondary) }
                 if preselection.stale {
-                    Text("旧预选与当前准备版本不同，尚未应用。").font(.footnote).foregroundStyle(.secondary)
+                    Text("旧预选与当前配置版本不同，尚未应用。").font(.footnote).foregroundStyle(.secondary)
                 }
                 if preselection.pending != nil {
-                    Button("清除全部预选") { Task { await preselection.clear() } }.disabled(!preselection.canClear)
+                    Button("清除预选") { Task { await preselection.clear() } }.disabled(!preselection.canClear)
                 }
             }
-            Section("节点") {
+            Section(group.selectable ? "选择节点" : "节点列表") {
                 ForEach(Array(filtered.enumerated()), id: \.element.offset) { position, pair in
                     memberRow(pair.element, rowNumber: position + 1)
                 }
             }
-            if let failure = collection.failure { Section { Text(failure).foregroundStyle(.secondary) } }
             if let failure = preselection.failure { Section { Text(failure).foregroundStyle(.secondary) } }
         }
         .navigationTitle(group.name)
@@ -264,12 +232,8 @@ struct OfflineCatalogGroupView: View {
         .toolbar {
             if isSheet, let onCloseSheet {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        onCloseSheet()
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("关闭")
+                    Button { onCloseSheet() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("关闭")
                 }
             }
         }

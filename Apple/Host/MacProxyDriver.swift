@@ -57,6 +57,24 @@ private final class DataReplyGate: @unchecked Sendable {
         }
     }
 
+    var configuredPort: Int = {
+        if UserDefaults.standard.object(forKey: "velune.mac.mixedPort") == nil { return 7890 }
+        let stored = UserDefaults.standard.integer(forKey: "velune.mac.mixedPort")
+        return (stored == 0 || (1024...65535).contains(stored)) ? stored : 7890
+    }() {
+        didSet { UserDefaults.standard.set(configuredPort, forKey: "velune.mac.mixedPort") }
+    }
+
+    var allowLAN: Bool = UserDefaults.standard.bool(forKey: "velune.mac.allowLAN") {
+        didSet { UserDefaults.standard.set(allowLAN, forKey: "velune.mac.allowLAN") }
+    }
+
+    func applyPortSettings(port: Int, allowLAN: Bool) {
+        let clamped = (port == 0 || (1024...65535).contains(port)) ? port : 7890
+        self.configuredPort = clamped
+        self.allowLAN = allowLAN
+    }
+
     var targetKind: ConnectionTarget {
         mode == .tunnel ? .macTunnel : .macSystemProxy
     }
@@ -238,6 +256,8 @@ private final class DataReplyGate: @unchecked Sendable {
         else { throw record(.coreFailed, stage: .coreStart, detailCode: "appGroupMissing") }
 
         let coreBegin = monotonicMs()
+        let requestedPort = configuredPort
+        let allowLANFlag = allowLAN
         let prepared: (DeviceRoutingRuntime, Int)
         do {
             prepared = try await Task.detached(priority: .userInitiated) {
@@ -250,7 +270,9 @@ private final class DataReplyGate: @unchecked Sendable {
                     directory: root.appendingPathComponent("local-proxy", isDirectory: true),
                     outboundInterface: "",
                     resourceLocations: snapshot.runtimeResources,
-                    localProxy: true
+                    localProxy: true,
+                    requestedProxyPort: requestedPort,
+                    allowLAN: allowLANFlag
                 )
                 guard runtime.proxyPort > 0 else { runtime.stop(); throw ProxyResult.coreFailed }
                 let preparation = snapshot.sourceRevisionID.map {
@@ -264,6 +286,14 @@ private final class DataReplyGate: @unchecked Sendable {
                 )
                 return (active, runtime.proxyPort)
             }.value
+        } catch let PacketRuntimeError.portInUse(busyPort) {
+            appendTiming(attemptID, .coreStart, start: coreBegin, succeeded: false, detailCode: "portInUse")
+            throw record(
+                .coreFailed,
+                stage: .coreStart,
+                detailCode: "portInUse",
+                customMessage: "本地代理端口 \(busyPort) 已被其他程序占用，请前往「设置」修改端口后重试。"
+            )
         } catch {
             appendTiming(attemptID, .coreStart, start: coreBegin, succeeded: false, detailCode: "coreStartFailed")
             throw record(.coreFailed, stage: .coreStart)

@@ -19,7 +19,7 @@ final class ProviderControlService: @unchecked Sendable {
             return
         }
         let accepted = lock.withLock {
-            guard inFlight < 4 else { return false }
+            guard inFlight < 12 else { return false }
             inFlight += 1
             return true
         }

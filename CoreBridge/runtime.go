@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/iface"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
@@ -71,6 +72,10 @@ func StartWithProgress(content []byte, directory, outboundInterface string, prog
 }
 
 func startCore(content []byte, directory, outboundInterface string, progress func(int), local bool) (*Runtime, error) {
+	return startCoreWithOptions(content, directory, outboundInterface, progress, local, 0, false)
+}
+
+func startCoreWithOptions(content []byte, directory, outboundInterface string, progress func(int), local bool, localPort int, allowLAN bool) (*Runtime, error) {
 	coreMu.Lock()
 	defer coreMu.Unlock()
 	if activeRuntime != nil {
@@ -117,7 +122,7 @@ func startCore(content []byte, directory, outboundInterface string, progress fun
 	var flow *PacketFlow
 	var stack tun.Stack
 	if local {
-		proxy, err = bindLocalProxy()
+		proxy, err = bindLocalProxy(localPort, allowLAN)
 		if err != nil {
 			return nil, err
 		}
@@ -147,7 +152,7 @@ func startCore(content []byte, directory, outboundInterface string, progress fun
 		}
 	}
 	controlContext, controlCancel := context.WithCancel(packetSession.Context())
-	runtime := &Runtime{proxy: proxy, geo: scope, logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 4), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes, groupOrder: groupOrder, outboundName: outboundInterface}
+	runtime := &Runtime{proxy: proxy, geo: scope, logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 12), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes, groupOrder: groupOrder, outboundName: outboundInterface}
 	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
 	journal.append(L.INFO, "runtimeReady", "none")
 	activeRuntime = runtime
@@ -173,6 +178,13 @@ func (r *Runtime) PullPacket(ctx context.Context) ([]byte, error) {
 		return nil, ErrNotRunning
 	}
 	return r.flow.PullOutputContext(ctx)
+}
+
+func (r *Runtime) PullPacketBatch(ctx context.Context, dst []byte, lengths []int32, maxPackets int) (int, error) {
+	if r.flow == nil {
+		return 0, ErrNotRunning
+	}
+	return r.flow.PullBatch(ctx, dst, lengths, maxPackets)
 }
 
 func (r *Runtime) Adaptations() []string {
@@ -217,21 +229,24 @@ func (r *Runtime) DNSReady() bool {
 	return activeRuntime == r && r.configuration.DNS.Enable
 }
 
-// UpdateOutboundInterface 在物理网卡变更（如 Wi-Fi 与蜂窝切换、锁屏唤醒）后刷新内核出口与缓存。
+// UpdateOutboundInterface 在物理网卡变更或同名接口重连（如锁屏唤醒、切换路由器/基站）后刷新内核出口与缓存。
 func (r *Runtime) UpdateOutboundInterface(name string) {
 	if name == "" {
 		return
 	}
 	coreMu.Lock()
 	defer coreMu.Unlock()
-	if activeRuntime != r || r.outboundName == name {
+	if activeRuntime != r {
 		return
 	}
-	r.outboundName = name
-	dialer.DefaultInterface.Store(name)
+	changed := r.outboundName != name
+	if changed {
+		r.outboundName = name
+		dialer.DefaultInterface.Store(name)
+	}
 	iface.FlushCache()
 	resolver.ResetConnection()
-	if r.logs != nil {
+	if changed && r.logs != nil {
 		r.logs.append(L.INFO, "runtimeReady", "none")
 	}
 }
@@ -254,7 +269,7 @@ func (r *Runtime) SetSuspended(suspended bool) {
 
 // monitorMemory 在 iOS 隧道运行期间低频归还空闲堆内存页，降低后台触发 Jetsam 的概率。
 func (r *Runtime) monitorMemory() {
-	ticker := time.NewTicker(60 * time.Second)
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	var stats goruntime.MemStats
 	for {
@@ -263,15 +278,30 @@ func (r *Runtime) monitorMemory() {
 			return
 		case <-ticker.C:
 			goruntime.ReadMemStats(&stats)
-			if stats.HeapSys > stats.HeapReleased && (stats.HeapSys-stats.HeapReleased) > 14<<20 {
+			idleUnreleased := stats.HeapIdle > stats.HeapReleased && (stats.HeapIdle-stats.HeapReleased) > 4<<20
+			activeHigh := stats.HeapSys > stats.HeapReleased && (stats.HeapSys-stats.HeapReleased) > 16<<20
+			if idleUnreleased || activeHigh {
 				debug.FreeOSMemory()
 			}
 		}
 	}
 }
 
-// ReleaseIdleMemory 主动触发 GC 并把空闲物理内存页归还给系统。
-func ReleaseIdleMemory() {
+// TrimMemory 清理 Geo 原始缓存，并在激进模式下额外刷新接口与 DNS 连接缓存，随后触发 GC 并归还空闲物理页。
+func TrimMemory(aggressive bool) {
+	geoSettingsMutex.Lock()
+	geodata.ClearGeoSiteCache()
+	geodata.ClearGeoIPCache()
+	geoSettingsMutex.Unlock()
+	if aggressive {
+		iface.FlushCache()
+		resolver.ResetConnection()
+	}
 	goruntime.GC()
 	debug.FreeOSMemory()
+}
+
+// ReleaseIdleMemory 主动清理空闲缓存并把物理内存页归还给系统。
+func ReleaseIdleMemory() {
+	TrimMemory(false)
 }

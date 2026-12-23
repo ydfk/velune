@@ -83,7 +83,7 @@ public struct LocalResourceSelection: Sendable {
     @discardableResult public func remove() async -> Bool {
         guard !busy, !stale, let inventory, let revision = inventory.state.matchingRevisionID else { return false }
         let provider = provider
-        return await run(success: "本机附件已移除，下次连接需要重新选择并准备资源。") {
+        return await run(success: "本机附件已移除，重新连接前需要重新选择并准备资源。") {
             let value = try await provider.removeLocalResources(binding: inventory.state.binding, expectedRevisionID: revision)
             guard value.state.matchingRevisionID == nil, value.state.files.isEmpty, value.preparedRevisionID == nil else { throw ProfileResourceFailure.invalidResource }
             return value

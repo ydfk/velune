@@ -1,8 +1,11 @@
 import Foundation
 import NetworkExtension
 
-// 生命周期由锁保护。readPackets 只有一个未完成请求，写入在独立串行队列。
+// 生命周期由锁保护。readPackets 只有一个未完成请求，写入在独立串行队列批量写回。
 final class PacketPump: @unchecked Sendable {
+    private static let maxBatchPackets = 32
+    private static let maxPacketSize = 1500
+
     private let flow: NEPacketTunnelFlow
     private let runtime: PacketRuntime
     private let onFailure: @Sendable () -> Void
@@ -64,35 +67,55 @@ final class PacketPump: @unchecked Sendable {
     }
 
     private func writeLoop() {
-        var buffer = [CChar](repeating: 0, count: 1500)
-        var consecutiveWriteFailures = 0
+        var buffer = [CChar](repeating: 0, count: Self.maxBatchPackets * Self.maxPacketSize)
+        var lengths = [Int32](repeating: 0, count: Self.maxBatchPackets)
+        var transientBackoffMs: UInt32 = 0
         while !isStopped {
             var shouldFail = false
+            var sleepMs: UInt32 = 0
             // 后台 GCD 线程不会自动排空 Autorelease Pool，必须按轮释放 ObjC 桥接临时对象以防触发 Jetsam。
             autoreleasepool {
                 do {
-                    guard let packet = try runtime.pull(into: &buffer), let first = packet.first else { return }
-                    let family = first >> 4 == 6 ? AF_INET6 : AF_INET
-                    if flow.writePackets([packet], withProtocols: [NSNumber(value: family)]) {
-                        consecutiveWriteFailures = 0
-                    } else {
-                        consecutiveWriteFailures += 1
-                        if consecutiveWriteFailures >= 500 {
-                            shouldFail = true
+                    let count = try runtime.pullBatch(into: &buffer, lengths: &lengths, maxPackets: Self.maxBatchPackets)
+                    guard count > 0 else { return }
+                    var packets: [Data] = []
+                    var protocols: [NSNumber] = []
+                    packets.reserveCapacity(count)
+                    protocols.reserveCapacity(count)
+                    buffer.withUnsafeBytes { raw in
+                        guard let base = raw.baseAddress else { return }
+                        var offset = 0
+                        for index in 0..<count {
+                            let length = Int(lengths[index])
+                            guard length > 0, offset + length <= raw.count else { break }
+                            let firstByte = raw[offset]
+                            let packet = Data(bytes: base.advanced(by: offset), count: length)
+                            packets.append(packet)
+                            protocols.append(NSNumber(value: (firstByte >> 4) == 6 ? AF_INET6 : AF_INET))
+                            offset += length
                         }
+                    }
+                    guard !packets.isEmpty else { return }
+                    if flow.writePackets(packets, withProtocols: protocols) {
+                        transientBackoffMs = 0
+                    } else {
+                        // 锁屏/切网瞬间写回失败属于正常瞬态，短暂退避后继续，绝不主动自杀拆隧道。
+                        transientBackoffMs = min(max(transientBackoffMs + 10, 10), 50)
+                        sleepMs = transientBackoffMs
                     }
                 } catch PacketRuntimeError.stopped {
                     shouldFail = true
                 } catch {
-                    consecutiveWriteFailures += 1
-                    if consecutiveWriteFailures >= 500 {
-                        shouldFail = true
-                    }
+                    transientBackoffMs = min(max(transientBackoffMs + 10, 10), 50)
+                    sleepMs = transientBackoffMs
                 }
             }
             if shouldFail {
                 fail()
                 return
+            }
+            if sleepMs > 0 && !isStopped {
+                usleep(sleepMs * 1000)
             }
         }
     }

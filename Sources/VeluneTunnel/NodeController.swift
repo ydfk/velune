@@ -172,13 +172,22 @@ import Observation
     }
 
     public func measure(group: String, node: String) async throws -> ProxyMeasurement {
-        let reply = try await execute(CoreControlRequest(.delay, group: group, node: node, timeoutMilliseconds: 3000))
-        guard let result = reply.measurement else { throw TunnelMessageError.invalidMessage }
-        return result
+        let request = CoreControlRequest(.delay, group: group, node: node, timeoutMilliseconds: 5000)
+        var attempts = 0
+        while true {
+            do {
+                let reply = try await execute(request)
+                guard let result = reply.measurement else { throw TunnelMessageError.invalidMessage }
+                return result
+            } catch CoreControlFailure.busy where attempts < 2 {
+                attempts += 1
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     private func updatePersistenceNotice(_ reply: CoreControlReply) {
-        persistenceNotice = reply.persistence == .unavailable ? "当前切换已生效，但无法保存本机记录；下次连接可能恢复原选择。" : nil
+        persistenceNotice = reply.persistence == .unavailable ? "当前切换已生效，但无法保存本机记录；重新连接后可能恢复原选择。" : nil
     }
 
     private func execute(_ request: CoreControlRequest) async throws -> CoreControlReply {

@@ -88,6 +88,7 @@ public struct ActivitySample: Equatable, Sendable {
     public let download: Int64
     public let upRate: Int64?
     public let downRate: Int64?
+    public let memoryBytes: UInt64?
     private let uptime: TimeInterval
 
     public init(page: CoreConnectionPage, uptime: TimeInterval, previous: ActivitySample?) {
@@ -95,6 +96,7 @@ public struct ActivitySample: Equatable, Sendable {
         count = page.activeTotal
         upload = page.upload
         download = page.download
+        memoryBytes = page.memoryBytes
         guard let previous, uptime - previous.uptime >= 0.5, uptime - previous.uptime <= 10,
               page.upload >= previous.upload, page.download >= previous.download else {
             upRate = nil

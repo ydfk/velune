@@ -39,7 +39,7 @@ struct SyncSettingsView: View {
             }
             Section {
                 DisclosureGroup("同步哪些内容？") {
-                    Text("配置名称、YAML、订阅地址和收藏会经过加密，在同一 iCloud 账号的设备间同步。")
+                    Text("配置名称、YAML 与订阅地址会经过加密，在同一 iCloud 账号的设备间同步。")
                     Text("连接开关、当前配置、运行节点和测速保留在各设备。收到更新不会自动重启连接。")
                         .foregroundStyle(.secondary)
                 }
@@ -85,7 +85,7 @@ struct SyncSettingsView: View {
     }
 }
 
-private struct SyncEnrollmentView: View {
+struct SyncEnrollmentView: View {
     @Bindable var controller: SyncSettingsController
     @Environment(\.dismiss) private var dismiss
     @State private var selected = Set<UUID>()

@@ -182,6 +182,19 @@ public actor ProfileLibrary: NodeCollectionStoring {
         try save()
     }
 
+    public func updateSubscriptionURL(_ id: UUID, to url: URL) throws {
+        let profile = try entity(id)
+        guard profile.source == ProfileSourceKind.subscription.rawValue else { throw ProfileLibraryError.notSubscription }
+        try validateSource(url)
+        let previousReference = profile.sourceCredentialID ?? id
+        let newReference = try journalNewCredential(url)
+        profile.sourceCredentialID = newReference
+        profile.etag = nil
+        try scheduleRetiredCredential(previousReference)
+        try markSyncChange(id)
+        try save()
+    }
+
     public func reorder(_ ids: [UUID]) throws {
         let current = try entities()
         guard ids.count == current.count, Set(ids).count == ids.count, Set(ids) == Set(current.map(\.id)) else {

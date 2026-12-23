@@ -17,7 +17,7 @@ public struct RoutingRestoration: Codable, Equatable, Sendable {
         self.preselection = preselection
     }
     public var notice: String? {
-        if storageUnavailable { return "本机选择记录无法确认，请检查当前节点；下次连接可能无法恢复本次选择。" }
+        if storageUnavailable { return "本机选择记录无法确认，请检查当前节点；重新连接后可能无法恢复本次选择。" }
         if preselection?.stale == true { return "启动时有离线预选因准备版本变化而未应用，可在断开后检查。" }
         if (preselection?.remainingChoices ?? 0) > 0 { return "启动时部分离线预选未应用，请检查当前节点与预选记录。" }
         if modeUnavailable || unavailableChoices > 0 { return "部分本机选择已无法恢复，请检查当前模式与节点。" }

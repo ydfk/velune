@@ -19,6 +19,7 @@ import Observation
     @ObservationIgnored private let driver: any CoreControlling
     @ObservationIgnored private let expected: ProviderReport?
     @ObservationIgnored private var query = ""
+    @ObservationIgnored private var queryRegex = false
     @ObservationIgnored private var generation: UInt64 = 0
     public init(driver: any CoreControlling, kind: Kind, expected: ProviderReport? = nil) {
         self.driver = driver; self.kind = kind; self.expected = expected
@@ -32,11 +33,27 @@ import Observation
         failure = changed ? "运行会话已变化，请返回规则列表重新打开。" : nil; loading = false
     }
     public func suspend() { generation &+= 1; loading = false }
-    public func reload(query: String = "") async {
+    public func reload(query: String = "", regex: Bool = false) async {
         generation &+= 1
-        if self.query != query { reset() }; self.query = query
+        if self.query != query || self.queryRegex != regex { reset() }
+        self.query = query
+        self.queryRegex = regex
         guard query.utf8.count <= 128 else { loading = false; failure = "搜索最多支持 128 字节，请缩短后重试。"; return }
         await read(offset: 0, replacing: true)
+    }
+    public func match(target: String, network: String = "tcp") async -> Result<CoreRuleMatchResult, any Error> {
+        guard let session else { return .failure(CoreControlFailure.notRunning) }
+        let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.utf8.count <= 256 else { return .failure(CoreControlFailure.invalidRequest) }
+        let request = CoreControlRequest(.ruleMatch, matchTarget: trimmed, matchNetwork: network)
+        do {
+            let reply = try await driver.control(request, session: session)
+            try reply.validate(for: request)
+            guard let result = reply.ruleMatch else { return .failure(TunnelMessageError.invalidMessage) }
+            return .success(result)
+        } catch {
+            return .failure(error)
+        }
     }
     public func more() async {
         guard !loading, let nextOffset else { return }; await read(offset: nextOffset, replacing: false)
@@ -52,7 +69,7 @@ import Observation
         let request: CoreControlRequest
         switch kind {
         case .scopes: request = CoreControlRequest(.ruleScopes, query: query, offset: offset, limit: 16)
-        case .rules(let scope): request = CoreControlRequest(.rules, query: query, offset: offset, limit: 16, ruleScope: scope)
+        case .rules(let scope): request = CoreControlRequest(.rules, query: query, queryRegex: queryRegex && !query.isEmpty ? true : nil, offset: offset, limit: 32, ruleScope: scope)
         }
         do {
             let reply = try await driver.control(request, session: session); try Task.checkCancellation()
@@ -73,13 +90,13 @@ import Observation
             }
             readAt = Date()
         } catch is CancellationError { return }
-        catch { if generation == token { failure = Self.message(error) } }
+        catch { if generation == token { failure = Self.message(error, regex: queryRegex) } }
     }
-    nonisolated public static func message(_ error: any Error) -> String {
+    nonisolated public static func message(_ error: any Error, regex: Bool = false) -> String {
         switch error as? CoreControlFailure {
         case .notRunning: "运行会话已结束，请重新连接后打开。"
         case .notFound: "未找到此规则列表或条目，请返回刷新。"
-        case .invalidRequest: "读取参数未被接受，请返回刷新。"
+        case .invalidRequest: regex ? "正则表达式无效或搜索内容过长，请检查后重试。" : "读取参数未被接受，请返回刷新。"
         case .busy: "内核正在处理其他操作，请稍后刷新。"
         default: "未能读取规则，请刷新重试。"
         }

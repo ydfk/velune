@@ -61,7 +61,7 @@ struct ProfileListView: View {
             }
             .listRowInsets(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14))
             .contextMenu {
-                Button(model.tunnel.canDisconnect ? "下次连接使用" : "设为当前配置") { Task { await model.select(profile.id) } }
+                Button("设为当前配置") { Task { await model.select(profile.id) } }
                 if profile.source == .subscription {
                     Button("更新订阅") { Task { await model.refreshSubscriptions([profile]) } }
                 }
@@ -95,9 +95,9 @@ struct ProfileListView: View {
                 Section {
                     rows
                 } header: {
-                    Text(model.tunnel.canDisconnect ? "下次连接使用" : "选择配置")
+                    Text("我的配置")
                 } footer: {
-                    if model.tunnel.canDisconnect { Text("切换或更新配置不会中断当前连接。") }
+                    if model.tunnel.canDisconnect { Text("切换或更新配置不会中断当前连接，重新连接后生效。") }
                 }
             }
             if !model.conflictRecoveries.isEmpty {

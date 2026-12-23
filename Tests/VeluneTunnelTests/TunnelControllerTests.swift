@@ -34,6 +34,7 @@ import Testing
     var startFailure: TunnelControlError?
     var statusAfterStart: SystemTunnelStatus = .connecting
     var currentReport = ProviderReport(phase: .stopped)
+    var reportError: TunnelControlError?
 
     func currentStatus() async throws -> SystemTunnelStatus { status }
     func configure() async throws {
@@ -49,6 +50,7 @@ import Testing
     }
     func stop() async { calls.append("stop"); status = .disconnected }
     func report() async throws -> ProviderReport {
+        if let reportError { throw reportError }
         let report = currentReport
         await reportGate?.run()
         return report
@@ -277,5 +279,31 @@ extension TunnelControllerTests {
         #expect(controller.phase == .failed)
         #expect(controller.canConnect)
         #expect(driver.status == .disconnected)
+    }
+
+    @Test func singleTransientReportTimeoutWhileConnectedDoesNotFlipToFailed() async throws {
+        let driver = Driver(), id = identity()
+        let controller = TunnelController(driver: driver)
+        driver.status = .connected
+        driver.currentReport = ProviderReport(phase: .running, sessionID: UUID(), identity: id, memoryFootprintBytes: 22 * 1_048_576)
+        await controller.refresh()
+        #expect(controller.phase == .connected)
+
+        // 单次唤醒 IPC 超时容忍，保持已连接态。
+        driver.reportError = .providerUnreachable
+        await controller.refresh()
+        #expect(controller.phase == .connected)
+        #expect(controller.failure == nil)
+
+        // 连续两次超时才判定为失败。
+        await controller.refresh()
+        #expect(controller.phase == .failed)
+        #expect(controller.failure == .providerUnreachable)
+
+        // 恢复通讯后自动回到已连接态。
+        driver.reportError = nil
+        await controller.refresh()
+        #expect(controller.phase == .connected)
+        #expect(controller.failure == nil)
     }
 }

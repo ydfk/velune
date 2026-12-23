@@ -77,7 +77,13 @@ struct VeluneRootView: View {
         .onChange(of: model.nodes.mode) { _, _ in model.publishWidgetSnapshot() }
         .onChange(of: model.canPreselect, initial: true) { _, enabled in model.preselection.setEnabled(enabled) }
         .onChange(of: model.tunnel.confirmedSession, initial: true) { _, report in model.nodes.bind(report) }
-        .onChange(of: model.nodes.session, initial: true) { _, report in model.connections.bind(report); model.logHistory.bind(report) }
+        .onChange(of: model.nodes.session, initial: true) { _, report in
+            model.connections.bind(report)
+            model.logHistory.bind(report)
+            #if os(macOS)
+            model.trafficMonitor.bind(session: report, driver: model.controlDriver)
+            #endif
+        }
         .sheet(isPresented: $model.importPresented) { ImportProfileView(model: model) }
         .alert("配置已导入", isPresented: Binding(get: { model.importNotice != nil && !model.importPresented }, set: { if !$0 { model.importNotice = nil } })) {
             Button("知道了") { model.importNotice = nil }
@@ -182,24 +188,41 @@ struct VeluneSettingsView: View {
                     Text(notice).font(.footnote).foregroundStyle(.orange)
                 }
             }
+            MacProxyPortSettingsSection(model: model)
+            #else
+            Section {
+                Toggle("后台断线自动重连", isOn: Binding(
+                    get: { model.iosDriver.keepAliveOnDemandEnabled },
+                    set: { enabled in
+                        model.iosDriver.keepAliveOnDemandEnabled = enabled
+                        Task { await model.iosDriver.syncOnDemandForActiveSession() }
+                    }
+                ))
+                .accessibilityIdentifier("ios-keep-alive-toggle")
+                if let footprint = model.tunnel.confirmedSession?.memoryFootprintBytes {
+                    LabeledContent("扩展物理内存") {
+                        Text(String(format: "%.1f / 50.0 MiB", Double(footprint) / 1_048_576.0))
+                            .monospacedDigit()
+                            .foregroundStyle(footprint > 40 * 1_048_576 ? .orange : .secondary)
+                    }
+                }
+            } header: {
+                Text("连接与保活")
+            } footer: {
+                Text("开启后，若系统在极端内存紧张时回收后台隧道，将在下次联网时自动恢复；手动断开时自动关闭。")
+            }
             #endif
             Section("同步与备份") {
-                NavigationLink { SyncSettingsView(controller: model.sync) } label: {
+                NavigationLink {
+                    SyncAndBackupView(model: model)
+                } label: {
                     LabeledContent {
                         Text(SyncSettingsCopy.title(model.sync.state.phase))
-                    } label: { Label("iCloud 同步", systemImage: "icloud") }
-                }.accessibilityIdentifier("sync-settings-link")
-
-                if let service = model.backupService {
-                    NavigationLink { BackupSettingsView(service: service) { await model.backupDidRestore() } } label: {
-                        Label("备份与恢复", systemImage: "externaldrive")
-                    }.accessibilityIdentifier("backup-settings-link")
-                } else { Label("正在载入备份功能…", systemImage: "externaldrive").foregroundStyle(.secondary) }
-                if let service = model.localQueueService {
-                    NavigationLink { LocalSyncQueueView(service: service) } label: {
-                        Label("同步记录", systemImage: "tray.full")
-                    }.accessibilityIdentifier("local-sync-records-link")
+                    } label: {
+                        Label("iCloud 同步与备份", systemImage: "icloud")
+                    }
                 }
+                .accessibilityIdentifier("sync-settings-link")
             }
             Section("诊断与日志") {
                 NavigationLink { GeoDatabaseSettingsView(model: model) } label: {
@@ -250,6 +273,128 @@ extension View {
 }
 
 #if os(macOS)
+private struct MacProxyPortSettingsSection: View {
+    @Bindable var model: VeluneAppModel
+    @State private var portText = ""
+    @State private var allowLAN = false
+    @State private var validationNotice: String?
+    @State private var savedNotice: String?
+    @State private var copiedCommand = false
+
+    private var parsedPort: Int? {
+        guard let value = Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)),
+              value == 0 || (1024...65535).contains(value) else { return nil }
+        return value
+    }
+
+    private var activeDisplayPort: Int {
+        if model.tunnel.canDisconnect, let runningPort = model.macDriver.port {
+            return runningPort
+        }
+        return model.macDriver.configuredPort == 0 ? 7890 : model.macDriver.configuredPort
+    }
+
+    private var shellCommand: String {
+        let port = activeDisplayPort
+        return "export https_proxy=http://127.0.0.1:\(port) http_proxy=http://127.0.0.1:\(port) all_proxy=socks5://127.0.0.1:\(port)"
+    }
+
+    private var hasChanges: Bool {
+        guard let parsedPort else { return false }
+        return parsedPort != model.macDriver.configuredPort || allowLAN != model.macDriver.allowLAN
+    }
+
+    var body: some View {
+        Section {
+            HStack {
+                Text("混合代理端口（HTTP / SOCKS5）")
+                Spacer()
+                TextField("7890", text: $portText)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 92)
+                Button("默认 7890") {
+                    portText = "7890"
+                    validationNotice = nil
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            Toggle("允许局域网连接", isOn: $allowLAN)
+
+            if let validationNotice {
+                Text(validationNotice).font(.caption).foregroundStyle(.red)
+            } else if let savedNotice {
+                Text(savedNotice).font(.caption).foregroundStyle(Color("VeluneAccent"))
+            }
+
+            HStack(spacing: 10) {
+                Button("保存端口设置") {
+                    save(reconnect: false)
+                }
+                .disabled(!hasChanges)
+
+                if model.tunnel.canDisconnect && model.macDriver.mode == .system && hasChanges {
+                    Button("保存并重新连接") {
+                        save(reconnect: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color("VeluneAccent"))
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("终端代理命令").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text(shellCommand)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(copiedCommand ? "已复制" : "复制") {
+                        model.copyTextToPasteboard(shellCommand)
+                        copiedCommand = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.5))
+                            copiedCommand = false
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        } header: {
+            Text("代理端口")
+        } footer: {
+            Text("输入 1024–65535 的端口，填 0 表示启动时自动分配；同一端口同时支持 HTTP 与 SOCKS4/5。修改后需重新连接生效。")
+        }
+        .onAppear {
+            portText = String(model.macDriver.configuredPort)
+            allowLAN = model.macDriver.allowLAN
+        }
+    }
+
+    private func save(reconnect: Bool) {
+        guard let port = parsedPort else {
+            validationNotice = "请输入 1024–65535 之间的端口，或填 0 使用自动分配。"
+            savedNotice = nil
+            return
+        }
+        validationNotice = nil
+        model.macDriver.applyPortSettings(port: port, allowLAN: allowLAN)
+        if reconnect {
+            savedNotice = "已保存，正在重新连接…"
+            Task {
+                await model.tunnel.disconnect()
+                await model.connect()
+            }
+        } else {
+            savedNotice = model.tunnel.canDisconnect ? "已保存，重新连接后生效。" : "端口设置已保存。"
+        }
+    }
+}
+
 private struct MacSidebarStatusBar: View {
     @Bindable var model: VeluneAppModel
 
@@ -275,15 +420,31 @@ private struct MacSidebarStatusBar: View {
     var body: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 8) {
-                Circle().fill(dotColor).frame(width: 8, height: 8)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(statusText).font(.caption.weight(.medium)).lineLimit(1)
-                    if let name = model.selected?.name {
-                        Text(name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Circle().fill(dotColor).frame(width: 8, height: 8)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(statusText).font(.caption.weight(.medium)).lineLimit(1)
+                            if model.tunnel.phase == .connected, model.macDriver.mode == .system, let port = model.macDriver.port {
+                                Text(":\(port)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let name = model.selected?.name {
+                            Text(name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
+                    Spacer(minLength: 4)
                 }
-                Spacer(minLength: 4)
+                if model.tunnel.phase == .connected {
+                    HStack(spacing: 8) {
+                        Text("↓ \(model.trafficMonitor.currentDownRate.formatted(.byteCount(style: .file)))/s")
+                        Text("↑ \(model.trafficMonitor.currentUpRate.formatted(.byteCount(style: .file)))/s")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)

@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// 对齐 Clash Mi showNodeSelect：底部大高度弹窗展示带序号高密度节点列表，选中可选节点后立即收起。
+/// 策略组节点选择弹窗：手动组点击直接切换并关闭（子策略组不再深入），自动组只读展示并支持测速。
 struct ProxyGroupSheetView: View {
     @Bindable var controller: NodeController
     @Bindable var collection: NodeCollectionController
     let initialGroup: ProxyGroupSummary
     var synthetic = false
-    var requestedFavorite: NodeFavorite?
     @Binding var delaySortEnabled: Bool
     @Binding var sharedDelays: [String: GroupDelayBadge]
     var onSelected: ((String, String) -> Void)?
@@ -19,7 +18,6 @@ struct ProxyGroupSheetView: View {
                 collection: collection,
                 initialGroup: initialGroup,
                 synthetic: synthetic,
-                requestedFavorite: requestedFavorite,
                 isSheet: true,
                 delaySortOverride: $delaySortEnabled,
                 sharedDelays: $sharedDelays,
@@ -33,13 +31,12 @@ struct ProxyGroupSheetView: View {
     }
 }
 
-/// 供概览页 RoutePanel 推入导航使用的策略组成员页（与 Sheet 共用同一高密度核心视图）。
+/// 供概览页 RoutePanel 推入导航使用的策略组成员页。
 struct GroupMembersView: View {
     @Bindable var controller: NodeController
     @Bindable var collection: NodeCollectionController
     let initialGroup: ProxyGroupSummary
     var synthetic = false
-    var requestedFavorite: NodeFavorite?
     @State private var localDelaySort = false
     @State private var localDelays: [String: GroupDelayBadge] = [:]
 
@@ -49,7 +46,6 @@ struct GroupMembersView: View {
             collection: collection,
             initialGroup: initialGroup,
             synthetic: synthetic,
-            requestedFavorite: requestedFavorite,
             isSheet: false,
             delaySortOverride: $localDelaySort,
             sharedDelays: $localDelays
@@ -62,7 +58,6 @@ private struct GroupMembersContentView: View {
     @Bindable var collection: NodeCollectionController
     let initialGroup: ProxyGroupSummary
     var synthetic = false
-    var requestedFavorite: NodeFavorite?
     let isSheet: Bool
     @Binding var delaySortOverride: Bool
     @Binding var sharedDelays: [String: GroupDelayBadge]
@@ -73,8 +68,6 @@ private struct GroupMembersContentView: View {
     @State private var items: [ProxyMemberSummary] = []
     @State private var selected: ProxyGroupSummary?
     @State private var query = ""
-    @State private var favoritesOnly = false
-    @State private var completedAll = false
     @State private var measurementSession: UUID?
     @State private var loading = false
     @State private var failure: String?
@@ -86,14 +79,8 @@ private struct GroupMembersContentView: View {
     @State private var totalCount = 0
 
     private var group: ProxyGroupSummary { selected ?? page?.group ?? initialGroup }
+    private var effectiveSortOrder: NodeSortOrder { delaySortOverride ? .latency : .configuration }
 
-    private var storedSortOrder: NodeSortOrder { collection.snapshot?.sortOrders[initialGroup.name] ?? .configuration }
-    private var effectiveSortOrder: NodeSortOrder { delaySortOverride ? .latency : storedSortOrder }
-    private var collectionReady: Bool { collection.canEdit && collection.profileID == controller.session?.identity?.profileID }
-    private var groupFavorites: [NodeFavorite] {
-        guard collection.profileID == controller.session?.identity?.profileID else { return [] }
-        return collection.snapshot?.favorites.filter { $0.group == initialGroup.name } ?? []
-    }
     private var visibleIndices: [Int] {
         var measured: [String: UInt16] = [:]
         for item in items {
@@ -101,18 +88,8 @@ private struct GroupMembersContentView: View {
                 measured[item.name] = value
             }
         }
-        return NodeDisplayOrder.indices(names: items.map(\.name), delays: measured, order: effectiveSortOrder).filter {
-            !favoritesOnly || isFavorite(items[$0])
-        }
+        return NodeDisplayOrder.indices(names: items.map(\.name), delays: measured, order: effectiveSortOrder)
     }
-    private var missingFavorites: [NodeFavorite] {
-        guard completedAll, query.isEmpty else { return [] }
-        return groupFavorites.filter { favorite in !items.contains { $0.name == favorite.node && $0.type == favorite.kind } }
-    }
-    private func bookmark(_ member: ProxyMemberSummary) -> NodeFavorite {
-        NodeFavorite(group: initialGroup.name, node: member.name, kind: member.type)
-    }
-    private func isFavorite(_ member: ProxyMemberSummary) -> Bool { groupFavorites.contains(bookmark(member)) }
 
     private func displayDelay(for name: String) -> DelayDisplay? {
         if let local = delays[name] { return local }
@@ -120,8 +97,13 @@ private struct GroupMembersContentView: View {
         switch shared {
         case .measuring: return .measuring
         case .measured(let ms): return .measured(ms)
-        case .failed: return .failed("超时")
+        case .failed(let label): return .failed(label)
         }
+    }
+
+    nonisolated private static func failureLabel(for error: any Error) -> String {
+        if case CoreControlFailure.timeout = error { return "超时" }
+        return "失败"
     }
 
     var body: some View {
@@ -133,8 +115,7 @@ private struct GroupMembersContentView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                     if !group.selected.isEmpty {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
+                        Text("·").foregroundStyle(.tertiary)
                         Text(group.selected)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Color("VeluneAccent"))
@@ -162,32 +143,15 @@ private struct GroupMembersContentView: View {
                     Button("取消测试") { batchTask?.cancel() }
                 }
             }
-            Section("节点") {
+            Section(group.selectable ? "选择节点" : "节点列表") {
                 ForEach(Array(visibleIndices.enumerated()), id: \.element) { position, index in
-                    let member = items[index]
-                    memberRow(member, rowNumber: position + 1)
+                    memberRow(items[index], rowNumber: position + 1)
                 }
                 if page?.nextOffset != nil {
                     Button("载入更多节点") { Task { await loadMore() } }.disabled(loading || batchID != nil)
                 }
             }
-            if favoritesOnly && visibleIndices.isEmpty && !loading {
-                Text("这份策略组中还没有可用的收藏。").foregroundStyle(.secondary)
-            }
-            if !missingFavorites.isEmpty {
-                Section("当前不可用的收藏") {
-                    ForEach(missingFavorites) { favorite in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(favorite.node).font(.headline)
-                            Text("配置中已找不到对应名称与类型。").font(.footnote).foregroundStyle(.secondary)
-                            Button("取消收藏") { Task { await collection.apply(.favorite(favorite, enabled: false)) } }
-                                .disabled(!collectionReady)
-                        }.padding(.vertical, 4)
-                    }
-                }
-            }
             if loading { ProgressView("正在读取节点") }
-            if let failure = collection.failure { Section { Text(failure).foregroundStyle(.secondary) } }
             if let failure { Section { Text(failure).foregroundStyle(.secondary) } }
         }
         .navigationTitle(initialGroup.name)
@@ -198,38 +162,18 @@ private struct GroupMembersContentView: View {
         .toolbar {
             if isSheet, let onCloseSheet {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        onCloseSheet()
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("关闭")
+                    Button { onCloseSheet() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("关闭")
                 }
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     delaySortOverride.toggle()
-                    // 关闭延迟排序时同步将本组持久化排序恢复为配置默认顺序，避免排序状态不一致。
-                    if !delaySortOverride && storedSortOrder != .configuration && collectionReady {
-                        Task { await collection.apply(.sort(group: initialGroup.name, order: .configuration)) }
-                    }
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
                         .foregroundStyle(delaySortOverride ? Color.green : Color.primary)
                 }
                 .accessibilityLabel(delaySortOverride ? "关闭按延迟排序" : "开启按延迟排序")
-
-                Menu("显示方式", systemImage: "line.3.horizontal.decrease") {
-                    Picker("排序", selection: Binding(get: { storedSortOrder }, set: { order in
-                        delaySortOverride = (order == .latency)
-                        Task { await collection.apply(.sort(group: initialGroup.name, order: order)) }
-                    })) {
-                        Text("配置顺序").tag(NodeSortOrder.configuration)
-                        Text("名称").tag(NodeSortOrder.name)
-                        Text("延迟").tag(NodeSortOrder.latency)
-                    }.disabled(!collectionReady)
-                    Toggle("仅看收藏", isOn: $favoritesOnly)
-                }.accessibilityIdentifier("node-display-options")
 
                 Button {
                     if batchID != nil {
@@ -250,7 +194,7 @@ private struct GroupMembersContentView: View {
                 .disabled(loading || controller.session == nil)
             }
         }
-        .task(id: (controller.session?.sessionID?.uuidString ?? "") + query + effectiveSortOrder.rawValue + String(favoritesOnly)) {
+        .task(id: (controller.session?.sessionID?.uuidString ?? "") + query + effectiveSortOrder.rawValue) {
             await reload()
         }
         .onDisappear { batchTask?.cancel() }
@@ -258,73 +202,44 @@ private struct GroupMembersContentView: View {
 
     private func memberRow(_ member: ProxyMemberSummary, rowNumber: Int) -> some View {
         let isCurrent = group.selected == member.name
-        return HStack(alignment: .center, spacing: 4) {
+        return Group {
             if group.selectable {
-                Button { Task { await select(member) } } label: { memberLabel(member, rowNumber: rowNumber, isCurrent: isCurrent) }
-                    .buttonStyle(.plain)
-                    .disabled(controller.mutating)
-                    .accessibilityLabel("选择 \(member.name)")
+                // 手动策略组内点击任何成员（包含子策略组）直接切换选择并收起，不再深入子层。
+                Button { Task { await select(member) } } label: {
+                    memberLabel(member, rowNumber: rowNumber, isCurrent: isCurrent)
+                }
+                .buttonStyle(.plain)
+                .disabled(controller.mutating)
+                .accessibilityLabel("选择 \(member.name)")
             } else {
                 memberLabel(member, rowNumber: rowNumber, isCurrent: isCurrent)
             }
-            if member.isGroup {
-                NavigationLink {
-                    GroupMembersContentView(
-                        controller: controller,
-                        collection: collection,
-                        initialGroup: ProxyGroupSummary(
-                            name: member.name, type: member.type, selected: "", selectable: false, memberCount: 0
-                        ),
-                        synthetic: synthetic,
-                        isSheet: false,
-                        delaySortOverride: $delaySortOverride,
-                        sharedDelays: $sharedDelays
-                    )
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 22, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("打开策略组 \(member.name)")
-            }
-            Button { Task { await collection.apply(.favorite(bookmark(member), enabled: !isFavorite(member))) } } label: {
-                Image(systemName: isFavorite(member) ? "star.fill" : "star")
-                    .font(.system(size: 13))
-                    .foregroundStyle(isFavorite(member) ? Color.orange : Color.secondary.opacity(0.55))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("\(isFavorite(member) ? "取消收藏" : "收藏") \(member.name)")
-            .disabled(!collectionReady)
         }
         .contextMenu {
             Button("测试延迟", systemImage: "bolt.fill") {
                 Task { await measure(member.name) }
             }
             .disabled(batchID != nil || delays[member.name]?.isMeasuring == true)
-            Button(isFavorite(member) ? "取消收藏" : "收藏节点", systemImage: isFavorite(member) ? "star.slash" : "star") {
-                Task { await collection.apply(.favorite(bookmark(member), enabled: !isFavorite(member))) }
-            }
-            .disabled(!collectionReady)
         }
         .listRowBackground(isCurrent ? Color("VeluneAccent").opacity(0.11) : nil)
-        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 10))
+        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
     }
 
     private func memberLabel(_ member: ProxyMemberSummary, rowNumber: Int, isCurrent: Bool) -> some View {
         let delay = displayDelay(for: member.name)
+        let parts = EmojiNameParts.split(member.name)
         return HStack(alignment: .center, spacing: 8) {
             Text("\(rowNumber)")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(isCurrent ? Color("VeluneAccent") : .secondary)
                 .frame(minWidth: 22, alignment: .trailing)
 
+            if let emoji = parts.emoji {
+                Text(emoji).font(.system(size: 16))
+            }
+
             VStack(alignment: .leading, spacing: 1) {
-                Text(member.name)
+                Text(parts.title)
                     .font(.subheadline.weight(isCurrent ? .semibold : .regular))
                     .foregroundStyle(isCurrent ? Color("VeluneAccent") : .primary)
                     .lineLimit(1)
@@ -362,14 +277,14 @@ private struct GroupMembersContentView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .padding(.vertical, 1)
+        .padding(.vertical, 2)
     }
 
     private func reload() async {
         batchTask?.cancel()
         let id = UUID(), session = controller.session
         loadID = id
-        loading = true; failure = nil; selected = nil; items = []; page = nil; completedAll = false
+        loading = true; failure = nil; selected = nil; items = []; page = nil
         if measurementSession != session?.sessionID { delays = [:]; measurementSession = session?.sessionID }
         else {
             for (name, result) in delays where result.isMeasuring { delays[name] = .failed("已取消") }
@@ -378,16 +293,14 @@ private struct GroupMembersContentView: View {
         do {
             try await Task.sleep(for: .milliseconds(250))
             var loaded: [ProxyMemberSummary] = [], offset = 0
-            // 默认自动连续拉取全部成员（上限 4096），避免每次仅展示 16 个节点需手动翻页。
-            let needsAll = true
             while true {
                 try Task.checkCancellation()
                 let result = try await controller.members(of: initialGroup.name, query: query, offset: offset)
                 guard id == loadID, controller.session == session else { return }
-                if needsAll && result.total > 4096 { throw CoreControlFailure.tooLarge }
+                if result.total > 4096 { throw CoreControlFailure.tooLarge }
                 loaded += result.items
-                if needsAll, let next = result.nextOffset { offset = next; continue }
-                page = result; items = loaded; completedAll = result.nextOffset == nil
+                if let next = result.nextOffset { offset = next; continue }
+                page = result; items = loaded
                 break
             }
         } catch is CancellationError { return }
@@ -402,7 +315,7 @@ private struct GroupMembersContentView: View {
         do {
             let result = try await controller.members(of: initialGroup.name, query: query, offset: offset)
             guard id == loadID, controller.session == session else { return }
-            page = result; items += result.items; completedAll = result.nextOffset == nil
+            page = result; items += result.items
         } catch { if id == loadID { failure = NodeController.message(error) } }
     }
 
@@ -434,8 +347,9 @@ private struct GroupMembersContentView: View {
             return
         } catch {
             if id == loadID, controller.session == session {
-                delays[name] = .failed(NodeController.message(error))
-                sharedDelays[name] = .failed
+                let label = Self.failureLabel(for: error)
+                delays[name] = .failed(label)
+                sharedDelays[name] = .failed(label)
             }
         }
     }
@@ -472,11 +386,11 @@ private struct GroupMembersContentView: View {
                             let result = try await controller.measure(group: groupName, node: name)
                             return MeasuredNode(name: name, value: .measured(result.durationMilliseconds))
                         } catch {
-                            return MeasuredNode(name: name, value: .failed(NodeController.message(error)))
+                            return MeasuredNode(name: name, value: .failed(Self.failureLabel(for: error)))
                         }
                     }
                 }
-                while next < min(5, names.count) { submit(names[next]); next += 1 }
+                while next < min(3, names.count) { submit(names[next]); next += 1 }
                 while let result = await tasks.next() {
                     guard !Task.isCancelled, controller.session == session, viewID == loadID else { tasks.cancelAll(); return }
                     delays[result.name] = result.value
@@ -486,8 +400,8 @@ private struct GroupMembersContentView: View {
                         if group.selected == result.name {
                             sharedDelays[groupName] = .measured(ms)
                         }
-                    case .failed:
-                        sharedDelays[result.name] = .failed
+                    case .failed(let label):
+                        sharedDelays[result.name] = .failed(label)
                     case .measuring:
                         break
                     }

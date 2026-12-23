@@ -1,14 +1,24 @@
 package corebridge
 
 import (
-	"github.com/metacubex/mihomo/listener/auth"
-	inboundhttp "github.com/metacubex/mihomo/listener/http"
-	"github.com/metacubex/mihomo/tunnel"
+	"errors"
+	"fmt"
 	"net"
 	"sync"
+	"syscall"
+
+	N "github.com/metacubex/mihomo/common/net"
+	"github.com/metacubex/mihomo/listener/auth"
+	inboundhttp "github.com/metacubex/mihomo/listener/http"
+	"github.com/metacubex/mihomo/listener/socks"
+	"github.com/metacubex/mihomo/transport/socks4"
+	"github.com/metacubex/mihomo/transport/socks5"
+	"github.com/metacubex/mihomo/tunnel"
 )
 
-// 系统代理只开放回环 HTTP 和 HTTPS CONNECT，由系统分配空闲端口。
+var ErrPortInUse = errors.New("local proxy port is already in use")
+
+// 本地混合代理支持 HTTP、HTTPS CONNECT 与 SOCKS4/5。
 type localProxy struct {
 	listener net.Listener
 	mu       sync.Mutex
@@ -18,16 +28,30 @@ type localProxy struct {
 }
 
 func StartLocalProxy(content []byte, directory string) (*Runtime, int, error) {
-	current, err := startCore(content, directory, "", func(int) {}, true)
+	return StartLocalProxyWithOptions(content, directory, 0, false)
+}
+
+func StartLocalProxyWithOptions(content []byte, directory string, port int, allowLAN bool) (*Runtime, int, error) {
+	current, err := startCoreWithOptions(content, directory, "", func(int) {}, true, port, allowLAN)
 	if err != nil {
 		return nil, 0, err
 	}
 	return current, current.proxy.listener.Addr().(*net.TCPAddr).Port, nil
 }
 
-func bindLocalProxy() (*localProxy, error) {
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+func bindLocalProxy(port int, allowLAN bool) (*localProxy, error) {
+	if port < 0 || port > 65535 {
+		return nil, ErrConfiguration
+	}
+	host := "127.0.0.1"
+	if allowLAN {
+		host = "0.0.0.0"
+	}
+	listener, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", host, port))
 	if err != nil {
+		if errors.Is(err, syscall.EADDRINUSE) {
+			return nil, ErrPortInUse
+		}
 		return nil, err
 	}
 	return &localProxy{listener: listener, clients: make(map[net.Conn]struct{})}, nil
@@ -50,7 +74,20 @@ func (p *localProxy) serve() {
 		p.mu.Unlock()
 		go func() {
 			defer p.workers.Done()
-			inboundhttp.HandleConn(client, tunnel.Tunnel, auth.Nil)
+			bufConn := N.NewBufferedConn(client)
+			head, peekErr := bufConn.Peek(1)
+			if peekErr == nil {
+				switch head[0] {
+				case socks4.Version:
+					socks.HandleSocks4(bufConn, tunnel.Tunnel, auth.Nil)
+				case socks5.Version:
+					socks.HandleSocks5(bufConn, tunnel.Tunnel, auth.Nil)
+				default:
+					inboundhttp.HandleConn(bufConn, tunnel.Tunnel, auth.Nil)
+				}
+			} else {
+				client.Close()
+			}
 			p.mu.Lock()
 			delete(p.clients, client)
 			p.mu.Unlock()

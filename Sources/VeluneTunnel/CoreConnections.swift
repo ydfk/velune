@@ -34,9 +34,10 @@ public struct CoreConnectionPage: Codable, Equatable, Sendable {
     public let nextCursor: String?
     public let upload: Int64
     public let download: Int64
-    public init(items: [CoreConnection], total: Int, activeTotal: Int, nextCursor: String? = nil, upload: Int64, download: Int64) {
+    public let memoryBytes: UInt64?
+    public init(items: [CoreConnection], total: Int, activeTotal: Int, nextCursor: String? = nil, upload: Int64, download: Int64, memoryBytes: UInt64? = nil) {
         self.items = items; self.total = total; self.activeTotal = activeTotal; self.nextCursor = nextCursor
-        self.upload = upload; self.download = download
+        self.upload = upload; self.download = download; self.memoryBytes = memoryBytes
     }
     func validate(for request: CoreControlRequest) throws {
         let ids = items.map(\.id)

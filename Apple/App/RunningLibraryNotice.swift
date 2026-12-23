@@ -14,7 +14,7 @@ struct RunningLibraryNotice: View {
         case .removed:
             Section {
                 Label("正在使用的配置已从资料库删除，当前连接和运行快照仍然保留。", systemImage: "doc.badge.minus")
-                Text("下次连接前，请选择一份有效配置。")
+                Text("重新连接前，请选择一份有效配置。")
                     .font(.footnote).foregroundStyle(.secondary)
             }.accessibilityIdentifier("running-profile-removed")
         }

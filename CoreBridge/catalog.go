@@ -16,6 +16,7 @@ type CatalogGroup struct {
 	DefaultSelection string          `json:"defaultSelection"`
 	Selectable       bool            `json:"selectable"`
 	Hidden           bool            `json:"hidden"`
+	Icon             string          `json:"icon,omitempty"`
 	Members          []MemberSummary `json:"members"`
 }
 
@@ -55,7 +56,7 @@ func BuildNodeCatalog(content []byte, directory string) ([]byte, error) {
 		}
 		total += len(members)
 		entry := CatalogGroup{Name: summary.Name, Type: summary.Type, DefaultSelection: summary.Selected,
-			Selectable: summary.Selectable, Hidden: summary.Hidden, Members: []MemberSummary{}}
+			Selectable: summary.Selectable, Hidden: summary.Hidden, Icon: summary.Icon, Members: []MemberSummary{}}
 		for _, member := range members {
 			if !validControlName(member.Name()) {
 				return nil, ErrConfigurationLimit

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // 锁只保护状态，不跨越异步系统 API；取消中的启动完成清理前拒绝新启动。
@@ -66,11 +67,26 @@ final class TunnelLifecycle: @unchecked Sendable {
     }
 
     func report() -> ProviderReport {
-        lock.withLock {
+        let footprint = Self.currentMemoryFootprintBytes()
+        return lock.withLock {
             let phase: ProviderPhase = stopping || (runtime != nil && !healthy && !starting) ? .stopping
                 : starting ? .starting : runtime != nil && healthy ? .running : .stopped
-            return ProviderReport(phase: phase, sessionID: token, identity: identity, restoration: routing?.restoration)
+            return ProviderReport(phase: phase, sessionID: token, identity: identity,
+                                  restoration: routing?.restoration, memoryFootprintBytes: footprint)
         }
+    }
+
+    /// 通过公开 Mach task_info(TASK_VM_INFO) 读取扩展进程真实物理内存足迹（与 Jetsam 判定口径一致）。
+    static func currentMemoryFootprintBytes() -> UInt64? {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), rebound, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        return UInt64(info.phys_footprint)
     }
 
     func controlRuntime(for request: TunnelRequest) -> DeviceRoutingRuntime? {
