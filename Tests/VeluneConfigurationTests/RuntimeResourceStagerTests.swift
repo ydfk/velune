@@ -78,4 +78,49 @@ struct RuntimeResourceStagerTests {
             entries: [PreparedResourceEntry(descriptor: descriptor(), file: ResourceFileSummary(byteCount: 16, digest: String(repeating: "b", count: 64)))])
         try inventory.validate()
     }
+
+    @Test func posixStreamingHandlesMultiMegabyteResourceAndRejectsSymlinkAndMismatch() async throws {
+        let root = try workspace(), runtime = try workspace()
+        defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: runtime) }
+        // 构造 4 MiB + 19 字节非对齐合成资源，覆盖多轮 64 KiB POSIX read/write 与短尾块。
+        let byteCount = 4 * 1024 * 1024 + 19
+        var large = Data(count: byteCount)
+        large.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+            for i in 0..<byteCount {
+                base[i] = UInt8(truncatingIfNeeded: i &* 31 &+ 7)
+            }
+        }
+        let expectedDigest = SnapshotReader.digest(large)
+        let snapshot = RuntimeSnapshot(profileID: UUID(), yaml: Data("frozen-large".utf8), resources: [
+            SnapshotResource(filename: geoName, content: large)
+        ])
+        let store = SnapshotStore(container: root)
+        try await store.saveCandidate(snapshot)
+        try await store.activate(snapshot.revisionID)
+
+        let configuration = try SnapshotReader.activeConfiguration(in: root)
+        let location = try #require(configuration.runtimeResources.first)
+        #expect(location.byteCount == byteCount && location.digest == expectedDigest)
+
+        try RuntimeResourceStager.stage(configuration.runtimeResources, in: runtime)
+        let stagedFile = runtime.appendingPathComponent("resources/" + geoName)
+        let stagedData = try Data(contentsOf: stagedFile)
+        #expect(stagedData.count == byteCount && SnapshotReader.digest(stagedData) == expectedDigest)
+
+        // 篡改单字节后校验必须拒绝。
+        let originalFile = SnapshotReader.snapshotDirectory(snapshot.revisionID, in: root).appendingPathComponent("resources/" + geoName)
+        let handle = try FileHandle(forWritingTo: originalFile)
+        try handle.seek(toOffset: UInt64(byteCount / 2))
+        try handle.write(contentsOf: Data([stagedData[byteCount / 2] ^ 0xFF]))
+        try handle.close()
+        #expect(throws: SnapshotError.contentMismatch) { try SnapshotReader.activeConfiguration(in: root) }
+
+        // 替换为符号链接后校验必须抛 invalidManifest。
+        let outside = root.appendingPathComponent("outside-large.dat")
+        try large.write(to: outside)
+        try FileManager.default.removeItem(at: originalFile)
+        try FileManager.default.createSymbolicLink(at: originalFile, withDestinationURL: outside)
+        #expect(throws: SnapshotError.invalidManifest) { try SnapshotReader.activeConfiguration(in: root) }
+    }
 }

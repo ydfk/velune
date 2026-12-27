@@ -31,8 +31,8 @@ func packetStackConfig(lowMemory bool) mipstack.Config {
 				MaximumReceiveBuffer: 128 * 1024,
 				SendBuffer:           32 * 1024,
 				MaximumSendBuffer:    128 * 1024,
-				AcceptQueue:          64,
-				SYNBacklog:           128,
+				AcceptQueue:          128,
+				SYNBacklog:           256,
 				KeepAlive:            true,
 				KeepAliveConfig: mipstack.KeepAliveConfig{
 					Idle:     30 * time.Second,
@@ -44,7 +44,7 @@ func packetStackConfig(lowMemory bool) mipstack.Config {
 			},
 			UDP: mipstack.UDPSocketDefaults{
 				DatagramSocketDefaults: mipstack.DatagramSocketDefaults{
-					ReceiveBuffer: 64 * 1024,
+					ReceiveBuffer: 128 * 1024,
 				},
 			},
 		}
@@ -182,6 +182,10 @@ func (s *lowMemoryMipstack) readLoop() {
 
 func (s *lowMemoryMipstack) processPacket(packets [][]byte) {
 	ipPacket := packets[0]
+	// 当未启用 IPv6（inet6Address 无效）时直接丢弃 IPv6 包，避免误送入协议栈触发无路由异常或回写风暴。
+	if !s.inet6Address.IsValid() && len(ipPacket) >= 1 && (ipPacket[0]>>4) == 6 {
+		return
+	}
 	destination, ok := packetDestination(ipPacket)
 	if !ok {
 		return
@@ -207,7 +211,7 @@ func (s *lowMemoryMipstack) writeLoop() {
 	}
 	buffers := make([][]byte, batchSize)
 	for i := range buffers {
-		buffers[i] = make([]byte, DefaultTunnelMTU)
+		buffers[i] = make([]byte, MaxPacketSize)
 	}
 	sizes := make([]int, batchSize)
 	for {

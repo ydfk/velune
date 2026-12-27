@@ -24,12 +24,15 @@ public enum CoreLogKind: String, Codable, Sendable {
     }
 }
 public enum CoreLogReason: String, Codable, Sendable {
-    case none, timeout, refused, tls, resolve, canceled, authentication, unknown
+    case none, timeout, refused, reset, unreachable, reject, tls, resolve, canceled, authentication, unknown
     public var title: String {
         switch self {
         case .none: "未分类原因"
         case .timeout: "摘要分类：超时"
         case .refused: "摘要分类：连接被拒绝"
+        case .reset: "摘要分类：连接被重置或中断"
+        case .unreachable: "摘要分类：路由不可达"
+        case .reject: "摘要分类：规则拦截"
         case .tls: "摘要分类：TLS 或证书"
         case .resolve: "摘要分类：地址解析"
         case .canceled: "摘要分类：取消"

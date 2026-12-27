@@ -33,6 +33,8 @@ enum AutoSubscriptionCheckReason: Sendable {
     var pendingQuickDeferredURL: URL?
     var pendingQuickDeferredName: String?
     var subscriptionPolicies: [UUID: SubscriptionUpdatePolicy] = [:]
+    var coreSettings: CoreSettings = CoreSettingsStore.load()
+    var coreSettingsDirtyForActiveSession = false
     var runningLibraryState = RunningProfileLibraryState.unchanged
     var conflictRecoveries: [ConflictRecoverySummary] = []
     @ObservationIgnored private var libraryPresentationReady = false
@@ -43,6 +45,9 @@ enum AutoSubscriptionCheckReason: Sendable {
     @ObservationIgnored private var activeAttemptSnapshotID: UUID?
     @ObservationIgnored private var scheduleStore: SubscriptionUpdateScheduleStore?
     @ObservationIgnored private var autoUpdateTask: Task<Void, Never>?
+    @ObservationIgnored private var autoUpdateScheduledDelay: TimeInterval?
+    @ObservationIgnored private var isRunningAutoUpdate = false
+    @ObservationIgnored private var pendingAutoUpdateRecheck = false
     @ObservationIgnored private var macPeriodicUpdateTask: Task<Void, Never>?
 
     private(set) var isSyntheticNodeSession = false
@@ -57,8 +62,10 @@ enum AutoSubscriptionCheckReason: Sendable {
     let macDriver = MacProxyDriver()
     let systemIntegration = MacSystemIntegration()
     let trafficMonitor = TrafficMonitor()
+    let updater = MacUpdaterService()
     #else
     let iosDriver = SystemTunnelDriver()
+    let iosUpdater = IOSReleaseUpdateService()
     #endif
 
     var activeRuntimeTarget: RuntimeTarget {
@@ -268,7 +275,11 @@ enum AutoSubscriptionCheckReason: Sendable {
                 offlineCatalog.attach(service)
             }
             #if !targetEnvironment(simulator)
+            #if os(macOS)
+            sharedContainer = TunnelIdentifiers.macRuntimeContainerURL()
+            #else
             sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup)
+            #endif
             #endif
             #if targetEnvironment(simulator)
             routingContainer = support.appendingPathComponent("simulator-routing")
@@ -289,11 +300,17 @@ enum AutoSubscriptionCheckReason: Sendable {
             try await reload()
         } catch { errorMessage = AppErrorText.message(error) }
 
+        #if os(iOS)
+        await iosDriver.cleanupStaleOnDemandIfNeeded()
+        #endif
         await tunnel.refresh()
         publishWidgetSnapshot()
         #if os(macOS)
         await macDriver.inspectStartupState()
         startMacPeriodicAutoUpdateLoop()
+        #endif
+        #if os(iOS)
+        iosUpdater.checkIfDue()
         #endif
         scheduleAutoSubscriptionCheck(reason: .launch)
 
@@ -447,19 +464,63 @@ enum AutoSubscriptionCheckReason: Sendable {
         }
     }
 
+    func updateCoreSettings(_ next: CoreSettings) async {
+        var normalized = next
+        normalized.keepAliveIntervalSeconds = next.clampedKeepAliveIntervalSeconds
+        guard normalized != coreSettings else { return }
+        coreSettings = normalized
+        CoreSettingsStore.save(normalized)
+        if tunnel.canDisconnect {
+            coreSettingsDirtyForActiveSession = true
+        }
+        await refreshSelectedReadiness()
+    }
+
+    func resetCoreSettings() async {
+        CoreSettingsStore.reset()
+        coreSettings = .default
+        if tunnel.canDisconnect {
+            coreSettingsDirtyForActiveSession = true
+        }
+        await refreshSelectedReadiness()
+    }
+
+    func reconnectToApplyCoreSettings() async {
+        guard canToggleTunnel else { return }
+        if tunnel.canDisconnect {
+            await tunnel.disconnect()
+        }
+        await connect()
+    }
+
     func scheduleAutoSubscriptionCheck(reason: AutoSubscriptionCheckReason) {
-        autoUpdateTask?.cancel()
-        let delaySeconds: Double
+        // 初始化尚未完成时忽略抢跑事件，performInitialLoad() 收尾会统一触发 .launch 检查。
+        guard library != nil, scheduleStore != nil else { return }
+        // 正在下载/检查订阅时绝不取消进行中的任务，仅标记结束后再补一次到期复核。
+        if isRunningAutoUpdate {
+            pendingAutoUpdateRecheck = true
+            return
+        }
+        let delaySeconds: TimeInterval
         switch reason {
-        case .launch: delaySeconds = 12
-        case .appActive, .connected: delaySeconds = 3
+        case .launch: delaySeconds = 2
+        case .appActive, .connected: delaySeconds = 2
         case .periodic: delaySeconds = 0
         }
+        // 已有更短延迟的待执行检查时保留原任务，避免多个生命周期事件互相取消饿死。
+        if autoUpdateTask != nil, let existingDelay = autoUpdateScheduledDelay, existingDelay <= delaySeconds {
+            return
+        }
+        autoUpdateTask?.cancel()
+        autoUpdateScheduledDelay = delaySeconds
         autoUpdateTask = Task(priority: .utility) { [weak self] in
             if delaySeconds > 0 {
                 do { try await Task.sleep(for: .seconds(delaySeconds)) } catch { return }
             }
-            await self?.checkAutoSubscriptionUpdates()
+            guard !Task.isCancelled, let self else { return }
+            self.autoUpdateTask = nil
+            self.autoUpdateScheduledDelay = nil
+            await self.checkAutoSubscriptionUpdates()
         }
     }
 
@@ -468,7 +529,7 @@ enum AutoSubscriptionCheckReason: Sendable {
         macPeriodicUpdateTask?.cancel()
         macPeriodicUpdateTask = Task(priority: .utility) { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(30 * 60)) } catch { return }
+                do { try await Task.sleep(for: .seconds(5 * 60)) } catch { return }
                 await self?.checkAutoSubscriptionUpdates()
             }
         }
@@ -476,7 +537,15 @@ enum AutoSubscriptionCheckReason: Sendable {
     #endif
 
     private func checkAutoSubscriptionUpdates() async {
-        guard !isBusy, let library, let scheduleStore else { return }
+        guard !isRunningAutoUpdate, !isBusy, let library, let scheduleStore else { return }
+        isRunningAutoUpdate = true
+        defer {
+            isRunningAutoUpdate = false
+            if pendingAutoUpdateRecheck {
+                pendingAutoUpdateRecheck = false
+                scheduleAutoSubscriptionCheck(reason: .periodic)
+            }
+        }
         let isConnected = tunnel.phase == .connected || tunnel.canDisconnect
         let now = Date()
         var dueTargets: [ProfileRecord] = []
@@ -487,32 +556,40 @@ enum AutoSubscriptionCheckReason: Sendable {
             }
         }
         guard !dueTargets.isEmpty else { return }
+        var didUpdateAny = false
         for target in dueTargets {
             if Task.isCancelled || isBusy { break }
             do {
                 try await ImportPreparation.$current.withValue(ImportPreparation()) {
-                    _ = try await library.updateSubscription(target.id, expectedRevisionID: target.revisionID)
+                    let updated = try await library.updateSubscription(target.id, expectedRevisionID: target.revisionID)
+                    didUpdateAny = true
                     if let serverHours = await library.serverUpdateIntervalHours(for: target.id) {
                         try? await scheduleStore.recordServerInterval(serverHours, for: target.id)
                     }
-                    try? await scheduleStore.clearFailure(for: target.id)
-                    if let preparationService, await ImportPreparation.current?.hasResult == true {
-                        let result = try await preparationService.buildAndPublish(target.id, target: activeRuntimeTarget, force: false)
-                        preparationProfileID = target.id
-                        preparationNotice = PreparedConfiguration.compatibilityNotice(result.profile.snapshot.yaml, report: result.profile.adaptationReport)
-                        if let active = tunnel.activeIdentity?.profileID, active == target.id {
-                            pendingBackgroundUpdateNotice = "配置已更新，重新连接后生效。"
+                    let changed = updated.revisionID != target.revisionID
+                    try? await scheduleStore.recordCheckOutcome(changed ? "updated" : "notModified", at: Date(), for: target.id)
+                    if changed, let preparationService {
+                        if let result = try? await preparationService.buildAndPublish(target.id, target: activeRuntimeTarget, force: false) {
+                            preparationProfileID = target.id
+                            preparationNotice = PreparedConfiguration.compatibilityNotice(result.profile.snapshot.yaml, report: result.profile.adaptationReport)
+                            if let active = tunnel.activeIdentity?.profileID, active == target.id {
+                                pendingBackgroundUpdateNotice = "配置已更新，重新连接后生效。"
+                            }
                         }
                     }
                 }
             } catch is CancellationError {
                 return
             } catch {
-                try? await scheduleStore.recordFailure(at: Date(), for: target.id)
+                try? await scheduleStore.recordCheckOutcome("failed", at: Date(), for: target.id)
             }
         }
-        try? await reload()
-        await sync.refresh()
+        if didUpdateAny || !dueTargets.isEmpty {
+            try? await reload()
+            if didUpdateAny {
+                await sync.refresh()
+            }
+        }
     }
 
     func handleDeepLink(_ url: URL) async {
@@ -848,10 +925,8 @@ enum AutoSubscriptionCheckReason: Sendable {
         let store = SnapshotStore(container: sharedContainer)
         try? await store.markConfirmedGood(identity.revisionID)
         _ = try? await store.prune(retaining: [identity.revisionID])
-        #if os(iOS)
-        await iosDriver.syncOnDemandForActiveSession()
-        #endif
         activeAttemptSnapshotID = nil
+        coreSettingsDirtyForActiveSession = false
         publishWidgetSnapshot()
         scheduleAutoSubscriptionCheck(reason: .connected)
         // 连接确认稳定后，若使用超过 1 小时的本地缓存，异步后台刷新候选（失败不影响当前会话）。
@@ -978,6 +1053,26 @@ enum AutoSubscriptionCheckReason: Sendable {
         #endif
     }
 
+    func lifecycleSummaryLines() -> [String] {
+        guard let sharedContainer else { return [] }
+        return TunnelLifecycleJournal.formatSummaryLines(in: sharedContainer)
+    }
+
+    func copyLifecycleJournal() {
+        let text: String
+        if let sharedContainer {
+            text = TunnelLifecycleJournal.formatSummary(in: sharedContainer)
+        } else {
+            text = "暂无扩展生命周期黑匣子记录。"
+        }
+        copyTextToPasteboard(text)
+    }
+
+    func clearLifecycleJournal() {
+        guard let sharedContainer else { return }
+        TunnelLifecycleJournal.clear(in: sharedContainer)
+    }
+
     func copySanitizedDiagnostics() {
         #if os(macOS)
         let platform = DiagnosticEnvironment.Platform.macOS
@@ -995,7 +1090,8 @@ enum AutoSubscriptionCheckReason: Sendable {
             host: diagnosticState,
             snapshot: nil,
             current: tunnel.confirmedSession,
-            recentAttempt: tunnel.lastAttempt
+            recentAttempt: tunnel.lastAttempt,
+            lifecycleTimeline: lifecycleSummaryLines()
         )
         let text = report.clipboardSummary()
         copyTextToPasteboard(text)

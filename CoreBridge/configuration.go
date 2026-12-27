@@ -3,11 +3,14 @@ package corebridge
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	goruntime "runtime"
 	"runtime/debug"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/component/ca"
@@ -110,6 +113,67 @@ func extractDeclaredGroupNames(raw *config.RawConfig) []string {
 	return names
 }
 
+func asPositiveInt(value any) (int, bool) {
+	switch v := value.(type) {
+	case int:
+		return v, v > 0
+	case int64:
+		return int(v), v > 0
+	case uint:
+		return int(v), v > 0
+	case uint64:
+		return int(v), v > 0
+	case float64:
+		return int(v), v > 0
+	default:
+		return 0, false
+	}
+}
+
+// tuneHealthChecksForLowMemory 在 iOS 隧道运行态收敛自动测速频率并错峰，避免启动时触发海量并发握手。
+func tuneHealthChecksForLowMemory(raw *config.RawConfig) {
+	for idx, mapping := range raw.ProxyGroup {
+		if mapping == nil {
+			continue
+		}
+		groupType, _ := mapping["type"].(string)
+		switch strings.ToLower(strings.TrimSpace(groupType)) {
+		case "select":
+			// 手动选择组仅移除周期健康检查，保留 url 以便用户手动测速。
+			delete(mapping, "interval")
+		case "url-test", "fallback", "load-balance":
+			mapping["lazy"] = true
+			if interval, ok := asPositiveInt(mapping["interval"]); !ok || interval < 600 {
+				mapping["interval"] = 600 + (idx%10)*17
+			}
+		}
+	}
+
+	providerNames := make([]string, 0, len(raw.ProxyProvider))
+	for name := range raw.ProxyProvider {
+		providerNames = append(providerNames, name)
+	}
+	sort.Strings(providerNames)
+	for idx, name := range providerNames {
+		mapping := raw.ProxyProvider[name]
+		if mapping == nil {
+			continue
+		}
+		hc, ok := mapping["health-check"].(map[string]any)
+		if !ok || hc == nil {
+			continue
+		}
+		enabled, _ := hc["enable"].(bool)
+		if !enabled {
+			continue
+		}
+		hc["lazy"] = true
+		if interval, ok := asPositiveInt(hc["interval"]); !ok || interval < 600 {
+			hc["interval"] = 600 + (idx%10)*19
+		}
+	}
+}
+
 // finalizeGroupOrder 按预先快照的 YAML 原始顺序输出有效策略组，未显式列出的内建组（如 GLOBAL）排在末尾。
 func finalizeGroupOrder(declared []string, parsed *config.Config) []string {
 	order := make([]string, 0, len(declared)+1)
@@ -139,9 +203,39 @@ func finalizeGroupOrder(declared []string, parsed *config.Config) []string {
 }
 
 func prepareConfiguration(content []byte, directory, outboundInterface string, local bool, isRuntime bool) (*config.Config, *geoScope, []string, []string, error) {
+	return prepareConfigurationTraced(content, directory, outboundInterface, local, isRuntime, nil)
+}
+
+// traceFormatHeap 返回脱敏的紧凑 Go 堆与协程摘要（不含任何配置名称或地址）。
+func traceFormatHeap() string {
+	var m goruntime.MemStats
+	goruntime.ReadMemStats(&m)
+	var unreleased uint64
+	if m.HeapSys > m.HeapReleased {
+		unreleased = m.HeapSys - m.HeapReleased
+	}
+	return fmt.Sprintf("alloc=%.1fM inuse=%.1fM unrel=%.1fM gr=%d",
+		float64(m.HeapAlloc)/1048576.0,
+		float64(m.HeapInuse)/1048576.0,
+		float64(unreleased)/1048576.0,
+		goruntime.NumGoroutine(),
+	)
+}
+
+func emitTrace(trace func(string), msg string) {
+	if trace != nil {
+		trace(msg)
+	}
+}
+
+func prepareConfigurationTraced(content []byte, directory, outboundInterface string, local bool, isRuntime bool, trace func(string)) (*config.Config, *geoScope, []string, []string, error) {
+	prepareStart := time.Now()
 	if !filepath.IsAbs(directory) {
 		return nil, nil, nil, nil, ErrConfiguration
 	}
+	lowMemoryIOS := isRuntime && goruntime.GOOS == "ios"
+	emitTrace(trace, fmt.Sprintf("decode_start bytes=%d %s", len(content), traceFormatHeap()))
+	decodeStart := time.Now()
 	var inputs geoInputs
 	raw, err := decodeConfiguration(content, &inputs)
 	if err != nil {
@@ -151,6 +245,12 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	stagedCount := 0
+	if stagedRules != nil {
+		stagedCount = len(stagedRules.Files)
+	}
+	emitTrace(trace, fmt.Sprintf("decode_done ms=%d rp=%d staged=%d rules=%d %s",
+		time.Since(decodeStart).Milliseconds(), len(raw.RuleProvider), stagedCount, len(raw.Rule), traceFormatHeap()))
 	// 资源准备后转换为内嵌载荷或受控暂存规则文件，校验过程不触发 provider 下载。
 	if err := requirePreparedProviders(raw, stagedRules); err != nil {
 		return nil, nil, nil, nil, err
@@ -195,8 +295,9 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 	raw.DNS.Listen = ""
 	C.SetHomeDir(directory)
 	// iOS 隧道运行态跳过已在编译阶段完成的深度反射校验，仍保持流式 SHA-256 与 mmap 打开。
-	lowMemoryIOS := isRuntime && goruntime.GOOS == "ios"
-	scope, err := prepareGeoScope(inputs, raw, directory, lowMemoryIOS)
+	geoStart := time.Now()
+	emitTrace(trace, fmt.Sprintf("geo_start staged=%d %s", stagedCount, traceFormatHeap()))
+	scope, err := prepareGeoScopeTraced(inputs, raw, directory, lowMemoryIOS, trace)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -205,6 +306,7 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 		goruntime.GC()
 		debug.FreeOSMemory()
 	}
+	emitTrace(trace, fmt.Sprintf("geo_done ms=%d %s", time.Since(geoStart).Milliseconds(), traceFormatHeap()))
 	// 作用域在调用者排空解析期间启动的工作之后释放，解析失败也返回所有权。
 	// QUIC 代理在解析时捕获证书池，必须先建立本次原文的信任范围。
 	ca.ResetCertificate()
@@ -213,15 +315,31 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 			return nil, scope, nil, nil, ErrConfiguration
 		}
 	}
+	if lowMemoryIOS {
+		tuneHealthChecksForLowMemory(raw)
+	}
 	declaredGroupOrder := extractDeclaredGroupNames(raw)
+	parseCoreStart := time.Now()
+	emitTrace(trace, fmt.Sprintf("parse_core_start %s", traceFormatHeap()))
 	parsed, err := parseCoreConfiguration(raw)
 	if err != nil {
 		return nil, scope, nil, nil, ErrConfiguration
 	}
+	if lowMemoryIOS {
+		goruntime.GC()
+		debug.FreeOSMemory()
+	}
+	emitTrace(trace, fmt.Sprintf("parse_core_done ms=%d proxies=%d rules=%d rp=%d %s",
+		time.Since(parseCoreStart).Milliseconds(), len(parsed.Proxies), len(parsed.Rules), len(parsed.RuleProviders), traceFormatHeap()))
 	stagedByName := stagedRules.byName()
+	ruleInitStart := time.Now()
+	emitTrace(trace, fmt.Sprintf("rule_init_start staged=%d totalRP=%d %s", len(stagedByName), len(raw.RuleProvider), traceFormatHeap()))
+	stagedIndex := 0
+	var lastGCBytes uint64
 	for name, mapping := range raw.RuleProvider {
 		provider := parsed.RuleProviders[name]
 		if entry, isStaged := stagedByName[name]; isStaged {
+			stagedIndex++
 			if provider == nil {
 				setLastResourceDiagnostic("validate", "rule", name, "stagedRuleProviderMissing", 0, entry.RuleCount)
 				closeConfiguration(parsed)
@@ -229,10 +347,30 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 			}
 			// config.ParseRawConfig 不会主动调用文件型 provider 的 Initial()，在此显式加载并核对条数。
 			if provider.Count() == 0 && entry.RuleCount > 0 {
+				behavior := normalizedStringField(mapping, "behavior")
+				if entry.ByteCount >= 512*1024 || stagedIndex == 1 {
+					emitTrace(trace, fmt.Sprintf("rule_init_before i=%d/%d fmt=%s beh=%s bytes=%d rules=%d %s",
+						stagedIndex, len(stagedByName), entry.Format, behavior, entry.ByteCount, entry.RuleCount, traceFormatHeap()))
+				}
+				stepStart := time.Now()
 				if err := provider.Initial(); err != nil {
 					setLastResourceDiagnostic("validate", "rule", name, "stagedRuleInitialFailed", 0, entry.RuleCount)
 					closeConfiguration(parsed)
 					return nil, scope, nil, nil, ErrResource
+				}
+				stepMs := time.Since(stepStart).Milliseconds()
+				var stepMem goruntime.MemStats
+				goruntime.ReadMemStats(&stepMem)
+				shouldTrim := lowMemoryIOS && (entry.ByteCount >= 256*1024 || stagedIndex%6 == 0 || (stepMem.HeapSys > stepMem.HeapReleased && stepMem.HeapSys-stepMem.HeapReleased > 16<<20))
+				if shouldTrim {
+					goruntime.GC()
+					debug.FreeOSMemory()
+				}
+				heapDelta := stepMem.HeapInuse > lastGCBytes && stepMem.HeapInuse-lastGCBytes >= 2<<20
+				if stagedIndex == 1 || stagedIndex == len(stagedByName) || stagedIndex%5 == 0 || entry.ByteCount >= 256*1024 || stepMs >= 100 || heapDelta {
+					lastGCBytes = stepMem.HeapInuse
+					emitTrace(trace, fmt.Sprintf("rule_init_step i=%d/%d fmt=%s beh=%s bytes=%d rules=%d got=%d ms=%d %s",
+						stagedIndex, len(stagedByName), entry.Format, behavior, entry.ByteCount, entry.RuleCount, provider.Count(), stepMs, traceFormatHeap()))
 				}
 			}
 			if entry.RuleCount > 0 && (provider.Count() == 0 || provider.Count() > entry.RuleCount) {
@@ -262,11 +400,13 @@ func prepareConfiguration(content []byte, directory, outboundInterface string, l
 			return nil, scope, nil, nil, ErrResource
 		}
 	}
+	emitTrace(trace, fmt.Sprintf("rule_init_done ms=%d %s", time.Since(ruleInitStart).Milliseconds(), traceFormatHeap()))
 	groupOrder := finalizeGroupOrder(declaredGroupOrder, parsed)
 	if lowMemoryIOS {
 		goruntime.GC()
 		debug.FreeOSMemory()
 	}
+	emitTrace(trace, fmt.Sprintf("prepare_done ms=%d groups=%d %s", time.Since(prepareStart).Milliseconds(), len(groupOrder), traceFormatHeap()))
 	return parsed, scope, changes, groupOrder, nil
 }
 

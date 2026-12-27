@@ -74,7 +74,7 @@ private struct VeluneQuickMenu: View {
 
     var body: some View {
         // 第一组：状态、接入方式、连接开关与就地错误
-        Text(statusLabel)
+        Text("微澜 \(AppVersionInfo.shortLabel) · \(statusLabel)")
         MacAccessPicker(model: model)
         Button(primaryActionTitle) {
             if model.tunnel.canDisconnect {
@@ -126,6 +126,8 @@ private struct VeluneQuickMenu: View {
             set: { model.systemIntegration.setLaunchAtLogin($0) }
         ))
         Button("打开微澜") { show(.overview) }
+        Button("检查更新…") { model.updater.checkForUpdates() }
+            .disabled(!model.updater.canCheckForUpdates)
         SettingsLink { Text("设置…") }
         Button("退出微澜") {
             Task {

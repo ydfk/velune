@@ -226,38 +226,52 @@ struct HighlightedText: View {
     }
 }
 
-/// 只读 YAML 查看弹窗：支持一键复制与文本划选，严禁修改。
+/// 只读 YAML 查看弹窗：基于原生只读大文本视图渲染（避开 SwiftUI 单一 Text 超出纹理上限导致的空白问题），支持换行切换、一键复制与文本划选，严禁修改。
 struct YAMLViewerSheet: View {
     let title: String
     let notice: String?
     let content: String
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    @State private var wordWrap = true
+
+    private var statsText: String {
+        let byteCount = Int64(content.utf8.count)
+        let lines = content.isEmpty ? 0 : content.utf8.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 }
+        let formattedSize = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+        return "\(lines.formatted()) 行 · \(formattedSize)"
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if let notice, !notice.isEmpty {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "info.circle")
-                            .foregroundStyle(Color("VeluneAccent"))
-                            .padding(.top, 1)
-                        Text(notice)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(Color("VeluneAccent"))
+                        .padding(.top, 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let notice, !notice.isEmpty {
+                            Text(notice)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(statsText)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.tertiary)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color("VeluneAccent").opacity(0.08))
-                    Divider()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ScrollView([.vertical, .horizontal]) {
-                    Text(content)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color("VeluneAccent").opacity(0.08))
+                Divider()
+
+                if content.isEmpty {
+                    ContentUnavailableView("暂无配置内容", systemImage: "doc.text")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ReadOnlyYAMLTextView(content: content, wordWrap: wordWrap)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .navigationTitle(title)
@@ -268,7 +282,13 @@ struct YAMLViewerSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        wordWrap.toggle()
+                    } label: {
+                        Label(wordWrap ? "滚屏" : "换行", systemImage: wordWrap ? "arrow.left.and.right.text.vertical" : "text.word.spacing")
+                    }
+                    .help(wordWrap ? "切换为横向滚动不换行" : "切换为自动换行")
                     Button {
                         copyText(content)
                         copied = true
@@ -284,7 +304,7 @@ struct YAMLViewerSheet: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 680, idealWidth: 780, minHeight: 500, idealHeight: 620)
+        .frame(minWidth: 680, idealWidth: 820, minHeight: 500, idealHeight: 640)
         #endif
     }
 
@@ -297,3 +317,150 @@ struct YAMLViewerSheet: View {
         #endif
     }
 }
+
+#if os(iOS)
+private struct ReadOnlyYAMLTextView: UIViewRepresentable {
+    let content: String
+    let wordWrap: Bool
+
+    final class Coordinator {
+        var lastContentHash: Int?
+        var lastContentLength: Int?
+        var lastWordWrap: Bool?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITextView {
+        let textView = UITextView()
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isScrollEnabled = true
+        textView.alwaysBounceVertical = true
+        textView.backgroundColor = .clear
+        textView.textColor = .label
+        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.autocorrectionType = .no
+        textView.autocapitalizationType = .none
+        textView.spellCheckingType = .no
+        textView.dataDetectorTypes = []
+        textView.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 16, right: 12)
+        textView.textContainer.lineFragmentPadding = 0
+        applyWrapMode(textView, wordWrap: wordWrap)
+        textView.text = content
+        context.coordinator.lastContentHash = content.hashValue
+        context.coordinator.lastContentLength = content.utf8.count
+        context.coordinator.lastWordWrap = wordWrap
+        return textView
+    }
+
+    func updateUIView(_ textView: UITextView, context: Context) {
+        let nextHash = content.hashValue
+        let nextLength = content.utf8.count
+        if context.coordinator.lastWordWrap != wordWrap {
+            applyWrapMode(textView, wordWrap: wordWrap)
+            context.coordinator.lastWordWrap = wordWrap
+        }
+        if context.coordinator.lastContentHash != nextHash || context.coordinator.lastContentLength != nextLength {
+            textView.text = content
+            context.coordinator.lastContentHash = nextHash
+            context.coordinator.lastContentLength = nextLength
+        }
+    }
+
+    private func applyWrapMode(_ textView: UITextView, wordWrap: Bool) {
+        textView.alwaysBounceHorizontal = !wordWrap
+        if wordWrap {
+            textView.textContainer.widthTracksTextView = true
+            let width = textView.bounds.width > 0 ? textView.bounds.width - 24 : 0
+            textView.textContainer.size = CGSize(width: max(width, 0), height: CGFloat.greatestFiniteMagnitude)
+            textView.textContainer.lineBreakMode = .byCharWrapping
+        } else {
+            textView.textContainer.widthTracksTextView = false
+            textView.textContainer.size = CGSize(width: 24_000, height: CGFloat.greatestFiniteMagnitude)
+            textView.textContainer.lineBreakMode = .byClipping
+        }
+        textView.layoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: (textView.text as NSString).length), actualCharacterRange: nil)
+    }
+}
+#elseif os(macOS)
+private struct ReadOnlyYAMLTextView: NSViewRepresentable {
+    let content: String
+    let wordWrap: Bool
+
+    final class Coordinator {
+        var lastContentHash: Int?
+        var lastContentLength: Int?
+        var lastWordWrap: Bool?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = !wordWrap
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.borderType = .noBorder
+
+        let textView = NSTextView()
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = false
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.drawsBackground = false
+        textView.textColor = .labelColor
+        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.textContainerInset = NSSize(width: 12, height: 12)
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        applyWrapMode(scrollView: scrollView, textView: textView, wordWrap: wordWrap)
+        textView.string = content
+        scrollView.documentView = textView
+
+        context.coordinator.lastContentHash = content.hashValue
+        context.coordinator.lastContentLength = content.utf8.count
+        context.coordinator.lastWordWrap = wordWrap
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let textView = scrollView.documentView as? NSTextView else { return }
+        let nextHash = content.hashValue
+        let nextLength = content.utf8.count
+        if context.coordinator.lastWordWrap != wordWrap {
+            applyWrapMode(scrollView: scrollView, textView: textView, wordWrap: wordWrap)
+            context.coordinator.lastWordWrap = wordWrap
+        }
+        if context.coordinator.lastContentHash != nextHash || context.coordinator.lastContentLength != nextLength {
+            textView.string = content
+            context.coordinator.lastContentHash = nextHash
+            context.coordinator.lastContentLength = nextLength
+        }
+    }
+
+    private func applyWrapMode(scrollView: NSScrollView, textView: NSTextView, wordWrap: Bool) {
+        scrollView.hasHorizontalScroller = !wordWrap
+        if wordWrap {
+            textView.isHorizontallyResizable = false
+            textView.maxSize = NSSize(width: max(scrollView.contentSize.width, 0), height: .greatestFiniteMagnitude)
+            textView.textContainer?.widthTracksTextView = true
+            textView.textContainer?.containerSize = NSSize(width: max(scrollView.contentSize.width, 0), height: .greatestFiniteMagnitude)
+            textView.frame.size.width = max(scrollView.contentSize.width, 0)
+        } else {
+            textView.isHorizontallyResizable = true
+            textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+            textView.textContainer?.widthTracksTextView = false
+            textView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        }
+        textView.layoutManager?.ensureLayout(for: textView.textContainer!)
+    }
+}
+#endif

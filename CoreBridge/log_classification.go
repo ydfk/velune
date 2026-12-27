@@ -29,11 +29,16 @@ func classifyLog(event L.Event) (kind, reason string) {
 	case strings.HasPrefix(text, "Sniffer ") || strings.HasPrefix(text, "initial sniffer "):
 		kind = "sniffer"
 	}
+	lower := strings.ToLower(text)
+	if (kind == "tcp" || kind == "udp") && (strings.Contains(lower, "using reject") || strings.Contains(lower, "--> reject")) {
+		reason = "reject"
+		return
+	}
 	if event.LogLevel < L.WARNING {
 		return
 	}
 	reason = "unknown"
-	tail := strings.ToLower(text)
+	tail := lower
 	if index := strings.LastIndex(tail, "error:"); index >= 0 {
 		tail = tail[index+6:]
 	}
@@ -42,6 +47,10 @@ func classifyLog(event L.Event) (kind, reason string) {
 		reason = "timeout"
 	case strings.Contains(tail, "connection refused"):
 		reason = "refused"
+	case strings.Contains(tail, "connection reset") || strings.Contains(tail, "broken pipe") || strings.Contains(tail, " eof") || strings.HasSuffix(tail, ": eof"):
+		reason = "reset"
+	case strings.Contains(tail, "no route to host") || strings.Contains(tail, "network is unreachable") || strings.Contains(tail, "host is unreachable"):
+		reason = "unreachable"
 	case strings.Contains(tail, "tls") || strings.Contains(tail, "certificate"):
 		reason = "tls"
 	case strings.Contains(tail, "no such host") || strings.Contains(tail, "resolve"):

@@ -48,8 +48,22 @@ private final class DataReplyGate: @unchecked Sendable {
     private(set) var pendingRecoveryLease: ProxyInspectionReport?
     var onNetworkReset: (@MainActor () async -> Void)?
 
-    var mode: MacAccessMode = UserDefaults.standard.bool(forKey: "velune.useTunnel") ? .tunnel : .system {
+    /// 检查当前应用包内是否嵌入了 Packet Tunnel 扩展；Developer ID 独立分发版仅提供系统代理模式。
+    static var isTunnelExtensionEmbedded: Bool {
+        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
+        let tunnelURL = plugInsURL.appendingPathComponent("Velune-Mac-Tunnel.appex", isDirectory: true)
+        return FileManager.default.fileExists(atPath: tunnelURL.path)
+    }
+
+    var mode: MacAccessMode = {
+        guard MacProxyDriver.isTunnelExtensionEmbedded else { return .system }
+        return UserDefaults.standard.bool(forKey: "velune.useTunnel") ? .tunnel : .system
+    }() {
         didSet {
+            if !Self.isTunnelExtensionEmbedded && mode == .tunnel {
+                mode = .system
+                return
+            }
             UserDefaults.standard.set(mode == .tunnel, forKey: "velune.useTunnel")
             issue = nil
             detail = nil
@@ -252,7 +266,7 @@ private final class DataReplyGate: @unchecked Sendable {
         timingsByAttempt[attemptID] = []
         let attempt = UUID()
         generation = attempt
-        guard let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup)
+        guard let root = TunnelIdentifiers.macRuntimeContainerURL()
         else { throw record(.coreFailed, stage: .coreStart, detailCode: "appGroupMissing") }
 
         let coreBegin = monotonicMs()

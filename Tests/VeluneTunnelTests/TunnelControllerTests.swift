@@ -306,4 +306,102 @@ extension TunnelControllerTests {
         #expect(controller.phase == .connected)
         #expect(controller.failure == nil)
     }
+
+    @Test func memoryFootprintJitterDoesNotResetControllers() async throws {
+        final class StubControlDriver: CoreControlling, @unchecked Sendable {
+            func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
+                switch request.command {
+                case .groups:
+                    let item = ProxyGroupSummary(name: "Proxy", type: "Selector", selected: "DIRECT", selectable: true, memberCount: 1)
+                    return CoreControlReply(groups: ProxyGroupPage(items: [item], total: 1))
+                case .mode:
+                    return CoreControlReply(mode: .rule)
+                case .connections:
+                    let conn = CoreConnection(
+                        id: "11111111-1111-1111-1111-111111111111",
+                        network: "tcp",
+                        source: "198.18.0.1:1234",
+                        destination: "example.com:443",
+                        rule: "MATCH",
+                        rulePayload: "",
+                        chains: ["DIRECT"],
+                        startedAtMilliseconds: 1_700_000_000_000,
+                        upload: 10,
+                        download: 20
+                    )
+                    return CoreControlReply(connections: CoreConnectionPage(items: [conn], total: 1, activeTotal: 1, upload: 10, download: 20))
+                case .logs:
+                    let entry = CoreLogEntry(
+                        sequence: 1,
+                        recordedAtMilliseconds: 1_700_000_000_000,
+                        level: .info,
+                        kind: .runtimeReady,
+                        reason: .none
+                    )
+                    let page = CoreLogPage(
+                        streamID: "22222222-2222-2222-2222-222222222222",
+                        items: [entry],
+                        retained: 1,
+                        total: 1,
+                        latestSequence: 1,
+                        nextBefore: nil,
+                        evicted: 0,
+                        clearedThrough: 0,
+                        captureLevel: .info
+                    )
+                    return CoreControlReply(logs: page)
+                default:
+                    throw CoreControlFailure.invalidRequest
+                }
+            }
+        }
+
+        let driver = StubControlDriver()
+        let sessionID = UUID()
+        let id = identity()
+        let firstReport = ProviderReport(phase: .running, sessionID: sessionID, identity: id, memoryFootprintBytes: 20 * 1_048_576)
+        let jitteredReport = ProviderReport(phase: .running, sessionID: sessionID, identity: id, memoryFootprintBytes: 21 * 1_048_576)
+        let newSessionReport = ProviderReport(phase: .running, sessionID: UUID(), identity: id, memoryFootprintBytes: 21 * 1_048_576)
+
+        let nodes = NodeController(driver: driver)
+        let connections = ConnectionController(driver: driver)
+        let cache = LogHistoryCache()
+        let logs = LogController(driver: driver, cache: cache)
+
+        nodes.bind(firstReport)
+        connections.bind(firstReport)
+        cache.bind(firstReport)
+        logs.bind(firstReport)
+
+        await nodes.reloadAll()
+        await connections.reload()
+        await logs.reload()
+
+        #expect(nodes.groups.count == 1)
+        #expect(nodes.mode == .rule)
+        #expect(connections.items.count == 1)
+        #expect(logs.snapshot?.entries.count == 1)
+
+        // 仅物理内存采样波动时，控制器不得清空当前已加载状态。
+        nodes.bind(jitteredReport)
+        connections.bind(jitteredReport)
+        cache.bind(jitteredReport)
+        logs.bind(jitteredReport)
+
+        #expect(nodes.groups.count == 1)
+        #expect(nodes.mode == .rule)
+        #expect(connections.items.count == 1)
+        #expect(logs.snapshot?.entries.count == 1)
+
+        // 真正的会话 ID 变更时，必须正常清空旧状态。
+        nodes.bind(newSessionReport)
+        connections.bind(newSessionReport)
+        cache.bind(newSessionReport)
+        logs.bind(newSessionReport)
+
+        #expect(nodes.groups.isEmpty)
+        #expect(nodes.mode == nil)
+        #expect(connections.items.isEmpty)
+        #expect(logs.snapshot == nil)
+    }
 }

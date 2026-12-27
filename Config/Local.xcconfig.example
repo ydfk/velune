@@ -1,0 +1,2 @@
+// 本地构建覆写配置（复制为 Config/Local.xcconfig，已加入 .gitignore）
+SPARKLE_PUBLIC_ED_KEY = REPLACE_WITH_SPARKLE_ED25519_PUBLIC_KEY

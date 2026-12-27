@@ -44,7 +44,7 @@ public struct SkippedRuleSummary: Codable, Equatable, Sendable {
 
 /// 脱敏后的双目标配置适配摘要，不包含节点地址、凭据、订阅链接或规则内容。
 public struct AdaptationReport: Codable, Equatable, Sendable {
-    public static let currentAdapterVersion = 2
+    public static let currentAdapterVersion = 5
     public static let currentCoreVersion = "1.19.34"
 
     public let schemaVersion: Int
@@ -122,6 +122,7 @@ public enum RuntimeVersionKey {
         target: RuntimeTarget,
         adapterVersion: Int = AdaptationReport.currentAdapterVersion,
         coreVersion: String = AdaptationReport.currentCoreVersion,
+        coreSettingsDigest: String = CoreSettings.default.digest,
         compiledYAMLDigest: String,
         resourceManifestDigest: String
     ) -> UUID {
@@ -134,6 +135,7 @@ public enum RuntimeVersionKey {
             target.rawValue,
             String(adapterVersion),
             coreVersion,
+            coreSettingsDigest,
             compiledYAMLDigest,
             resourceManifestDigest
         ]

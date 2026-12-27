@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 )
 
 // DefaultTunnelMTU 与 Swift 侧 settings.mtu 严格对齐，降低蜂窝与外层封装下的分片与丢包。
@@ -46,11 +47,12 @@ func releasePacketBuffer(pkt pooledPacket) {
 // PacketFlow 只传递原始 IP 包，不包含 Darwin utun 的内部四字节头。
 // 队列有界；读写等待均可由 Close 唤醒，不依赖 Swift 回调的生命周期。
 type PacketFlow struct {
-	incoming chan pooledPacket
-	outgoing chan pooledPacket
-	closed   chan struct{}
-	once     sync.Once
-	mutex    sync.Mutex
+	incoming      chan pooledPacket
+	outgoing      chan pooledPacket
+	closed        chan struct{}
+	once          sync.Once
+	mutex         sync.Mutex
+	outgoingDrops atomic.Int64
 }
 
 func NewPacketFlow(capacity int) (*PacketFlow, error) {
@@ -124,16 +126,22 @@ func (f *PacketFlow) Read(buffer []byte) (int, error) {
 	}
 }
 
-// Write 接收协议栈回包；当出队已满时按网卡语义静默丢包，避免写循环反复报错。
+// Write 接收协议栈回包；当出队已满时按网卡语义静默丢包并累加诊断计数，避免写循环反复报错。
 func (f *PacketFlow) Write(packet []byte) (int, error) {
 	err := f.enqueue(f.outgoing, packet)
 	if errors.Is(err, ErrQueueFull) {
+		f.outgoingDrops.Add(1)
 		return len(packet), nil
 	}
 	if err != nil {
 		return 0, err
 	}
 	return len(packet), nil
+}
+
+// OutgoingDrops 返回因回包队列已满被丢弃的累计包数。
+func (f *PacketFlow) OutgoingDrops() int64 {
+	return f.outgoingDrops.Load()
 }
 
 // PullOutput 在专用工作队列等待，不能从主线程同步调用。

@@ -1,7 +1,10 @@
 package corebridge
 
 import (
+	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	L "github.com/metacubex/mihomo/log"
@@ -38,6 +41,20 @@ type logJournal struct {
 	latest, evicted, cleared int64
 	level                    L.LogLevel
 	stop                     func()
+	tcpWarn                  atomic.Int64
+	udpWarn                  atomic.Int64
+	dnsWarn                  atomic.Int64
+	rejectCount              atomic.Int64
+	errTimeout               atomic.Int64
+	errRefused               atomic.Int64
+	errReset                 atomic.Int64
+	errUnreachable           atomic.Int64
+	errUnreachableV6         atomic.Int64
+	errUnreachableV4         atomic.Int64
+	errUnreachableDirect     atomic.Int64
+	errUnreachableProxy      atomic.Int64
+	errTLS                   atomic.Int64
+	errResolve               atomic.Int64
 }
 
 func newLogJournal(streamID string) *logJournal {
@@ -72,7 +89,86 @@ func (j *logJournal) accept(event L.Event) {
 		return
 	}
 	kind, reason := classifyLog(event)
+	j.countClassification(event.LogLevel, kind, reason)
+	if reason == "unreachable" && event.LogLevel >= L.WARNING {
+		j.countUnreachableDetail(event.Payload)
+	}
 	j.append(event.LogLevel, kind, reason)
+}
+
+// countUnreachableDetail 仅在内存累加脱敏的 IP 协议族与直连/代理分类计数，绝不保存原始文本、域名或地址。
+func (j *logJournal) countUnreachableDetail(payload string) {
+	if len(payload) > 1024 {
+		payload = payload[:1024]
+	}
+	lower := strings.ToLower(payload)
+	if strings.Contains(lower, "tcp6") || strings.Contains(lower, "udp6") || strings.Contains(lower, "]:") {
+		j.errUnreachableV6.Add(1)
+	} else {
+		j.errUnreachableV4.Add(1)
+	}
+	if strings.Contains(lower, "dial direct ") {
+		j.errUnreachableDirect.Add(1)
+	} else {
+		j.errUnreachableProxy.Add(1)
+	}
+}
+
+func (j *logJournal) countClassification(level L.LogLevel, kind, reason string) {
+	if reason == "reject" {
+		j.rejectCount.Add(1)
+	}
+	if level < L.WARNING {
+		return
+	}
+	switch kind {
+	case "tcp":
+		j.tcpWarn.Add(1)
+	case "udp":
+		j.udpWarn.Add(1)
+	case "dns":
+		j.dnsWarn.Add(1)
+	}
+	switch reason {
+	case "timeout":
+		j.errTimeout.Add(1)
+	case "refused":
+		j.errRefused.Add(1)
+	case "reset":
+		j.errReset.Add(1)
+	case "unreachable":
+		j.errUnreachable.Add(1)
+	case "tls":
+		j.errTLS.Add(1)
+	case "resolve":
+		j.errResolve.Add(1)
+	}
+}
+
+func (j *logJournal) summaryCounters() string {
+	var parts []string
+	appendIf := func(key string, v int64) {
+		if v > 0 {
+			parts = append(parts, fmt.Sprintf("%s=%d", key, v))
+		}
+	}
+	appendIf("tcpW", j.tcpWarn.Load())
+	appendIf("udpW", j.udpWarn.Load())
+	appendIf("dnsW", j.dnsWarn.Load())
+	appendIf("rej", j.rejectCount.Load())
+	appendIf("to", j.errTimeout.Load())
+	appendIf("ref", j.errRefused.Load())
+	appendIf("rst", j.errReset.Load())
+	appendIf("nr", j.errUnreachable.Load())
+	if j.errUnreachable.Load() > 0 {
+		appendIf("nr6", j.errUnreachableV6.Load())
+		appendIf("nr4", j.errUnreachableV4.Load())
+		appendIf("nrD", j.errUnreachableDirect.Load())
+		appendIf("nrP", j.errUnreachableProxy.Load())
+	}
+	appendIf("tls", j.errTLS.Load())
+	appendIf("res", j.errResolve.Load())
+	return strings.Join(parts, " ")
 }
 func (j *logJournal) append(level L.LogLevel, kind, reason string) {
 	j.mu.Lock()

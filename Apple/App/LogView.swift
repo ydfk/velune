@@ -9,7 +9,9 @@ struct LogView: View {
     @State private var visible = false
     @State private var clearing = false
     @State private var preview: DiagnosticReport?
+    @State private var journalNotice: String?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(VeluneAppModel.self) private var model
     init(driver: any CoreControlling, report: ProviderReport?, host: DiagnosticHostState, cache: LogHistoryCache, recentAttempt: ConnectionAttemptRecord? = nil) {
         self.report = report; self.host = host; self.recentAttempt = recentAttempt; _controller = State(initialValue: LogController(driver: driver, cache: cache))
     }
@@ -28,7 +30,7 @@ struct LogView: View {
                 Toggle("自动刷新", isOn: $automatic).accessibilityIdentifier("log-auto")
                 if let snapshot = controller.snapshot {
                     LabeledContent("已加载", value: snapshot.entries.count.formatted()).accessibilityIdentifier("log-loaded")
-                    if report != snapshot.source { Text("显示上次读取的快照。").foregroundStyle(.secondary) }
+                    if !ProviderReport.sameSession(report, snapshot.source) { Text("显示上次读取的快照。").foregroundStyle(.secondary) }
                     DisclosureGroup("记录详情") {
                         LabeledContent("内核记录级别", value: snapshot.page.captureLevel.title)
                         LabeledContent("读取时间", value: snapshot.readAt.displayClock)
@@ -67,6 +69,47 @@ struct LogView: View {
                 Button("清除内核摘要", role: .destructive) { clearing = true }
                     .disabled(controller.session == nil || controller.mutating).accessibilityIdentifier("log-clear")
             }
+            Section {
+                #if os(iOS)
+                if let footprint = report?.memoryFootprintBytes {
+                    LabeledContent("扩展物理内存") {
+                        Text(String(format: "%.1f / 50.0 MiB", Double(footprint) / 1_048_576.0))
+                            .monospacedDigit()
+                            .foregroundStyle(footprint > 40 * 1_048_576 ? .orange : .secondary)
+                    }
+                }
+                #endif
+                DisclosureGroup("查看生命周期日志") {
+                    let lines = model.lifecycleSummaryLines()
+                    if lines.isEmpty {
+                        Text("暂无生命周期记录。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: true) {
+                            Text(lines.joined(separator: "\n"))
+                                .font(.caption2.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                Button("复制生命周期黑匣子", systemImage: "doc.on.doc") {
+                    model.copyLifecycleJournal()
+                    journalNotice = "已复制扩展生命周期与内存黑匣子日志。"
+                }
+                Button("清空生命周期黑匣子", role: .destructive) {
+                    model.clearLifecycleJournal()
+                    journalNotice = "已清空本地黑匣子记录。"
+                }
+                if let journalNotice {
+                    Text(journalNotice).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("扩展生命周期黑匣子")
+            } footer: {
+                Text("跨重启保存最近 120 条脱敏事件与内存曲线，不包含域名、节点、订阅或 IP。")
+            }
         }.formStyle(.grouped).navigationTitle("日志与诊断")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -101,7 +144,7 @@ struct LogView: View {
         let environment = DiagnosticEnvironment(platform: platform, os: ProcessInfo.processInfo.operatingSystemVersion,
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             buildVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
-        preview = DiagnosticReport(environment: environment, host: host, snapshot: controller.snapshot, current: report, logReadFailed: controller.lastReadFailed, recentAttempt: recentAttempt)
+        preview = DiagnosticReport(environment: environment, host: host, snapshot: controller.snapshot, current: report, logReadFailed: controller.lastReadFailed, recentAttempt: recentAttempt, lifecycleTimeline: model.lifecycleSummaryLines())
     }
 
 }

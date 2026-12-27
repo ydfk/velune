@@ -15,7 +15,7 @@ import Observation
     public init(driver: any CoreControlling) { self.driver = driver }
     public func bind(_ report: ProviderReport?) {
         let ready = report?.isReady == true ? report : nil
-        guard session != ready else { return }
+        guard !ProviderReport.sameSession(session, ready) else { return }
         generation &+= 1; session = ready; items = []; page = nil; readAt = nil; failure = nil; loading = false; mutating = false
     }
     public func suspend() { generation &+= 1; loading = false }
@@ -46,7 +46,7 @@ import Observation
         catch { if generation == token { failure = Self.message(error) } }
     }
     public func close(_ id: String, expectedSession: ProviderReport) async -> Bool {
-        guard !mutating, let session, session == expectedSession else { return false }
+        guard !mutating, let session, ProviderReport.sameSession(session, expectedSession) else { return false }
         mutating = true; failure = nil
         defer { if self.session == session { mutating = false } }
         do {

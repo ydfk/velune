@@ -47,6 +47,7 @@ struct NodeListView: View {
         .searchable(text: $query, prompt: "搜索策略组")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                toolbarModeMenu
                 if controller.session != nil {
                     Button {
                         if !testingNames.isEmpty {
@@ -123,6 +124,63 @@ struct NodeListView: View {
         }
     }
 
+    @ViewBuilder private var toolbarModeMenu: some View {
+        if controller.session != nil {
+            Menu {
+                ForEach(ProxyMode.allCases, id: \.self) { mode in
+                    Button {
+                        Task { await controller.setMode(mode) }
+                    } label: {
+                        if controller.mode == mode {
+                            Label(mode.title, systemImage: "checkmark")
+                        } else {
+                            Text(mode.title)
+                        }
+                    }
+                }
+            } label: {
+                Label(controller.mode?.title ?? "模式", systemImage: modeSymbol(controller.mode))
+            }
+            .disabled(controller.mutating || controller.loading)
+            .accessibilityIdentifier("proxy-mode")
+            .accessibilityLabel("分流模式")
+        } else if let prepared = offline.prepared,
+                  preselection.profileID == prepared.snapshot.profileID,
+                  !preselection.stale {
+            let currentMode = preselection.pending?.mode
+                ?? preselection.preferences?.mode
+                ?? ProxyMode(rawValue: prepared.catalog?.mode ?? "")
+                ?? .rule
+            Menu {
+                ForEach(ProxyMode.allCases, id: \.self) { mode in
+                    Button {
+                        Task { await preselection.queueMode(mode) }
+                    } label: {
+                        if currentMode == mode {
+                            Label(mode.title, systemImage: "checkmark")
+                        } else {
+                            Text(mode.title)
+                        }
+                    }
+                }
+            } label: {
+                Label(currentMode.title, systemImage: modeSymbol(currentMode))
+            }
+            .disabled(!preselection.canQueue || model.isBusy)
+            .accessibilityIdentifier("proxy-mode")
+            .accessibilityLabel("分流模式")
+        }
+    }
+
+    private func modeSymbol(_ mode: ProxyMode?) -> String {
+        switch mode {
+        case .rule: "arrow.triangle.branch"
+        case .global: "globe"
+        case .direct: "arrow.right"
+        case nil: "slider.horizontal.3"
+        }
+    }
+
     @ViewBuilder private var connectionSection: some View {
         if controller.session == nil {
             if profileID == nil {
@@ -139,17 +197,6 @@ struct NodeListView: View {
             if let notice = controller.persistenceNotice { Section { Text(notice).foregroundStyle(.secondary) } }
             if let count = controller.session?.restoration?.preselection?.appliedChoices, count > 0 {
                 Section { Text("本次启动已应用 \(count) 个离线预选。").font(.footnote).foregroundStyle(.secondary) }
-            }
-            Section("分流模式") {
-                Picker("模式", selection: Binding(get: { controller.mode }, set: { mode in
-                    if let mode { Task { await controller.setMode(mode) } }
-                })) {
-                    Text("读取中").tag(nil as ProxyMode?)
-                    ForEach(ProxyMode.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
-                }.accessibilityIdentifier("proxy-mode").disabled(controller.mutating || controller.loading)
-                if controller.mode == .direct && !synthetic {
-                    Text("直连模式仍保持系统隧道连接。").font(.footnote).foregroundStyle(.secondary)
-                }
             }
         }
     }
@@ -174,7 +221,7 @@ struct NodeListView: View {
 
     @ViewBuilder private var runtimeGroupsSection: some View {
         if controller.session != nil {
-            Section("策略组") {
+            Section {
                 ForEach(visibleGroups) { group in
                     groupRowButton(group).contextMenu {
                         Button("测速此策略组", systemImage: "bolt.fill") {
@@ -187,6 +234,12 @@ struct NodeListView: View {
                 }
                 if controller.nextGroupsOffset != nil {
                     Button("载入更多策略组") { Task { await controller.loadMoreGroups() } }.disabled(controller.loading)
+                }
+            } header: {
+                Text("策略组")
+            } footer: {
+                if controller.mode == .direct && !synthetic {
+                    Text("直连模式仍保持系统隧道连接。")
                 }
             }
         }
@@ -267,14 +320,14 @@ struct NodeListView: View {
         defer { testingNames.remove(group.name) }
         do {
             let result = try await controller.measure(group: group.name, node: group.selected)
-            guard controller.session == session else { return }
+            guard ProviderReport.sameSession(controller.session, session) else { return }
             let badge = GroupDelayBadge.measured(result.durationMilliseconds)
             nodeDelays[group.name] = badge
             nodeDelays[group.selected] = badge
         } catch is CancellationError {
             nodeDelays.removeValue(forKey: group.name)
         } catch {
-            guard controller.session == session else { return }
+            guard ProviderReport.sameSession(controller.session, session) else { return }
             nodeDelays[group.name] = Self.failureBadge(for: error)
         }
     }
@@ -306,7 +359,7 @@ struct NodeListView: View {
             }
             while next < min(3, targets.count) { submit(targets[next]); next += 1 }
             while let result = await tasks.next() {
-                guard !Task.isCancelled, controller.session == session else { tasks.cancelAll(); return }
+                guard !Task.isCancelled, ProviderReport.sameSession(controller.session, session) else { tasks.cancelAll(); return }
                 testingNames.remove(result.0)
                 nodeDelays[result.0] = result.2
                 if case .measured = result.2 {

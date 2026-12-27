@@ -6,9 +6,14 @@ import (
 	"errors"
 	"net/netip"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/geodata"
+	"github.com/metacubex/mihomo/config"
 	tun "github.com/metacubex/sing-tun"
 )
 
@@ -37,7 +42,10 @@ func TestLowMemoryStackConfigLimitsBuffersAndMTU(t *testing.T) {
 	if iosCfg.TCP.SendBuffer != 32*1024 || iosCfg.TCP.MaximumSendBuffer != 128*1024 {
 		t.Fatalf("unexpected iOS TCP send buffers: %d / %d", iosCfg.TCP.SendBuffer, iosCfg.TCP.MaximumSendBuffer)
 	}
-	if iosCfg.UDP.ReceiveBuffer != 64*1024 {
+	if iosCfg.TCP.AcceptQueue != 128 || iosCfg.TCP.SYNBacklog != 256 {
+		t.Fatalf("unexpected iOS TCP backlog: accept=%d syn=%d", iosCfg.TCP.AcceptQueue, iosCfg.TCP.SYNBacklog)
+	}
+	if iosCfg.UDP.ReceiveBuffer != 128*1024 {
 		t.Fatalf("unexpected iOS UDP receive buffer: %d", iosCfg.UDP.ReceiveBuffer)
 	}
 	if iosCfg.TCP.IdleTimeout <= 0 || iosCfg.TCP.UserTimeout <= 0 {
@@ -156,4 +164,277 @@ func TestTrimMemoryAndSameInterfaceRefreshSafe(t *testing.T) {
 	r := &Runtime{outboundName: "en0"}
 	r.UpdateOutboundInterface("en0")
 	r.UpdateOutboundInterface("")
+
+	stats := ReadRuntimeMemoryStats(r)
+	if stats.Goroutines < 1 {
+		t.Fatalf("expected at least 1 goroutine, got %d", stats.Goroutines)
+	}
+	if stats.ActiveConnections < 0 {
+		t.Fatalf("unexpected negative active connections: %d", stats.ActiveConnections)
+	}
+}
+
+func TestTuneHealthChecksForLowMemory(t *testing.T) {
+	raw := &config.RawConfig{
+		ProxyGroup: []map[string]any{
+			{
+				"name":     "ManualSelect",
+				"type":     "select",
+				"url":      "https://example.invalid/generate_204",
+				"interval": 300,
+			},
+			{
+				"name":     "AutoTest",
+				"type":     "url-test",
+				"url":      "https://example.invalid/generate_204",
+				"interval": 120,
+				"lazy":     false,
+			},
+			{
+				"name":     "FallbackGroup",
+				"type":     "fallback",
+				"url":      "https://example.invalid/generate_204",
+				"interval": 0,
+				"lazy":     false,
+			},
+			{
+				"name":     "LoadBalanceGroup",
+				"type":     "load-balance",
+				"url":      "https://example.invalid/generate_204",
+				"interval": 900,
+				"lazy":     false,
+			},
+		},
+		ProxyProvider: map[string]map[string]any{
+			"ProviderB": {
+				"type": "inline",
+				"health-check": map[string]any{
+					"enable":   true,
+					"interval": 180,
+					"lazy":     false,
+				},
+			},
+			"ProviderA": {
+				"type": "inline",
+				"health-check": map[string]any{
+					"enable":   true,
+					"interval": 300,
+					"lazy":     false,
+				},
+			},
+			"ProviderDisabled": {
+				"type": "inline",
+				"health-check": map[string]any{
+					"enable":   false,
+					"interval": 60,
+					"lazy":     false,
+				},
+			},
+		},
+	}
+
+	tuneHealthChecksForLowMemory(raw)
+
+	// 手动选择组应移除周期检查但保留 url。
+	selectGroup := raw.ProxyGroup[0]
+	if _, hasInterval := selectGroup["interval"]; hasInterval {
+		t.Fatalf("expected select group interval to be removed, got %v", selectGroup["interval"])
+	}
+	if selectGroup["url"] != "https://example.invalid/generate_204" {
+		t.Fatalf("expected select group url to be preserved, got %v", selectGroup["url"])
+	}
+
+	// 自动组应强制 lazy=true 且短/未设 interval 提升到 >= 600 并错峰。
+	autoInterval, _ := asPositiveInt(raw.ProxyGroup[1]["interval"])
+	fallbackInterval, _ := asPositiveInt(raw.ProxyGroup[2]["interval"])
+	lbInterval, _ := asPositiveInt(raw.ProxyGroup[3]["interval"])
+	if raw.ProxyGroup[1]["lazy"] != true || autoInterval < 600 {
+		t.Fatalf("unexpected url-test tuning: %v", raw.ProxyGroup[1])
+	}
+	if raw.ProxyGroup[2]["lazy"] != true || fallbackInterval < 600 {
+		t.Fatalf("unexpected fallback tuning: %v", raw.ProxyGroup[2])
+	}
+	if autoInterval == fallbackInterval {
+		t.Fatalf("expected staggered intervals for auto groups, both got %d", autoInterval)
+	}
+	if raw.ProxyGroup[3]["lazy"] != true || lbInterval != 900 {
+		t.Fatalf("expected existing >=600 interval preserved for load-balance, got %v", raw.ProxyGroup[3])
+	}
+
+	// 启用的 proxy-provider 应强制 lazy=true 且 interval 错峰 >= 600。
+	hcA := raw.ProxyProvider["ProviderA"]["health-check"].(map[string]any)
+	hcB := raw.ProxyProvider["ProviderB"]["health-check"].(map[string]any)
+	hcDisabled := raw.ProxyProvider["ProviderDisabled"]["health-check"].(map[string]any)
+	intA, _ := asPositiveInt(hcA["interval"])
+	intB, _ := asPositiveInt(hcB["interval"])
+	if hcA["lazy"] != true || intA < 600 {
+		t.Fatalf("unexpected ProviderA health-check tuning: %v", hcA)
+	}
+	if hcB["lazy"] != true || intB < 600 {
+		t.Fatalf("unexpected ProviderB health-check tuning: %v", hcB)
+	}
+	if intA == intB {
+		t.Fatalf("expected staggered intervals for providers, both got %d", intA)
+	}
+	if hcDisabled["lazy"] != false {
+		t.Fatalf("disabled provider health-check should remain untouched, got %v", hcDisabled)
+	}
+}
+
+func TestTrimMemoryPreservesCompiledGeoSiteMatchersWithoutDiskReload(t *testing.T) {
+	source := geoSource("geosite", "GEOSITE,cn")
+	source = append(source, []byte("dns: {enable: true, enhanced-mode: redir-host, nameserver: [127.0.0.1]}\n")...)
+	compiled, directory := compileGeoFixture(t, source)
+
+	rt, err := StartRuntime(compiled, directory, "")
+	if err != nil {
+		t.Fatalf("StartRuntime failed: %v", err)
+	}
+	defer rt.Stop()
+
+	// 删除会话目录中的 GeoSite.dat，验证运行期 TrimMemory 绝不会清空已编译的 SuccinctMatcherGroup 导致重读磁盘。
+	sessionGeoSite := filepath.Join(rt.geo.home, "GeoSite.dat")
+	if err := os.Remove(sessionGeoSite); err != nil {
+		t.Fatalf("expected staged GeoSite.dat in session home: %v", err)
+	}
+
+	TrimMemory(false)
+	ReleaseIdleMemory()
+
+	matcher, err := geodata.LoadGeoSiteMatcher("cn")
+	if err != nil || matcher == nil {
+		t.Fatalf("compiled GeoSite matcher was wiped by TrimMemory: err=%v", err)
+	}
+}
+
+func TestLargeYAMLRuleProviderPrecompilesToMRSAndUpgradesGeoIPToMMDB(t *testing.T) {
+	var yamlRules strings.Builder
+	yamlRules.WriteString("payload:\n")
+	for i := 0; i < 2500; i++ {
+		yamlRules.WriteString("  - '+.node-")
+		yamlRules.WriteString(string(rune('a' + (i % 26))))
+		yamlRules.WriteString("-")
+		yamlRules.WriteString(string(rune('0' + ((i / 1000) % 10))))
+		yamlRules.WriteString(string(rune('0' + ((i / 100) % 10))))
+		yamlRules.WriteString(string(rune('0' + ((i / 10) % 10))))
+		yamlRules.WriteString(string(rune('0' + (i % 10))))
+		yamlRules.WriteString(".synthetic.test'\n")
+	}
+	rawRuleBytes := []byte(yamlRules.String())
+
+	source := []byte(`mode: rule
+geodata-mode: true
+rule-providers:
+  bigDomains:
+    type: http
+    url: https://fixture.invalid/big.yaml
+    behavior: domain
+    format: yaml
+dns:
+  enable: true
+  nameserver: [127.0.0.1]
+rules:
+  - RULE-SET,bigDomains,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,REJECT
+`)
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ruleFilename := resourceFilename("rule", "bigDomains")
+	if err := os.WriteFile(filepath.Join(dir, "resources", ruleFilename), rawRuleBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// 仅暂存 Country.mmdb（不暂存 16M GeoIP.dat），验证 apple-tunnel 自动降级为 geodata-mode: false (mmap)。
+	stageGeoFixture(t, dir, "mmdb", geoFixture(t, "mmdb"))
+
+	compiled, _, err := CompileResourceConfigurationForTarget(source, dir, TargetAppleTunnel)
+	if err != nil {
+		t.Fatalf("CompileResourceConfigurationForTarget failed: %v diag=%s", err, string(LastResourceDiagnosticJSON()))
+	}
+
+	compiledText := string(compiled)
+	if !strings.Contains(compiledText, "geodata-mode: false") {
+		t.Fatalf("expected apple-tunnel compilation to switch geodata-mode to false, got:\n%s", compiledText)
+	}
+	stagedManifest, err := decodeStagedRulesManifest(compiled)
+	if err != nil || stagedManifest == nil || len(stagedManifest.Files) != 1 {
+		t.Fatalf("expected 1 staged rule entry, got manifest=%v err=%v", stagedManifest, err)
+	}
+	entry := stagedManifest.Files[0]
+	if entry.Format != "mrs" || entry.RuleCount != 2500 {
+		t.Fatalf("expected precompiled format=mrs ruleCount=2500, got %+v", entry)
+	}
+	if entry.ByteCount >= len(rawRuleBytes) {
+		t.Fatalf("expected precompiled .mrs (%d B) smaller than source YAML (%d B)", entry.ByteCount, len(rawRuleBytes))
+	}
+
+	invBytes, err := DescribeResources(source, compiled)
+	if err != nil {
+		t.Fatalf("DescribeResources failed: %v", err)
+	}
+	if !strings.Contains(string(invBytes), `"Country.mmdb"`) || !strings.Contains(string(invBytes), `"preparedPayloadCount":2500`) {
+		t.Fatalf("unexpected inventory output: %s", string(invBytes))
+	}
+
+	rt, err := StartRuntime(compiled, dir, "")
+	if err != nil {
+		t.Fatalf("StartRuntime failed on precompiled .mrs + mmdb config: %v", err)
+	}
+	_ = rt.Stop()
+}
+
+func TestDarwinParseNetworkResolvesAddressFamily(t *testing.T) {
+	v4 := netip.MustParseAddr("198.51.100.10")
+	v6 := netip.MustParseAddr("2001:db8::10")
+	v4Mapped := netip.AddrFrom16(v4.As16())
+	if got := dialer.ParseNetwork("udp", v4); got != "udp4" {
+		t.Fatalf("expected udp4 for IPv4, got %s", got)
+	}
+	if got := dialer.ParseNetwork("udp", v4Mapped); got != "udp4" {
+		t.Fatalf("expected udp4 for IPv4-mapped IPv6, got %s", got)
+	}
+	if got := dialer.ParseNetwork("udp", v6); got != "udp6" {
+		t.Fatalf("expected udp6 for IPv6, got %s", got)
+	}
+	if got := dialer.ParseNetwork("udp4", v6); got != "udp4" {
+		t.Fatalf("explicit suffix should be preserved, got %s", got)
+	}
+	if got := dialer.ParseNetwork("udp", netip.Addr{}); got != "udp" {
+		t.Fatalf("invalid addr should preserve network, got %s", got)
+	}
+}
+
+func TestRuntimeIPv6FlagAndAnyPort53DNSHijack(t *testing.T) {
+	v4Only := []byte("mode: rule\nipv6: false\ndns:\n  enable: true\n  enhanced-mode: fake-ip\n  nameserver: [127.0.0.1]\nrules:\n  - MATCH,DIRECT\n")
+	rt, err := StartRuntime(v4Only, t.TempDir(), "")
+	if err != nil {
+		t.Fatalf("StartRuntime failed: %v", err)
+	}
+	defer rt.Stop()
+	if rt.IPv6Enabled() {
+		t.Fatal("expected IPv6Enabled() == false when ipv6 is false")
+	}
+	stack, ok := rt.stack.(*lowMemoryMipstack)
+	if !ok {
+		t.Fatal("expected lowMemoryMipstack")
+	}
+	sessionHandler, ok := stack.handler.(*packetSessionStackHandler)
+	if !ok {
+		t.Fatal("expected packetSessionStackHandler")
+	}
+	if len(sessionHandler.Inet6Address) != 0 {
+		t.Fatalf("expected no Inet6Address when ipv6 is false, got %v", sessionHandler.Inet6Address)
+	}
+	if !sessionHandler.ShouldHijackDns(netip.MustParseAddrPort("198.18.0.2:53")) {
+		t.Fatal("expected 198.18.0.2:53 to be hijacked")
+	}
+	if !sessionHandler.ShouldHijackDns(netip.MustParseAddrPort("223.5.5.5:53")) {
+		t.Fatal("expected third-party IPv4 :53 to be hijacked")
+	}
+	// Mihomo 的 ShouldHijackDns 对 0.0.0.0:53（IsUnspecified）匹配所有 :53，验证非 53 端口绝不会被误劫持。
+	if sessionHandler.ShouldHijackDns(netip.MustParseAddrPort("223.5.5.5:443")) {
+		t.Fatal("did not expect non-53 port to be hijacked")
+	}
 }

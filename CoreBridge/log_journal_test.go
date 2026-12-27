@@ -147,3 +147,31 @@ func TestLogBurstStopDrainsSubscriberAndRestartIsolatesStream(t *testing.T) {
 		t.Fatal(fmt.Sprintf("stream not isolated: %+v", page))
 	}
 }
+
+func TestLogClassificationCountersStaySanitized(t *testing.T) {
+	r, err := StartRuntime(staticConfiguration(), t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Stop()
+	L.Infoln("[TCP] 198.18.0.1:50000 --> secret.example.invalid:443 match DomainSuffix using REJECT")
+	L.Warnln("[UDP] dial secret-node --> secret.example.invalid:443 error: dial udp4 1.2.3.4:443: no route to host")
+	L.Warnln("[TCP] dial DIRECT --> [2001:db8::1]:443 error: dial tcp6 [2001:db8::1]:443: no route to host")
+	L.Warnln("[TCP] dial secret-node --> secret.example.invalid:443 error: read tcp: connection reset by peer")
+	awaitLog(t, r, "tcp")
+	// 等待订阅协程处理完上述 4 条事件
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+		summary := r.NetworkDiagnosticSummary()
+		if strings.Contains(summary, "rej=1") && strings.Contains(summary, "nr=2") &&
+			strings.Contains(summary, "nr6=1") && strings.Contains(summary, "nr4=1") &&
+			strings.Contains(summary, "nrD=1") && strings.Contains(summary, "nrP=1") &&
+			strings.Contains(summary, "rst=1") {
+			if strings.Contains(summary, "secret") || strings.Contains(summary, "example") || strings.Contains(summary, "2001:db8") {
+				t.Fatalf("diagnostic summary leaked sensitive content: %s", summary)
+			}
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("expected rej/nr/nr6/nr4/nrD/nrP/rst counters, got %q", r.NetworkDiagnosticSummary())
+}

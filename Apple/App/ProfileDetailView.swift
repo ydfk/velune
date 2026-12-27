@@ -260,8 +260,7 @@ struct ProfileDetailView: View {
                 Picker("更新周期", selection: Binding(
                     get: { policy.intervalMinutes },
                     set: { value in
-                        var updated = policy
-                        updated.intervalMinutes = value
+                        let updated = policy.applyingManualInterval(value)
                         Task { await model.updateSubscriptionPolicy(updated, for: current.id) }
                     }
                 )) {
@@ -292,6 +291,15 @@ struct ProfileDetailView: View {
                         Task { await model.updateSubscriptionPolicy(updated, for: current.id) }
                     }
                 ))
+                if policy.preferServerInterval, policy.serverIntervalHours != nil {
+                    LabeledContent("实际生效周期", value: policy.effectiveIntervalDescription)
+                }
+                if let nextDate = policy.nextUpdateDate(lastUpdatedAt: current.updatedAt) {
+                    LabeledContent("预计下次更新", value: nextDate > Date() ? nextDate.displayDateTime : "待下次检查")
+                }
+                if let checkedAt = policy.lastCheckedAt {
+                    LabeledContent("上次自动检查", value: "\(checkedAt.displayDateTime)\(policy.lastOutcomeTitle.map { " · \($0)" } ?? "")")
+                }
             }
         }
     }

@@ -2,9 +2,14 @@ package main
 
 /*
 #include <stdint.h>
+#include <stdlib.h>
 typedef void (*VeluneStartupCallback)(void *, int32_t);
+typedef void (*VeluneTraceCallback)(void *, const char *);
 static inline void notifyStartup(VeluneStartupCallback callback, void *context, int32_t stage) {
     if (callback) callback(context, stage);
+}
+static inline void notifyTrace(VeluneTraceCallback callback, void *context, const char *message) {
+    if (callback && message) callback(context, message);
 }
 */
 import "C"
@@ -12,6 +17,7 @@ import "C"
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"runtime/debug"
@@ -60,6 +66,11 @@ func VeluneRuntimeStart(content *C.char, length C.int32_t, directory *C.char, ou
 
 //export VeluneRuntimeStartObserved
 func VeluneRuntimeStartObserved(content *C.char, length C.int32_t, directory *C.char, outbound *C.char, output *C.uint64_t, callback C.VeluneStartupCallback, user unsafe.Pointer) C.int32_t {
+	return VeluneRuntimeStartTraced(content, length, directory, outbound, output, callback, nil, user)
+}
+
+//export VeluneRuntimeStartTraced
+func VeluneRuntimeStartTraced(content *C.char, length C.int32_t, directory *C.char, outbound *C.char, output *C.uint64_t, callback C.VeluneStartupCallback, traceCallback C.VeluneTraceCallback, user unsafe.Pointer) (status C.int32_t) {
 	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil {
 		return 1
 	}
@@ -68,19 +79,43 @@ func VeluneRuntimeStartObserved(content *C.char, length C.int32_t, directory *C.
 	if outbound != nil {
 		iface = C.GoString(outbound)
 	}
-	// 只约束 iOS 隧道进程的 Go 堆，设为 28 MiB 以在避免大订阅 GC 抖动与预留 Swift/mmap 空间之间取得平衡。
-	if runtime.GOOS == "ios" && iface != "" {
-		debug.SetMemoryLimit(28 << 20)
-		debug.SetGCPercent(25)
+	emit := func(msg string) {
+		if traceCallback == nil {
+			return
+		}
+		cmsg := C.CString(msg)
+		C.notifyTrace(traceCallback, user, cmsg)
+		C.free(unsafe.Pointer(cmsg))
 	}
-	started, err := bridge.StartWithProgress(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory), iface, func(stage int) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			// 只输出 panic 类型与运行时错误类别，避免泄露订阅或地址信息。
+			if _, isRuntimeErr := recovered.(runtime.Error); isRuntimeErr {
+				emit(fmt.Sprintf("go_panic runtimeErr=%v", recovered))
+			} else {
+				emit(fmt.Sprintf("go_panic type=%T", recovered))
+			}
+			status = 1
+		}
+	}()
+	// iOS 隧道采用两段式 Go 堆软目标：解析期放宽至 26 MiB / GCPercent 40 避免大订阅 GC 抖动，
+	// 初始化回收完成后收紧至稳态 22 MiB / GCPercent 30，为常驻已编译 Matcher 与活跃连接留出余量。
+	if runtime.GOOS == "ios" && iface != "" {
+		runtime.GOMAXPROCS(2)
+		debug.SetMemoryLimit(26 << 20)
+		debug.SetGCPercent(40)
+	}
+	started, err := bridge.StartWithTrace(C.GoBytes(unsafe.Pointer(content), C.int(length)), C.GoString(directory), iface, func(stage int) {
 		C.notifyStartup(callback, user, C.int32_t(stage))
-	})
+	}, emit)
 	if err != nil {
+		emit(fmt.Sprintf("start_error code=%d", resultCode(err)))
 		return resultCode(err)
 	}
 	if runtime.GOOS == "ios" && iface != "" {
 		bridge.TrimMemory(false)
+		debug.SetMemoryLimit(22 << 20)
+		debug.SetGCPercent(30)
 	}
 	return registerRuntime(started, output)
 }
@@ -181,6 +216,31 @@ func VeluneRuntimePullBatch(handle C.uint64_t, buffer *C.char, capacity C.int32_
 	return C.int32_t(count)
 }
 
+//export VeluneRuntimeMemoryStats
+func VeluneRuntimeMemoryStats(handle C.uint64_t, heapAlloc *C.uint64_t, heapInuse *C.uint64_t, heapUnreleased *C.uint64_t, goroutines *C.int32_t, activeConnections *C.int32_t) C.int32_t {
+	rt := runtimeFor(handle)
+	if rt == nil {
+		return 2
+	}
+	stats := bridge.ReadRuntimeMemoryStats(rt)
+	if heapAlloc != nil {
+		*heapAlloc = C.uint64_t(stats.HeapAlloc)
+	}
+	if heapInuse != nil {
+		*heapInuse = C.uint64_t(stats.HeapInuse)
+	}
+	if heapUnreleased != nil {
+		*heapUnreleased = C.uint64_t(stats.HeapUnreleased)
+	}
+	if goroutines != nil {
+		*goroutines = C.int32_t(stats.Goroutines)
+	}
+	if activeConnections != nil {
+		*activeConnections = C.int32_t(stats.ActiveConnections)
+	}
+	return 0
+}
+
 //export VeluneRuntimeDNSReady
 func VeluneRuntimeDNSReady(handle C.uint64_t) C.int32_t {
 	runtime := runtimeFor(handle)
@@ -188,6 +248,35 @@ func VeluneRuntimeDNSReady(handle C.uint64_t) C.int32_t {
 		return 1
 	}
 	return 0
+}
+
+//export VeluneRuntimeIPv6Enabled
+func VeluneRuntimeIPv6Enabled(handle C.uint64_t) C.int32_t {
+	runtime := runtimeFor(handle)
+	if runtime != nil && runtime.IPv6Enabled() {
+		return 1
+	}
+	return 0
+}
+
+//export VeluneRuntimeNetworkDiag
+func VeluneRuntimeNetworkDiag(handle C.uint64_t, buffer *C.char, capacity C.int32_t) C.int32_t {
+	rt := runtimeFor(handle)
+	if rt == nil || buffer == nil || capacity < 2 {
+		return 0
+	}
+	summary := rt.NetworkDiagnosticSummary()
+	if summary == "" {
+		return 0
+	}
+	maxCopy := int(capacity) - 1
+	if len(summary) > maxCopy {
+		summary = summary[:maxCopy]
+	}
+	dst := unsafe.Slice((*byte)(unsafe.Pointer(buffer)), int(capacity))
+	n := copy(dst, summary)
+	dst[n] = 0
+	return C.int32_t(n)
 }
 
 //export VeluneTrimMemory

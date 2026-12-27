@@ -4,6 +4,12 @@
 <dict>
 	<key>CFBundleLocalizations</key>
 	<array><string>zh-Hans</string><string>en</string></array>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/ydfk/velune/releases/download/macos-appcast/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>在本机扫描订阅或节点二维码，仅将结果填入导入草稿。</string>
 	<key>VeluneCloudContainer</key>

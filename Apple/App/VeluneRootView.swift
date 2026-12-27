@@ -21,7 +21,8 @@ struct VeluneRootView: View {
                         Label(item.rawValue, systemImage: item.symbol).tag(item)
                     }
                     Section("网络活动") {
-                        ForEach([MainSection.connections, .rules, .logs]) { item in
+                        // 按当前需求暂时屏蔽侧边栏「运行规则」入口，保留 MainSection.rules 与底层规则视图以便后续恢复。
+                        ForEach([MainSection.connections, .logs]) { item in
                             Label(item.rawValue, systemImage: item.symbol).tag(item)
                         }
                     }
@@ -132,12 +133,22 @@ struct VeluneRootView: View {
             }
             #endif
             guard scenePhase == .active else { return }
+            #if os(iOS)
+            model.iosUpdater.checkIfDue()
+            #endif
             model.scheduleAutoSubscriptionCheck(reason: .appActive)
+            // 前台停留或长期连接期间每 5 分钟执行一次纯内存到期检查，避免 iOS 无定期检查导致订阅不更新。
+            let clock = ContinuousClock()
+            var lastPeriodicCheck = clock.now
             // 事件驱动优先（NEVPNStatusDidChange / NEVPNConfigurationChange）；此处仅作低频兜底对账。
             while !Task.isCancelled {
                 let transitioning = [.preparing, .starting, .connecting, .verifying, .disconnecting].contains(model.tunnel.phase)
                 if transitioning || model.tunnel.canDisconnect {
                     await model.tunnel.refresh()
+                }
+                if clock.now - lastPeriodicCheck >= .seconds(5 * 60) {
+                    lastPeriodicCheck = clock.now
+                    model.scheduleAutoSubscriptionCheck(reason: .periodic)
                 }
                 do { try await Task.sleep(for: .seconds(transitioning ? 1.5 : (model.tunnel.canDisconnect ? 5 : 15))) }
                 catch { return }
@@ -171,6 +182,11 @@ struct VeluneSettingsView: View {
             #if os(macOS)
             Section("日常偏好") {
                 MacAccessPicker(model: model)
+                if !MacProxyDriver.isTunnelExtensionEmbedded {
+                    Text("当前为独立分发版，使用系统代理模式；TUN 扩展仅包含于本机 Xcode 开发构建。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Toggle("开机自动启动", isOn: Binding(
                     get: { model.systemIntegration.launchAtLoginEnabled },
                     set: { model.systemIntegration.setLaunchAtLogin($0) }
@@ -188,30 +204,35 @@ struct VeluneSettingsView: View {
                     Text(notice).font(.footnote).foregroundStyle(.orange)
                 }
             }
-            MacProxyPortSettingsSection(model: model)
-            #else
-            Section {
-                Toggle("后台断线自动重连", isOn: Binding(
-                    get: { model.iosDriver.keepAliveOnDemandEnabled },
-                    set: { enabled in
-                        model.iosDriver.keepAliveOnDemandEnabled = enabled
-                        Task { await model.iosDriver.syncOnDemandForActiveSession() }
-                    }
+            Section("软件更新") {
+                Toggle("自动检查更新", isOn: Binding(
+                    get: { model.updater.automaticallyChecksForUpdates },
+                    set: { model.updater.setAutomaticChecks($0) }
                 ))
-                .accessibilityIdentifier("ios-keep-alive-toggle")
-                if let footprint = model.tunnel.confirmedSession?.memoryFootprintBytes {
-                    LabeledContent("扩展物理内存") {
-                        Text(String(format: "%.1f / 50.0 MiB", Double(footprint) / 1_048_576.0))
-                            .monospacedDigit()
-                            .foregroundStyle(footprint > 40 * 1_048_576 ? .orange : .secondary)
+                .disabled(!model.updater.isConfigured)
+                LabeledContent("当前版本", value: AppVersionInfo.displayVersion)
+                Button("检查更新…") {
+                    model.updater.checkForUpdates()
+                }
+                .disabled(!model.updater.canCheckForUpdates)
+                Text(model.updater.statusHint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            MacProxyPortSettingsSection(model: model)
+            #endif
+            Section("核心") {
+                NavigationLink {
+                    CoreSettingsView(model: model)
+                } label: {
+                    LabeledContent {
+                        Text(model.coreSettings.summaryText)
+                    } label: {
+                        Label("核心设置", systemImage: "slider.horizontal.3")
                     }
                 }
-            } header: {
-                Text("连接与保活")
-            } footer: {
-                Text("开启后，若系统在极端内存紧张时回收后台隧道，将在下次联网时自动恢复；手动断开时自动关闭。")
+                .accessibilityIdentifier("core-settings-link")
             }
-            #endif
             Section("同步与备份") {
                 NavigationLink {
                     SyncAndBackupView(model: model)
@@ -231,12 +252,29 @@ struct VeluneSettingsView: View {
                 NavigationLink { LogView(driver: model.controlDriver, report: model.nodes.session, host: model.diagnosticState, cache: model.logHistory, recentAttempt: model.tunnel.lastAttempt) } label: {
                     Label("日志与诊断", systemImage: "text.alignleft")
                 }.accessibilityIdentifier("logs-link")
+                #if os(iOS)
+                if let footprint = model.tunnel.confirmedSession?.memoryFootprintBytes {
+                    LabeledContent("扩展物理内存") {
+                        Text(String(format: "%.1f / 50.0 MiB", Double(footprint) / 1_048_576.0))
+                            .monospacedDigit()
+                            .foregroundStyle(footprint > 40 * 1_048_576 ? .orange : .secondary)
+                    }
+                }
+                Button("复制生命周期日志", systemImage: "doc.on.doc") {
+                    model.copyLifecycleJournal()
+                }
+                .accessibilityIdentifier("ios-copy-lifecycle-journal")
+                #endif
                 Button("复制脱敏诊断", systemImage: "doc.on.doc") { model.copySanitizedDiagnostics() }
             }
+            #if os(iOS)
+            IOSSoftwareUpdateSection(model: model)
+            #endif
             Section("关于") {
-                LabeledContent("微澜 · Velune", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
-                LabeledContent("Mihomo", value: "1.19.34")
-                Link("查看内核源代码", destination: URL(string: "https://github.com/MetaCubeX/mihomo/tree/v1.19.34")!)
+                LabeledContent("微澜 · Velune", value: AppVersionInfo.displayVersion)
+                LabeledContent("Mihomo 内核", value: AppVersionInfo.mihomoVersion)
+                Link("GitHub 仓库", destination: AppVersionInfo.repositoryURL)
+                Link("查看内核源代码", destination: AppVersionInfo.coreSourceURL)
             }
         }.formStyle(.grouped).veluneTopBarTitle("设置")
         #if os(macOS)
@@ -271,6 +309,51 @@ extension View {
         #endif
     }
 }
+
+#if os(iOS)
+private struct IOSSoftwareUpdateSection: View {
+    @Bindable var model: VeluneAppModel
+
+    var body: some View {
+        Section {
+            LabeledContent("当前版本", value: AppVersionInfo.displayVersion)
+            switch model.iosUpdater.phase {
+            case .checking:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在检查新版本…")
+                        .foregroundStyle(.secondary)
+                }
+            case .upToDate:
+                LabeledContent("更新状态") {
+                    Text("已是最新正式版")
+                        .foregroundStyle(.secondary)
+                }
+            case .updateAvailable(let release):
+                LabeledContent("发现新版本", value: release.versionLabel)
+                Link("前往 Releases 下载未签名 IPA", destination: release.htmlURL)
+            case .failed(let message):
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            case .idle:
+                EmptyView()
+            }
+            Button("检查更新") {
+                model.iosUpdater.checkNow()
+            }
+            .disabled(model.iosUpdater.phase == .checking)
+            if let checkedAt = model.iosUpdater.lastCheckedAt {
+                LabeledContent("上次检查", value: checkedAt.displayDateTime)
+            }
+        } header: {
+            Text("软件更新")
+        } footer: {
+            Text("仅检查 GitHub Releases 中的 ios-v* 正式标签，与 macOS 版本独立发布。下载未签名 IPA 后可使用 Xcode 工具链重签名安装。")
+        }
+    }
+}
+#endif
 
 #if os(macOS)
 private struct MacProxyPortSettingsSection: View {
@@ -435,6 +518,9 @@ private struct MacSidebarStatusBar: View {
                         }
                     }
                     Spacer(minLength: 4)
+                    Text(AppVersionInfo.shortLabel)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
                 if model.tunnel.phase == .connected {
                     HStack(spacing: 8) {

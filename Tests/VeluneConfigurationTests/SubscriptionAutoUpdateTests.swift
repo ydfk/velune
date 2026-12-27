@@ -71,4 +71,47 @@ struct SubscriptionAutoUpdateTests {
         #expect(await reloaded.allPolicies().keys.count == 1)
         #expect(await reloaded.policy(for: removed).lastFailedAt == nil)
     }
+
+    @Test func manualIntervalOverridesServerIntervalAndOutcomePersists() async throws {
+        var policy = SubscriptionUpdatePolicy(intervalMinutes: 1440, preferServerInterval: true, serverIntervalHours: 24)
+        #expect(policy.effectiveIntervalDescription == "遵循订阅返回周期：每 24 小时")
+
+        policy = policy.applyingManualInterval(360)
+        #expect(!policy.preferServerInterval)
+        #expect(policy.intervalMinutes == 360)
+        #expect(policy.effectiveIntervalSeconds == 6 * 3600)
+        #expect(policy.effectiveIntervalDescription == "每 6 小时")
+
+        // 向后兼容缺少 lastCheckedAt / lastOutcome 字段的旧版 JSON。
+        let legacyJSON = Data("""
+        {"enabled":true,"intervalMinutes":720,"preferServerInterval":false,"trigger":"appAndConnect"}
+        """.utf8)
+        let decoded = try JSONDecoder().decode(SubscriptionUpdatePolicy.self, from: legacyJSON)
+        #expect(decoded.intervalMinutes == 720)
+        #expect(decoded.lastCheckedAt == nil)
+        #expect(decoded.lastOutcome == nil)
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID()
+        let store = SubscriptionUpdateScheduleStore(root: root)
+        let failedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        try await store.recordCheckOutcome("failed", at: failedAt, for: id)
+        var saved = await store.policy(for: id)
+        #expect(saved.lastOutcome == "failed")
+        #expect(saved.lastOutcomeTitle == "检查失败，稍后重试")
+        #expect(saved.lastFailedAt == failedAt)
+        #expect(saved.lastCheckedAt == failedAt)
+
+        let updatedAt = failedAt.addingTimeInterval(3600)
+        try await store.recordCheckOutcome("updated", at: updatedAt, for: id)
+        saved = await store.policy(for: id)
+        #expect(saved.lastOutcome == "updated")
+        #expect(saved.lastOutcomeTitle == "已更新")
+        #expect(saved.lastFailedAt == nil)
+        #expect(saved.lastCheckedAt == updatedAt)
+
+        try await store.recordCheckOutcome("unrecognized-secret", at: updatedAt, for: id)
+        #expect(await store.policy(for: id).lastOutcome == "updated")
+    }
 }

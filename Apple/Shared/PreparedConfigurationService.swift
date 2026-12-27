@@ -4,6 +4,7 @@ private struct BuildCoalescingKey: Hashable {
     let profileID: UUID
     let sourceRevisionID: UUID
     let target: RuntimeTarget
+    let coreSettingsDigest: String
     let force: Bool
 }
 
@@ -20,6 +21,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
     private var generations: [UUID: UUID] = [:]
     private var inFlightBuilds: [BuildCoalescingKey: Task<PreparationOutcome, any Error>] = [:]
     private let now: @Sendable () -> Date
+    private let coreSettingsProvider: @Sendable () -> CoreSettings
 
     init(
         library: ProfileLibrary,
@@ -27,10 +29,12 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         fetcher: any ResourceFetching = SubscriptionDownloader(),
         executor: any CoreOperationExecuting = InProcessCoreExecutor(),
         geoBaseline: any GeoBaselineProviding = GeoBaselineStore(),
+        coreSettingsProvider: @escaping @Sendable () -> CoreSettings = { CoreSettingsStore.load() },
         now: @escaping @Sendable () -> Date = { Date() }
     ) throws {
         self.library = library
         self.directory = directory
+        self.coreSettingsProvider = coreSettingsProvider
         self.now = now
         preparer = try CoreConfigurationPreparer(directory: directory.appendingPathComponent("work"),
                                                  fetcher: fetcher, executor: executor, geoBaseline: geoBaseline)
@@ -47,12 +51,14 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             if !context.requirements.isEmpty, context.state.matchingRevisionID == nil {
                 return ProfileReadiness(profileID: profileID, target: target, state: .missingAttachment)
             }
+            let activeSettings = coreSettingsProvider()
             let result = await cache.loadRuntimeBuild(
                 profileID: record.id,
                 sourceRevisionID: record.revisionID,
                 source: source,
                 localAttachmentRevisionID: context.state.matchingRevisionID,
                 target: target,
+                coreSettingsDigest: activeSettings.digest,
                 now: now(),
                 maxFreshAge: 3600
             )
@@ -87,12 +93,14 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         guard context.requirements.isEmpty || context.state.matchingRevisionID != nil else {
             throw ResourcePreparationError.missingAttachment
         }
+        let activeSettings = coreSettingsProvider()
         let result = await cache.loadRuntimeBuild(
             profileID: record.id,
             sourceRevisionID: record.revisionID,
             source: source,
             localAttachmentRevisionID: context.state.matchingRevisionID,
             target: target,
+            coreSettingsDigest: activeSettings.digest,
             now: now(),
             maxFreshAge: 3600
         )
@@ -129,12 +137,13 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         progress: (@Sendable (PreparationProgress) -> Void)? = nil
     ) async throws -> PreparationOutcome {
         let (record, _) = try await input(profileID)
-        let key = BuildCoalescingKey(profileID: profileID, sourceRevisionID: record.revisionID, target: target, force: force)
+        let activeSettings = coreSettingsProvider()
+        let key = BuildCoalescingKey(profileID: profileID, sourceRevisionID: record.revisionID, target: target, coreSettingsDigest: activeSettings.digest, force: force)
         if let existing = inFlightBuilds[key] {
             return try await existing.value
         }
         let task = Task<PreparationOutcome, any Error> { [self] in
-            try await self.prepare(profileID, force: force, expectedSourceRevision: record.revisionID, target: target, progress: progress)
+            try await self.prepare(profileID, force: force, expectedSourceRevision: record.revisionID, target: target, coreSettings: activeSettings, progress: progress)
         }
         inFlightBuilds[key] = task
         defer { inFlightBuilds.removeValue(forKey: key) }
@@ -167,8 +176,10 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         force: Bool,
         expectedSourceRevision: UUID?,
         target: RuntimeTarget,
+        coreSettings: CoreSettings? = nil,
         progress: (@Sendable (PreparationProgress) -> Void)? = nil
     ) async throws -> PreparationOutcome {
+        let activeSettings = coreSettings ?? coreSettingsProvider()
         var checkedInput: (ProfileRecord, Data)?
         if let expectedSourceRevision {
             let previousGeneration = generations[profileID]
@@ -191,7 +202,17 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         catch { previous = nil }
         if !force, let previous {
             let age = now().timeIntervalSince(previous.preparedAt)
-            if age >= 0 && age <= 3600 {
+            let matchesSettings = await cache.loadRuntimeBuild(
+                profileID: record.id,
+                sourceRevisionID: record.revisionID,
+                source: source,
+                localAttachmentRevisionID: context.state.matchingRevisionID,
+                target: target,
+                coreSettingsDigest: activeSettings.digest,
+                now: now(),
+                maxFreshAge: 3600
+            )
+            if case .hit = matchesSettings, age >= 0 && age <= 3600 {
                 try await requireCurrent(record, ticket: ticket, context: context)
                 return PreparationOutcome(profile: previous)
             }
@@ -201,10 +222,10 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             guard stored?.revisionID == context.state.matchingRevisionID else { throw ProfileResourceFailure.attachmentChanged }
             let files = try LocalResourceRequirement.matching(stored?.resources ?? [], requirements: context.requirements, requireComplete: true)
             let compiled: PreparedConfiguration
-            if !force, files.isEmpty, target == .appleTunnel, let verified = await ImportPreparation.current?.take(matching: source) {
+            if !force, files.isEmpty, target == .appleTunnel, activeSettings == .default, let verified = await ImportPreparation.current?.take(matching: source) {
                 compiled = verified
             } else {
-                compiled = try await preparer.prepare(source, localResources: files, target: target, progress: progress)
+                compiled = try await preparer.prepare(source, localResources: files, target: target, coreSettings: activeSettings, progress: progress)
             }
             try await requireCurrent(record, ticket: ticket, context: context)
             // 目录构建独立执行，失败只影响离线预览，不阻挡运行版本发布。
@@ -223,6 +244,7 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
                 localAttachmentRevisionID: context.state.matchingRevisionID,
                 target: target,
                 adaptationReport: compiled.adaptationReport,
+                coreSettingsDigest: activeSettings.digest,
                 validatePublication: { try await self.requireCurrent(record, ticket: ticket, context: context) }
             )
             try await requireCurrent(record, ticket: ticket, context: context)

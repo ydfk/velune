@@ -18,7 +18,7 @@ import Observation
         self.driver = driver; self.expected = expected; self.scopeID = scopeID; self.ruleIndex = ruleIndex; self.field = field
     }
     public func bind(_ current: ProviderReport?) {
-        let accepts = current == expected && current?.isReady == true
+        let accepts = ProviderReport.sameSession(current, expected) && current?.isReady == true
         guard accepts != active || (!accepts && failure == nil) else { return }
         generation &+= 1; active = accepts; loading = false; page = nil; previous = []
         failure = accepts ? nil : "运行会话已变化，请返回规则列表重新打开。"

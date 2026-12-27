@@ -20,7 +20,11 @@ enum PacketRuntimeError: Error, LocalizedError {
 
 private final class StartupObserver {
     let receive: (TunnelStartupTrace.Stage) -> Void
-    init(_ receive: @escaping (TunnelStartupTrace.Stage) -> Void) { self.receive = receive }
+    let receiveTrace: (String) -> Void
+    init(_ receive: @escaping (TunnelStartupTrace.Stage) -> Void, trace: @escaping (String) -> Void = { _ in }) {
+        self.receive = receive
+        self.receiveTrace = trace
+    }
 
     func update(_ value: Int32) {
         switch value {
@@ -31,6 +35,18 @@ private final class StartupObserver {
         default: break
         }
     }
+
+    func trace(_ message: String) {
+        receiveTrace(message)
+    }
+}
+
+struct RuntimeMemorySnapshot: Sendable {
+    let heapAllocBytes: UInt64
+    let heapInuseBytes: UInt64
+    let heapUnreleasedBytes: UInt64
+    let goroutines: Int32
+    let activeConnections: Int32
 }
 
 // 句柄只由 Go 注册表管理；接口可跨线程调用，停止时在 Go 中唤醒等待者。
@@ -43,7 +59,8 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
     init(configuration: Data, directory: URL, outboundInterface: String,
          resources: [SnapshotResource] = [], resourceLocations: [SnapshotResourceLocation] = [],
          localProxy: Bool = false, requestedProxyPort: Int = 0, allowLAN: Bool = false,
-         progress: @escaping (TunnelStartupTrace.Stage) -> Void = { _ in }) throws {
+         progress: @escaping (TunnelStartupTrace.Stage) -> Void = { _ in },
+         trace: @escaping (String) -> Void = { _ in }) throws {
         guard !configuration.isEmpty, configuration.count <= SnapshotReader.maximumSize else { throw PacketRuntimeError.invalidConfiguration }
         let required = RuntimeResourceStager.requiredFilenames(in: configuration)
         let memoryGeo = resources.contains { required.contains($0.filename) }
@@ -54,8 +71,9 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
         do {
             if memoryGeo { try RuntimeResourceStager.stage(resources, in: workspace, allowedFilenames: required) }
             if locatedGeo { try RuntimeResourceStager.stage(resourceLocations, in: workspace, allowedFilenames: required) }
+            if memoryGeo || locatedGeo { trace("stage_copy_done") }
             // Go 只在本次同步调用期间使用回调，不跨越句柄生命周期。
-            let observer = Unmanaged.passRetained(StartupObserver(progress))
+            let observer = Unmanaged.passRetained(StartupObserver(progress, trace: trace))
             defer { observer.release() }
             var identifier: UInt64 = 0
             var port: Int32 = 0
@@ -68,10 +86,13 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
                     }
                     #endif
                     return outboundInterface.withCString { interface in
-                        VeluneRuntimeStartObserved(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
+                        VeluneRuntimeStartTraced(bytes.baseAddress!.assumingMemoryBound(to: CChar.self),
                             Int32(bytes.count), path, interface, &identifier, { pointer, step in
                                 guard let pointer else { return }
                                 Unmanaged<StartupObserver>.fromOpaque(pointer).takeUnretainedValue().update(step)
+                            }, { pointer, message in
+                                guard let pointer, let message else { return }
+                                Unmanaged<StartupObserver>.fromOpaque(pointer).takeUnretainedValue().trace(String(cString: message))
                             }, observer.toOpaque())
                     }
                 }
@@ -146,6 +167,40 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
     }
 
     var dnsReady: Bool { VeluneRuntimeDNSReady(handle) == 1 }
+
+    var ipv6Enabled: Bool { VeluneRuntimeIPv6Enabled(handle) == 1 }
+
+    /// 读取脱敏的网络诊断计数（如 tcpW/udpW/dnsW/rej/to/rst/nr/tls/res/dd/od），全部为零时返回 nil。
+    func networkDiagnosticSummary() -> String? {
+        var buffer = [CChar](repeating: 0, count: 128)
+        let capacity = Int32(buffer.count)
+        let length = VeluneRuntimeNetworkDiag(handle, &buffer, capacity)
+        guard length > 0 else { return nil }
+        return buffer.withUnsafeBufferPointer { ptr in
+            guard let base = ptr.baseAddress else { return nil }
+            let raw = Data(bytes: base, count: min(Int(length), buffer.count - 1))
+            let text = String(decoding: raw, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
+    }
+
+    func memoryStats() -> RuntimeMemorySnapshot? {
+        var alloc: UInt64 = 0
+        var inuse: UInt64 = 0
+        var unreleased: UInt64 = 0
+        var goroutines: Int32 = 0
+        var connections: Int32 = 0
+        guard VeluneRuntimeMemoryStats(handle, &alloc, &inuse, &unreleased, &goroutines, &connections) == 0 else {
+            return nil
+        }
+        return RuntimeMemorySnapshot(
+            heapAllocBytes: alloc,
+            heapInuseBytes: inuse,
+            heapUnreleasedBytes: unreleased,
+            goroutines: goroutines,
+            activeConnections: connections
+        )
+    }
 
     func stop() {
         _ = VeluneRuntimeStop(handle)

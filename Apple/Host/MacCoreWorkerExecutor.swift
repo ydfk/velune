@@ -37,9 +37,13 @@ struct MacCoreWorkerExecutor: CoreOperationExecuting {
         return output
     }
 
-    func compileResources(content: Data, workspace: URL, target: RuntimeTarget) async throws -> (yaml: Data, report: AdaptationReport?) {
-        guard let workerURL else { return try await fallback.compileResources(content: content, workspace: workspace, target: target) }
-        let (code, output) = try await run(workerURL, arguments: ["compile-resources", workspace.path, target.rawValue], input: content)
+    func compileResources(content: Data, workspace: URL, target: RuntimeTarget, optionsJSON: Data? = nil) async throws -> (yaml: Data, report: AdaptationReport?) {
+        guard let workerURL else { return try await fallback.compileResources(content: content, workspace: workspace, target: target, optionsJSON: optionsJSON) }
+        var args = ["compile-resources", workspace.path, target.rawValue]
+        if let optionsJSON, !optionsJSON.isEmpty {
+            args.append(optionsJSON.base64EncodedString())
+        }
+        let (code, output) = try await run(workerURL, arguments: args, input: content)
         guard code == 0, let envelope = try? JSONDecoder().decode(CompileEnvelope.self, from: output) else {
             throw CoreProfileValidationError.invalidConfiguration
         }

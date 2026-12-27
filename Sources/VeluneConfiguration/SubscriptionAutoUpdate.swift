@@ -28,6 +28,9 @@ public struct SubscriptionUpdatePolicy: Codable, Equatable, Sendable {
     public var serverIntervalHours: Int?
     public var trigger: SubscriptionUpdateTrigger
     public var lastFailedAt: Date?
+    public var lastCheckedAt: Date?
+    /// 脱敏后的最近自动检查结果代码：仅限 "updated" / "notModified" / "failed"。
+    public var lastOutcome: String?
 
     public init(
         enabled: Bool = true,
@@ -35,7 +38,9 @@ public struct SubscriptionUpdatePolicy: Codable, Equatable, Sendable {
         preferServerInterval: Bool = true,
         serverIntervalHours: Int? = nil,
         trigger: SubscriptionUpdateTrigger = .onAppActiveAndConnect,
-        lastFailedAt: Date? = nil
+        lastFailedAt: Date? = nil,
+        lastCheckedAt: Date? = nil,
+        lastOutcome: String? = nil
     ) {
         self.enabled = enabled
         self.intervalMinutes = min(max(intervalMinutes, Self.minimumMinutes), Self.maximumMinutes)
@@ -43,6 +48,8 @@ public struct SubscriptionUpdatePolicy: Codable, Equatable, Sendable {
         self.serverIntervalHours = serverIntervalHours.map { min(max($0, 1), 8760) }
         self.trigger = trigger
         self.lastFailedAt = lastFailedAt
+        self.lastCheckedAt = lastCheckedAt
+        self.lastOutcome = lastOutcome
     }
 
     public var clampedIntervalMinutes: Int {
@@ -72,6 +79,34 @@ public struct SubscriptionUpdatePolicy: Codable, Equatable, Sendable {
     public func nextUpdateDate(lastUpdatedAt: Date) -> Date? {
         guard enabled, trigger != .manualOnly else { return nil }
         return lastUpdatedAt.addingTimeInterval(effectiveIntervalSeconds)
+    }
+
+    /// 用户手动指定更新周期时同步关闭服务端周期优先，避免响应头静默覆盖用户选择。
+    public func applyingManualInterval(_ minutes: Int) -> SubscriptionUpdatePolicy {
+        var copy = self
+        copy.intervalMinutes = min(max(minutes, Self.minimumMinutes), Self.maximumMinutes)
+        copy.preferServerInterval = false
+        return copy
+    }
+
+    public var effectiveIntervalDescription: String {
+        if preferServerInterval, let serverHours = serverIntervalHours, serverHours >= 1 {
+            return "遵循订阅返回周期：每 \(min(serverHours, 8760)) 小时"
+        }
+        let minutes = clampedIntervalMinutes
+        if let preset = Self.presetIntervals.first(where: { $0.minutes == minutes }) {
+            return preset.title
+        }
+        return "每 \(minutes) 分钟"
+    }
+
+    public var lastOutcomeTitle: String? {
+        switch lastOutcome {
+        case "updated": return "已更新"
+        case "notModified": return "无变更"
+        case "failed": return "检查失败，稍后重试"
+        default: return nil
+        }
     }
 
     public static let presetIntervals: [(minutes: Int, title: String)] = [
@@ -137,6 +172,26 @@ public actor SubscriptionUpdateScheduleStore {
         current.lastFailedAt = nil
         map[id] = current
         try persist(map)
+    }
+
+    /// 记录一次脱敏的自动检查时间与结果代码；失败写入冷却时间，成功或无变更清空冷却。
+    public func recordCheckOutcome(_ outcome: String, at date: Date = Date(), for id: UUID) throws {
+        let normalizedOutcome: String
+        switch outcome {
+        case "updated", "notModified", "failed":
+            normalizedOutcome = outcome
+        default:
+            return
+        }
+        var current = policy(for: id)
+        current.lastCheckedAt = date
+        current.lastOutcome = normalizedOutcome
+        if normalizedOutcome == "failed" {
+            current.lastFailedAt = date
+        } else {
+            current.lastFailedAt = nil
+        }
+        try setPolicy(current, for: id)
     }
 
     public func prune(validProfileIDs: Set<UUID>) throws {

@@ -32,7 +32,7 @@ func validateStagedResourcePath(directory string, request ResourceRequest) (stri
 	return path, info, nil
 }
 
-// stageAndHashGeoFile 使用固定 64 KiB 缓冲流式复制 Geo 资源并计算 SHA-256，避免将整份数据库读入 Go 堆。
+// stageAndHashGeoFile 使用固定 64 KiB 缓冲流式校验 Geo/规则资源 SHA-256，优先同卷硬链接零拷贝落地，跨卷时回退流式复制。
 func stageAndHashGeoFile(directory string, request ResourceRequest, targetPath string) (int, string, error) {
 	path, info, err := validateStagedResourcePath(directory, request)
 	if err != nil {
@@ -48,6 +48,47 @@ func stageAndHashGeoFile(directory string, request ResourceRequest, targetPath s
 		return 0, "", ErrResource
 	}
 
+	hasher := sha256.New()
+	buffer := make([]byte, geoStreamBufferSize)
+	total := int64(0)
+	for {
+		n, readErr := source.Read(buffer)
+		if n > 0 {
+			total += int64(n)
+			if total > opened.Size() {
+				return 0, "", ErrResource
+			}
+			_, _ = hasher.Write(buffer[:n])
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return 0, "", ErrResource
+		}
+	}
+	if total != opened.Size() {
+		return 0, "", ErrResource
+	}
+	afterStat, err := source.Stat()
+	if err != nil || afterStat.Size() != opened.Size() || !afterStat.ModTime().Equal(opened.ModTime()) {
+		return 0, "", ErrResource
+	}
+	digestHex := hex.EncodeToString(hasher.Sum(nil))
+
+	// 同卷硬链接零拷贝落地并校验目标 inode 与已验证句柄一致，且不修改源 inode 权限。
+	if err := os.Link(path, targetPath); err == nil {
+		linkedInfo, statErr := os.Lstat(targetPath)
+		if statErr != nil || !linkedInfo.Mode().IsRegular() || !os.SameFile(opened, linkedInfo) {
+			_ = os.Remove(targetPath)
+			return 0, "", ErrResource
+		}
+		return int(total), digestHex, nil
+	}
+
+	if _, err := source.Seek(0, io.SeekStart); err != nil {
+		return 0, "", ErrResource
+	}
 	targetDir := filepath.Dir(targetPath)
 	tmpFile, err := os.CreateTemp(targetDir, ".geo-stage-*")
 	if err != nil {
@@ -62,17 +103,16 @@ func stageAndHashGeoFile(directory string, request ResourceRequest, targetPath s
 		}
 	}()
 
-	hasher := sha256.New()
-	buffer := make([]byte, geoStreamBufferSize)
-	total := int64(0)
+	copyHasher := sha256.New()
+	copied := int64(0)
 	for {
 		n, readErr := source.Read(buffer)
 		if n > 0 {
-			total += int64(n)
-			if total > opened.Size() {
+			copied += int64(n)
+			if copied > opened.Size() {
 				return 0, "", ErrResource
 			}
-			_, _ = hasher.Write(buffer[:n])
+			_, _ = copyHasher.Write(buffer[:n])
 			if _, writeErr := tmpFile.Write(buffer[:n]); writeErr != nil {
 				return 0, "", ErrResource
 			}
@@ -84,7 +124,7 @@ func stageAndHashGeoFile(directory string, request ResourceRequest, targetPath s
 			return 0, "", ErrResource
 		}
 	}
-	if total != opened.Size() {
+	if copied != opened.Size() || hex.EncodeToString(copyHasher.Sum(nil)) != digestHex {
 		return 0, "", ErrResource
 	}
 	if err := tmpFile.Close(); err != nil {
@@ -97,7 +137,7 @@ func stageAndHashGeoFile(directory string, request ResourceRequest, targetPath s
 		return 0, "", ErrResource
 	}
 	committed = true
-	return int(total), hex.EncodeToString(hasher.Sum(nil)), nil
+	return int(copied), digestHex, nil
 }
 
 // hashStagedGeoFile 流式计算已暂存 Geo 资源的大小与 SHA-256，不把数据库载入 Go 堆。

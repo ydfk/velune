@@ -6,6 +6,9 @@ struct VeluneOverviewView: View {
     @State private var sample: ActivitySample?
     @State private var readFailed = false
     @State private var copiedDiagnostics = false
+    @State private var runtimeViewer: YAMLPreviewPayload?
+    @State private var loadingRuntimeYAML = false
+    @State private var runtimeYAMLError: String?
 
     private var firstRun: Bool { model.profiles.isEmpty && model.nodes.session == nil && !model.tunnel.canDisconnect }
     private var liveID: UUID? {
@@ -60,6 +63,35 @@ struct VeluneOverviewView: View {
                                 .padding(.horizontal, 4)
                         }
                         RunningLibraryNotice(state: model.runningLibraryState)
+
+                        if model.iosUpdater.shouldShowOverviewBanner, let release = model.iosUpdater.availableRelease {
+                            HStack(spacing: 10) {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .foregroundStyle(Color("VeluneAccent"))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("发现 iOS 新版本 \(release.versionLabel)")
+                                        .font(.subheadline.weight(.medium))
+                                    Text("前往 GitHub Releases 下载未签名 IPA。")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 4)
+                                Link("查看", destination: release.htmlURL)
+                                    .font(.subheadline.weight(.semibold))
+                                    .buttonStyle(.bordered)
+                                Button {
+                                    model.iosUpdater.dismissBanner()
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("忽略本次更新提示")
+                            }
+                            .padding(.vertical, 12)
+                            .panelStyle()
+                        }
                     }
                     .frame(maxWidth: 960)
                     .padding(.horizontal, wide ? 24 : 16)
@@ -77,6 +109,9 @@ struct VeluneOverviewView: View {
                         .accessibilityIdentifier("import-profile")
                 }
             }
+        }
+        .sheet(item: $runtimeViewer) { payload in
+            YAMLViewerSheet(title: payload.title, notice: payload.notice, content: payload.content)
         }
         .task(id: liveID) {
             sample = nil
@@ -126,6 +161,24 @@ struct VeluneOverviewView: View {
             .panelStyle()
         }
         #endif
+
+        if model.coreSettingsDirtyForActiveSession && model.tunnel.canDisconnect {
+            HStack(spacing: 10) {
+                Label("核心设置已更改，重新连接后生效", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.orange)
+                Spacer(minLength: 6)
+                Button("重新连接") {
+                    Task { await model.reconnectToApplyCoreSettings() }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color("VeluneAccent"))
+                .controlSize(.small)
+                .disabled(!model.canToggleTunnel)
+            }
+            .padding(.vertical, 10)
+            .panelStyle()
+        }
 
         if let message = model.tunnelFailureMessage {
             let detail = model.activeFailureDetail
@@ -188,14 +241,80 @@ struct VeluneOverviewView: View {
                 PanelRow("活跃连接", symbol: "arrow.left.arrow.right", value: sample?.count.formatted())
             }.accessibilityIdentifier("active-connections-link")
             Divider()
-            NavigationLink {
-                RuleBrowserView(driver: model.controlDriver, report: model.nodes.session, simulationNotice: model.ruleSimulationNotice)
+            Button {
+                Task { await openRuntimeYAML() }
             } label: {
-                PanelRow("运行规则", symbol: "list.bullet.rectangle")
-            }.accessibilityIdentifier("runtime-rules-link")
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(.tint)
+                        .frame(width: 22, alignment: .center)
+                        .accessibilityHidden(true)
+                    Text("当前运行配置")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if loadingRuntimeYAML {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.vertical, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .disabled(loadingRuntimeYAML || (model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
+            .accessibilityIdentifier("overview-runtime-yaml")
+            Divider()
+            NavigationLink {
+                CoreSettingsView(model: model)
+            } label: {
+                PanelRow(
+                    "核心设置",
+                    symbol: "slider.horizontal.3",
+                    value: model.coreSettingsDirtyForActiveSession && model.tunnel.canDisconnect
+                        ? "待重连生效"
+                        : model.coreSettings.summaryText
+                )
+            }
+            .accessibilityIdentifier("overview-core-settings-link")
+            if let runtimeYAMLError {
+                Text(runtimeYAMLError)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 8)
+            }
+            // 按当前产品需求暂时屏蔽「运行规则」入口，保留底层规则浏览页面与控制器以便后续恢复。
+            if Self.runtimeRulesEntryEnabled {
+                Divider()
+                NavigationLink {
+                    RuleBrowserView(driver: model.controlDriver, report: model.nodes.session, simulationNotice: model.ruleSimulationNotice)
+                } label: {
+                    PanelRow("运行规则", symbol: "list.bullet.rectangle")
+                }.accessibilityIdentifier("runtime-rules-link")
+            }
         }
         .panelStyle()
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static let runtimeRulesEntryEnabled = false
+
+    private func openRuntimeYAML() async {
+        guard let targetID = model.tunnel.activeIdentity?.profileID ?? model.selectedID else {
+            runtimeYAMLError = "请先选择一份配置。"
+            return
+        }
+        loadingRuntimeYAML = true
+        runtimeYAMLError = nil
+        defer { loadingRuntimeYAML = false }
+        switch await model.loadRuntimeYAML(for: targetID) {
+        case .loaded(let text, let title, let notice):
+            runtimeViewer = YAMLPreviewPayload(title: title, notice: notice, content: text)
+        case .unavailable(let message):
+            runtimeYAMLError = message
+        }
     }
 
     private func metric(_ name: String, _ symbol: String, _ rate: Int64?) -> some View {
@@ -264,6 +383,7 @@ struct MacAccessPicker: View {
     @Bindable var model: VeluneAppModel
 
     var body: some View {
+        let availableModes: [MacAccessMode] = MacProxyDriver.isTunnelExtensionEmbedded ? MacAccessMode.allCases : [.system]
         Picker("接入方式", selection: Binding(get: { model.macDriver.mode }, set: { value in
             guard !model.tunnel.canDisconnect else { return }
             model.macDriver.mode = value
@@ -272,9 +392,9 @@ struct MacAccessPicker: View {
                 await model.refreshSelectedReadiness()
             }
         })) {
-            ForEach(MacAccessMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            ForEach(availableModes, id: \.self) { Text($0.rawValue).tag($0) }
         }
-        .disabled(model.tunnel.canDisconnect || model.tunnel.phase == .disconnecting)
+        .disabled(model.tunnel.canDisconnect || model.tunnel.phase == .disconnecting || availableModes.count == 1)
     }
 }
 #endif

@@ -295,7 +295,11 @@ struct ImportProfileView: View {
                     fallbackToDeferredOnResourceError: !allowDeferred
                 )
                 var policy = model.subscriptionPolicy(for: profile.id)
-                policy.intervalMinutes = chosenIntervalMinutes
+                if chosenIntervalMinutes != SubscriptionUpdatePolicy.defaultMinutes {
+                    policy = policy.applyingManualInterval(chosenIntervalMinutes)
+                } else {
+                    policy.intervalMinutes = chosenIntervalMinutes
+                }
                 await model.updateSubscriptionPolicy(policy, for: profile.id)
             case 1:
                 guard let selectedFile else { throw ProfileLibraryError.fileUnavailable }

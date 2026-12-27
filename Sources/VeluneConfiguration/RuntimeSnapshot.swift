@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 public enum SnapshotError: Error, Equatable {
@@ -194,28 +195,86 @@ public enum SnapshotReader {
     }
 
     fileprivate static func verifyResource(_ url: URL, manifest: SnapshotResourceManifest) throws {
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw SnapshotError.invalidManifest }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
+        // 使用 POSIX 流式读取与复用 64 KiB 缓冲校验 SHA-256，避免 FileHandle.read(upToCount:)
+        // 在 Swift Concurrency 协作线程中堆积大量未排空的 ObjC autoreleased NSData（曾导致 24+ MiB 泄漏）。
+        let descriptor = url.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW) }
+        guard descriptor >= 0 else {
+            if errno == ELOOP { throw SnapshotError.invalidManifest }
+            throw SnapshotError.invalidManifest
+        }
+        defer { Darwin.close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+            throw SnapshotError.invalidManifest
+        }
+        guard info.st_size == off_t(manifest.byteCount) else {
+            throw SnapshotError.contentMismatch
+        }
         var hash = SHA256()
-        var count = 0
-        while let block = try file.read(upToCount: 65536), !block.isEmpty {
-            guard block.count <= manifest.byteCount - count else { throw SnapshotError.contentMismatch }
-            count += block.count
-            hash.update(data: block)
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        var total = 0
+        while true {
+            let bytesRead = buffer.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                while true {
+                    let result = Darwin.read(descriptor, base, raw.count)
+                    if result < 0 && errno == EINTR { continue }
+                    return result
+                }
+            }
+            if bytesRead < 0 { throw SnapshotError.contentMismatch }
+            if bytesRead == 0 { break }
+            guard bytesRead <= manifest.byteCount - total else { throw SnapshotError.contentMismatch }
+            buffer.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                hash.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: bytesRead))
+            }
+            total += bytesRead
         }
         let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
-        guard count == manifest.byteCount, digest == manifest.digest else { throw SnapshotError.contentMismatch }
+        guard total == manifest.byteCount, digest == manifest.digest else { throw SnapshotError.contentMismatch }
     }
 
     private static func limitedRead(_ url: URL, maximum: Int) throws -> Data {
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw SnapshotError.invalidManifest }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        let content = try file.read(upToCount: maximum + 1) ?? Data()
-        guard content.count <= maximum else { throw SnapshotError.oversizedContent }
+        let descriptor = url.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW) }
+        guard descriptor >= 0 else {
+            if errno == ELOOP { throw SnapshotError.invalidManifest }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        defer { Darwin.close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+            throw SnapshotError.invalidManifest
+        }
+        guard info.st_size >= 0, info.st_size <= off_t(maximum) else {
+            throw SnapshotError.oversizedContent
+        }
+        let expected = Int(info.st_size)
+        if expected == 0 { return Data() }
+        var content = Data()
+        content.reserveCapacity(expected)
+        var buffer = [UInt8](repeating: 0, count: min(65536, expected))
+        while true {
+            let bytesRead = buffer.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                while true {
+                    let result = Darwin.read(descriptor, base, raw.count)
+                    if result < 0 && errno == EINTR { continue }
+                    return result
+                }
+            }
+            if bytesRead < 0 {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            }
+            if bytesRead == 0 { break }
+            guard bytesRead <= maximum - content.count else { throw SnapshotError.oversizedContent }
+            buffer.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                content.append(base.assumingMemoryBound(to: UInt8.self), count: bytesRead)
+            }
+        }
         return content
     }
 }

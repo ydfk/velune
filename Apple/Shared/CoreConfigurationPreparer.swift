@@ -345,6 +345,7 @@ actor CoreConfigurationPreparer {
         _ content: Data,
         localResources: [String: Data] = [:],
         target: RuntimeTarget = .appleTunnel,
+        coreSettings: CoreSettings = CoreSettingsStore.load(),
         progress: (@Sendable (PreparationProgress) -> Void)? = nil
     ) async throws -> PreparedConfiguration {
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw CoreProfileValidationError.invalidConfiguration }
@@ -361,8 +362,20 @@ actor CoreConfigurationPreparer {
         var downloaded: [String: CoreResourcePlan.Request] = [:]
         var fetchedPayloadCache: [FetchCacheKey: Data] = [:]
         var total = 0
+        let preferLocalGeo = !UserDefaults.standard.bool(forKey: "velune.geo.preferSubscriptionURL")
+        let canUpgradeGeoIPToMMDB: Bool
+        if target == .appleTunnel && preferLocalGeo,
+           let mmdb = await geoBaseline.fallbackAsset(for: "mmdb"),
+           !mmdb.isEmpty, mmdb.count <= SnapshotResources.maximumFileSize {
+            canUpgradeGeoIPToMMDB = true
+        } else {
+            canUpgradeGeoIPToMMDB = false
+        }
 
         for phase in 0..<2 {
+            if canUpgradeGeoIPToMMDB {
+                requests = Self.rewritingGeoIPToMMDBIfNeeded(requests)
+            }
             let pending = try requests.filter { request in
                 if let previous = downloaded[request.filename] {
                     guard previous == request else { throw ResourcePreparationError.invalidResource }
@@ -431,8 +444,31 @@ actor CoreConfigurationPreparer {
         }
         try Task.checkCancellation()
         progress?(.compiling)
-        let compiled = try await executor.compileResources(content: content, workspace: workspace, target: target)
+        let compiled = try await executor.compileResources(
+            content: content,
+            workspace: workspace,
+            target: target,
+            optionsJSON: coreSettings.compilerOptionsJSON
+        )
         try Task.checkCancellation()
+        // 编译期可能将大型 YAML/Text 规则集原地预编译为紧凑 .mrs 文件，重新同步落盘字节以保证清单哈希一致。
+        var syncedResources: [SnapshotResource] = []
+        syncedResources.reserveCapacity(resources.count)
+        var syncedTotal = 0
+        for item in resources {
+            let diskURL = resourceDirectory.appendingPathComponent(item.filename)
+            let updatedData = (try? Data(contentsOf: diskURL)) ?? item.content
+            let itemMax = downloaded[item.filename]?.maximumSize ?? SnapshotResources.maximumFileSize
+            guard !updatedData.isEmpty,
+                  updatedData.count <= itemMax,
+                  updatedData.count <= SnapshotResources.maximumTotalSize - syncedTotal else {
+                throw ResourcePreparationError.limitExceeded
+            }
+            syncedTotal += updatedData.count
+            syncedResources.append(SnapshotResource(filename: item.filename, content: updatedData))
+        }
+        resources = syncedResources
+        total = syncedTotal
         progress?(.validating)
         let enrichedReport = compiled.report ?? AdaptationReport(
             target: target,
@@ -648,6 +684,33 @@ actor CoreConfigurationPreparer {
                 resourceTimeout: resourceTimeout
             )
         }
+    }
+
+    private static func rewritingGeoIPToMMDBIfNeeded(_ requests: [CoreResourcePlan.Request]) -> [CoreResourcePlan.Request] {
+        let mmdbFilename = SnapshotReader.digest(Data("geodata\0mmdb".utf8)) + ".dat"
+        let defaultMMDBSource = "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb"
+        var result: [CoreResourcePlan.Request] = []
+        var seenFilenames = Set<String>()
+        for request in requests {
+            let mapped: CoreResourcePlan.Request
+            if request.kind == "geodata", request.name == "geoip", request.type == "http" {
+                mapped = CoreResourcePlan.Request(
+                    filename: mmdbFilename,
+                    kind: "geodata",
+                    name: "mmdb",
+                    type: "http",
+                    source: defaultMMDBSource,
+                    headers: [:],
+                    maximumSize: SnapshotResources.maximumFileSize
+                )
+            } else {
+                mapped = request
+            }
+            if seenFilenames.insert(mapped.filename).inserted {
+                result.append(mapped)
+            }
+        }
+        return result
     }
 
     private static func decodePlan(_ data: Data) throws -> CoreResourcePlan {

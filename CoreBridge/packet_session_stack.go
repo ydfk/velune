@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/component/resolver"
@@ -19,6 +20,7 @@ type packetSessionStackHandler struct {
 	*sing_tun.ListenerHandler
 	session  *tunnel.PacketSession
 	dnsSlots chan struct{}
+	dnsDrops *atomic.Int64
 }
 
 func (h *packetSessionStackHandler) PrepareConnection(network string, source, destination M.Socksaddr, route tun.DirectRouteContext, timeout time.Duration) (tun.DirectRouteDestination, error) {
@@ -55,6 +57,9 @@ func (h *packetSessionStackHandler) NewPacket(_ context.Context, key netip.AddrP
 	select {
 	case h.dnsSlots <- struct{}{}:
 	default:
+		if h.dnsDrops != nil {
+			h.dnsDrops.Add(1)
+		}
 		buffer.Release()
 		done()
 		return

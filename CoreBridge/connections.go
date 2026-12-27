@@ -90,28 +90,63 @@ func (r *Runtime) connections(request ControlRequest) ControlReply {
 	page := &ConnectionPage{Items: []ConnectionSummary{}}
 	candidates := []ConnectionSummary{}
 	limit := controlLimit(request)
-	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
-		page.ActiveTotal++
-		info := tracker.Info()
-		if info == nil || info.Metadata == nil {
+	if request.Query == "" {
+		// 无搜索词快速路径（如概览页每 2 秒流量采样）：仅比较 UUID 挑出前 limit+1 条后再构造摘要字符串，
+		// 避免在 50 MiB 扩展内对数百条活跃连接重复格式化与拼接字符串。
+		type rankedTracker struct {
+			id   string
+			info *statistic.TrackerInfo
+		}
+		best := make([]rankedTracker, 0, limit+2)
+		statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
+			page.ActiveTotal++
+			info := tracker.Info()
+			if info == nil || info.Metadata == nil {
+				return true
+			}
+			page.Total++
+			id := info.UUID.String()
+			if id <= request.ConnectionCursor {
+				return true
+			}
+			if len(best) == limit+1 && id >= best[limit].id {
+				return true
+			}
+			best = append(best, rankedTracker{id: id, info: info})
+			sort.Slice(best, func(i, j int) bool { return best[i].id < best[j].id })
+			if len(best) > limit+1 {
+				best = best[:limit+1]
+			}
 			return true
+		})
+		candidates = make([]ConnectionSummary, 0, len(best))
+		for _, item := range best {
+			candidates = append(candidates, connectionSummary(item.info))
 		}
-		value := connectionSummary(info)
-		searchable := value.Destination + " " + value.Source + " " + value.Rule + " " + value.RulePayload + " " + strings.Join(value.Chains, " ")
-		if !matchesControlQuery(searchable, request.Query) {
+	} else {
+		statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
+			page.ActiveTotal++
+			info := tracker.Info()
+			if info == nil || info.Metadata == nil {
+				return true
+			}
+			value := connectionSummary(info)
+			searchable := value.Destination + " " + value.Source + " " + value.Rule + " " + value.RulePayload + " " + strings.Join(value.Chains, " ")
+			if !matchesControlQuery(searchable, request.Query) {
+				return true
+			}
+			page.Total++
+			if value.ID <= request.ConnectionCursor {
+				return true
+			}
+			candidates = append(candidates, value)
+			sort.Slice(candidates, func(i, j int) bool { return candidates[i].ID < candidates[j].ID })
+			if len(candidates) > limit+1 {
+				candidates = candidates[:limit+1]
+			}
 			return true
-		}
-		page.Total++
-		if value.ID <= request.ConnectionCursor {
-			return true
-		}
-		candidates = append(candidates, value)
-		sort.Slice(candidates, func(i, j int) bool { return candidates[i].ID < candidates[j].ID })
-		if len(candidates) > limit+1 {
-			candidates = candidates[:limit+1]
-		}
-		return true
-	})
+		})
+	}
 	bytesUsed := 0
 	for _, value := range candidates {
 		encoded, _ := json.Marshal(value)

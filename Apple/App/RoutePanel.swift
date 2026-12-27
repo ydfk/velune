@@ -89,22 +89,10 @@ struct RoutePanel: View {
                 } else {
                     browse
                 }
-                Divider()
-                Picker("预选分流模式", selection: Binding(get: { mode }, set: { value in
-                    Task { await selection.queueMode(value) }
-                })) {
-                    ForEach(ProxyMode.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(.vertical, 12)
-                .disabled(!ready || !selection.canQueue || model.isBusy)
-                .accessibilityIdentifier("preselect-mode")
-                if selection.stale {
-                    Text("配置已更新，请到节点页清除旧预选。").font(.footnote).foregroundStyle(.secondary).padding(.bottom, 10)
-                } else if let failure = selection.failure {
-                    Text(failure).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 10)
-                }
+                offlineModePicker(prepared: prepared, fallbackMode: ProxyMode(rawValue: catalog.mode) ?? .rule)
+            } else if let prepared {
+                browse
+                offlineModePicker(prepared: prepared, fallbackMode: .rule)
             } else if model.offlineCatalog.loading {
                 ProgressView("正在读取节点目录").padding(.vertical, 14)
             } else {
@@ -114,6 +102,31 @@ struct RoutePanel: View {
         .panelStyle()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func offlineModePicker(prepared: PreparedProfile, fallbackMode: ProxyMode) -> some View {
+        let selection = model.preselection
+        let ready = selection.profileID == prepared.snapshot.profileID && !selection.stale
+        let queuedMode = ready ? selection.pending?.mode : nil
+        let lastMode = ready ? selection.preferences?.mode : nil
+        let mode = queuedMode ?? lastMode ?? fallbackMode
+        Divider()
+        Picker("预选分流模式", selection: Binding(get: { mode }, set: { value in
+            Task { await selection.queueMode(value) }
+        })) {
+            ForEach(ProxyMode.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.vertical, 12)
+        .disabled(!ready || !selection.canQueue || model.isBusy)
+        .accessibilityIdentifier("preselect-mode")
+        if selection.stale {
+            Text("配置已更新，请到节点页清除旧预选。").font(.footnote).foregroundStyle(.secondary).padding(.bottom, 10)
+        } else if let failure = selection.failure {
+            Text(failure).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 10)
+        }
     }
 
     private func primary<Item>(_ groups: [Item], global: Bool, name: KeyPath<Item, String>, manual: KeyPath<Item, Bool>) -> Item? {

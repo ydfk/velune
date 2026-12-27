@@ -16,6 +16,7 @@ private struct PreparedEntry: Codable {
     let target: RuntimeTarget?
     let adapterVersion: Int?
     let coreVersion: String?
+    let coreSettingsDigest: String?
     let adaptationReportDigest: String?
 }
 
@@ -88,6 +89,7 @@ public actor PreparedProfileCache {
         source: Data,
         localAttachmentRevisionID: UUID? = nil,
         target: RuntimeTarget = .appleTunnel,
+        coreSettingsDigest: String = CoreSettings.default.digest,
         now: Date = Date(),
         maxFreshAge: TimeInterval = 3600
     ) -> RuntimeBuildLoadResult {
@@ -107,7 +109,13 @@ public actor PreparedProfileCache {
             if let entryTarget = entry.target, entryTarget != target {
                 return .versionMismatch
             }
+            if let entryAdapter = entry.adapterVersion, entryAdapter != AdaptationReport.currentAdapterVersion {
+                return .versionMismatch
+            }
             if let entryCore = entry.coreVersion, entryCore != AdaptationReport.currentCoreVersion {
+                return .versionMismatch
+            }
+            if (entry.coreSettingsDigest ?? CoreSettings.default.digest) != coreSettingsDigest {
                 return .versionMismatch
             }
             let directory = object(entry.entryID)
@@ -163,6 +171,7 @@ public actor PreparedProfileCache {
                      resources: [SnapshotResource], catalog: OfflineNodeCatalog?,
                      catalogAvailability: CatalogAvailability, preparedAt: Date = Date(), localAttachmentRevisionID: UUID? = nil,
                      target: RuntimeTarget = .appleTunnel, adaptationReport: AdaptationReport? = nil,
+                     coreSettingsDigest: String = CoreSettings.default.digest,
                      validatePublication: (@Sendable () async throws -> Void)? = nil) async throws -> PreparedProfile {
         guard pending.count < 2 else { throw PreparationCacheError.busy }
         guard !source.isEmpty, source.count <= SnapshotReader.maximumSize,
@@ -182,6 +191,7 @@ public actor PreparedProfileCache {
             target: target,
             adapterVersion: adaptationReport?.adapterVersion ?? AdaptationReport.currentAdapterVersion,
             coreVersion: adaptationReport?.coreVersion ?? AdaptationReport.currentCoreVersion,
+            coreSettingsDigest: coreSettingsDigest,
             compiledYAMLDigest: SnapshotReader.digest(yaml),
             resourceManifestDigest: RuntimeVersionKey.resourceManifestDigest(for: resources)
         )
@@ -228,6 +238,7 @@ public actor PreparedProfileCache {
             target: schemaVersion == 3 ? target : nil,
             adapterVersion: schemaVersion == 3 ? (adaptationReport?.adapterVersion ?? AdaptationReport.currentAdapterVersion) : nil,
             coreVersion: schemaVersion == 3 ? (adaptationReport?.coreVersion ?? AdaptationReport.currentCoreVersion) : nil,
+            coreSettingsDigest: coreSettingsDigest,
             adaptationReportDigest: reportContent.map(SnapshotReader.digest)
         )
         let targetPointer = (target == .appleTunnel && adaptationReport == nil)
@@ -294,6 +305,7 @@ public actor PreparedProfileCache {
             target: entry.target,
             adapterVersion: entry.adapterVersion,
             coreVersion: entry.coreVersion,
+            coreSettingsDigest: entry.coreSettingsDigest,
             adaptationReportDigest: entry.adaptationReportDigest
         )
         try publish(try JSONEncoder().encode(updated), destination: file)

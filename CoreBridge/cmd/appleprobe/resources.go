@@ -75,17 +75,40 @@ func VeluneCompileResourcesForTarget(
 	output *C.char, capacity C.int32_t,
 	reportOutput *C.char, reportCapacity C.int32_t, reportLength *C.int32_t,
 ) C.int32_t {
+	return VeluneCompileResourcesWithOptions(
+		content, length, directory, target,
+		nil, 0,
+		output, capacity,
+		reportOutput, reportCapacity, reportLength,
+	)
+}
+
+//export VeluneCompileResourcesWithOptions
+func VeluneCompileResourcesWithOptions(
+	content *C.char, length C.int32_t, directory *C.char, target *C.char,
+	optionsJSON *C.char, optionsLength C.int32_t,
+	output *C.char, capacity C.int32_t,
+	reportOutput *C.char, reportCapacity C.int32_t, reportLength *C.int32_t,
+) C.int32_t {
 	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil || capacity < 1 || capacity > bridge.MaxConfigurationSize {
+		return -1
+	}
+	if optionsLength < 0 || optionsLength > 64*1024 {
 		return -1
 	}
 	targetName := bridge.TargetAppleTunnel
 	if target != nil {
 		targetName = C.GoString(target)
 	}
-	compiled, report, err := bridge.CompileResourceConfigurationForTarget(
+	var opts []byte
+	if optionsJSON != nil && optionsLength > 0 {
+		opts = C.GoBytes(unsafe.Pointer(optionsJSON), C.int(optionsLength))
+	}
+	compiled, report, err := bridge.CompileResourceConfigurationWithOptions(
 		C.GoBytes(unsafe.Pointer(content), C.int(length)),
 		C.GoString(directory),
 		targetName,
+		opts,
 	)
 	if err != nil {
 		return resourceFailure(err)

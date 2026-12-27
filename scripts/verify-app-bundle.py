@@ -11,7 +11,7 @@ def read_plist(path):
     with path.open("rb") as stream:
         return plistlib.load(stream)
 
-def check(bundle, platform):
+def check(bundle, platform, distribution="standard"):
     contents = bundle / "Contents" if platform == "macos" else bundle
     main = read_plist(contents / "Info.plist")
     if main.get("CFBundleIdentifier") != "dev.velune":
@@ -24,6 +24,40 @@ def check(bundle, platform):
         raise ValueError("encrypted backup extension missing")
     if any(bundle.rglob("backup-v1-vector.json")):
         raise ValueError("test backup fixture must not ship in the production host")
+    env = os.environ.copy()
+    env.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+    if platform == "macos" and distribution == "developer-id":
+        plugins_dir = contents / "PlugIns"
+        if plugins_dir.exists() and list(plugins_dir.glob("*.appex")):
+            raise ValueError("developer-id macOS bundle must not embed restricted tunnel appex")
+        if (contents / "Library/SystemExtensions").exists():
+            raise ValueError("unexpected system extension in developer-id bundle")
+        sparkle_framework = contents / "Frameworks/Sparkle.framework"
+        if not sparkle_framework.exists():
+            raise ValueError("missing embedded Sparkle.framework")
+        if not main.get("SUFeedURL"):
+            raise ValueError("missing SUFeedURL in macOS Info.plist")
+        agent = read_plist(contents / "Library/LaunchAgents/dev.velune.proxy.plist")
+        if agent.get("BundleProgram") != "Contents/MacOS/VeluneProxyAgent" or not (bundle / agent["BundleProgram"]).is_file():
+            raise ValueError("missing local proxy agent")
+        worker_executable = contents / "MacOS/VeluneCoreWorker"
+        if not worker_executable.is_file():
+            raise ValueError("missing isolated core worker")
+        worker_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(worker_executable)], env=env, text=True).strip().split()
+        agent_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneProxyAgent")], env=env, text=True).strip().split()
+        if worker_arch != ["arm64"] or agent_arch != ["arm64"]:
+            raise ValueError("unexpected helper architecture")
+        print(json.dumps({"platform": platform, "distribution": distribution, "host": main["CFBundleIdentifier"],
+                          "sparkleFrameworkPath": str(sparkle_framework.relative_to(bundle)),
+                          "feedURL": main["SUFeedURL"],
+                          "tunnelAppexAbsent": True,
+                          "coreWorkerPath": "Contents/MacOS/VeluneCoreWorker",
+                          "coreWorkerArchitectures": worker_arch,
+                          "proxyAgentPath": "Contents/MacOS/VeluneProxyAgent",
+                          "proxyAgentArchitectures": agent_arch,
+                          "backupDocumentType": "dev.velune.backup",
+                          "testBackupFixtureAbsent": True}, indent=2))
+        return
     if platform == "macos":
         matches = list((contents / "PlugIns").glob("*.appex"))
         if len(matches) != 1 or (contents / "Library/SystemExtensions").exists():
@@ -59,8 +93,6 @@ def check(bundle, platform):
             raise ValueError("widget extension point mismatch")
     if info.get("CFBundleIdentifier") != "dev.velune.tunnel":
         raise ValueError("provider bundle identifier mismatch")
-    env = os.environ.copy()
-    env.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     architectures = subprocess.check_output(["xcrun", "lipo", "-archs", str(executable)], env=env, text=True).strip().split()
     if architectures != ["arm64"]:
         raise ValueError("unexpected extension architecture")
@@ -84,12 +116,16 @@ def check(bundle, platform):
             "proxyAgentPath": "Contents/MacOS/VeluneProxyAgent",
             "proxyAgentArchitectures": agent_arch
         }
-    print(json.dumps({"platform": platform, "host": main["CFBundleIdentifier"], "provider": info["CFBundleIdentifier"],
+    print(json.dumps({"platform": platform, "distribution": distribution, "host": main["CFBundleIdentifier"], "provider": info["CFBundleIdentifier"],
                       "extensionPath": str(extension.relative_to(bundle)), "architectures": architectures,
                       "backupDocumentType": "dev.velune.backup", "testBackupFixtureAbsent": True,
                       "signingAndActivationVerified": False, **extra_info}, indent=2))
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in {"ios", "macos"}:
-        raise SystemExit("usage: verify-app-bundle.py ios|macos /path/to/Velune.app")
-    check(Path(sys.argv[2]), sys.argv[1])
+    import argparse
+    parser = argparse.ArgumentParser(description="检查 Velune App 包结构")
+    parser.add_argument("--distribution", choices=["standard", "developer-id"], default="standard")
+    parser.add_argument("platform", choices=["ios", "macos"])
+    parser.add_argument("bundle")
+    args = parser.parse_args()
+    check(Path(args.bundle), args.platform, args.distribution)

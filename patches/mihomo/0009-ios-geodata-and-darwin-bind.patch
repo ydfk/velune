@@ -1,0 +1,75 @@
+--- a/component/geodata/utils.go
++++ b/component/geodata/utils.go
+@@ -197,6 +197,11 @@
+ 	loadGeoSiteMatcherSF.Reset()
+ }
+ 
++// ClearGeoSiteRawListCache 仅释放未编译的原始 []*router.Domain 中间切片，保留已编译的 SuccinctMatcherGroup 缓存。
++func ClearGeoSiteRawListCache() {
++	loadGeoSiteMatcherListSF.Reset()
++}
++
+ func ClearGeoIPCache() {
+ 	loadGeoIPMatcherSF.Reset()
+ }
+--- a/component/dialer/bind_darwin.go
++++ b/component/dialer/bind_darwin.go
+@@ -4,6 +4,7 @@
+ 	"context"
+ 	"net"
+ 	"net/netip"
++	"strings"
+ 	"syscall"
+ 
+ 	"github.com/metacubex/mihomo/component/iface"
+@@ -11,10 +12,13 @@
+ 	"golang.org/x/sys/unix"
+ )
+ 
+-func bindControl(ifaceIdx int) controlFn {
++func bindControl(ifaceIdx int, rAddrPort netip.AddrPort) controlFn {
+ 	return func(ctx context.Context, network, address string, c syscall.RawConn) (err error) {
+-		addrPort, err := netip.ParseAddrPort(address)
+-		if err == nil && !addrPort.Addr().IsGlobalUnicast() {
++		addrPort, parseErr := netip.ParseAddrPort(address)
++		if parseErr == nil && !addrPort.Addr().IsUnspecified() && !addrPort.Addr().IsGlobalUnicast() {
++			return
++		}
++		if (parseErr != nil || addrPort.Addr().IsUnspecified()) && rAddrPort.Addr().IsValid() && !rAddrPort.Addr().IsGlobalUnicast() {
+ 			return
+ 		}
+ 
+@@ -36,13 +40,13 @@
+ 	}
+ }
+ 
+-func bindIfaceToDialer(ifaceName string, dialer *net.Dialer, _ string, _ netip.Addr) error {
++func bindIfaceToDialer(ifaceName string, dialer *net.Dialer, _ string, destination netip.Addr) error {
+ 	ifaceObj, err := iface.ResolveInterface(ifaceName)
+ 	if err != nil {
+ 		return err
+ 	}
+ 
+-	addControlToDialer(dialer, bindControl(ifaceObj.Index))
++	addControlToDialer(dialer, bindControl(ifaceObj.Index, netip.AddrPortFrom(destination, 0)))
+ 	return nil
+ }
+ 
+@@ -52,10 +56,16 @@
+ 		return "", err
+ 	}
+ 
+-	addControlToListenConfig(lc, bindControl(ifaceObj.Index))
++	addControlToListenConfig(lc, bindControl(ifaceObj.Index, rAddrPort))
+ 	return address, nil
+ }
+ 
+ func ParseNetwork(network string, addr netip.Addr) string {
++	if !strings.HasSuffix(network, "4") && !strings.HasSuffix(network, "6") && addr.IsValid() {
++		if addr.Unmap().Is6() {
++			return network + "6"
++		}
++		return network + "4"
++	}
+ 	return network
+ }

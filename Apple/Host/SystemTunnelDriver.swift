@@ -8,17 +8,24 @@ import NetworkExtension
     private var detail: TunnelFailureDetail?
     private var timingsByAttempt: [UUID: [StageTiming]] = [:]
     private var currentAttemptID: UUID?
-    private var isUpdatingOnDemand = false
+    private var lastLoggedStatus: SystemTunnelStatus?
 
     private static var preferencesStore: UserDefaults {
         UserDefaults(suiteName: TunnelIdentifiers.appGroup) ?? .standard
     }
 
-    /// 是否在隧道已连接期间启用系统级 On-Demand 断线自动重连；默认开启，手动断开时会自动关闭。
+    private static func recordHostEvent(_ event: String, detail: String? = nil) {
+        #if !targetEnvironment(simulator)
+        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup) else { return }
+        TunnelLifecycleJournal.append(TunnelLifecycleEvent(source: "host", event: event, detail: detail), in: container)
+        #endif
+    }
+
+    /// 是否在连接时启用系统级 On-Demand 自动重连；默认关闭，避免异常退出时系统反复拉起形成死循环。
     var keepAliveOnDemandEnabled: Bool {
         get {
             let store = Self.preferencesStore
-            guard store.object(forKey: Self.keepAliveOnDemandKey) != nil else { return true }
+            guard store.object(forKey: Self.keepAliveOnDemandKey) != nil else { return false }
             return store.bool(forKey: Self.keepAliveOnDemandKey)
         }
         set {
@@ -57,8 +64,9 @@ import NetworkExtension
 
     private var lastRevisionByAttempt: [UUID: UUID] = [:]
 
-    /// 系统 VPN 配置变更时清空缓存，下次读取自动重新加载一次。
+    /// 系统 VPN 配置变更时清空缓存并记录脱敏事件。
     func invalidateCachedManager() {
+        Self.recordHostEvent("host_config_change", detail: "status=\(manager.map { Self.status($0.connection.status).rawValue } ?? "none")")
         manager = nil
     }
 
@@ -67,7 +75,13 @@ import NetworkExtension
         throw TunnelControlError.unsupportedEnvironment
         #else
         let manager = try await existingManager()
-        return Self.status(manager?.connection.status ?? .invalid)
+        let status = Self.status(manager?.connection.status ?? .invalid)
+        if lastLoggedStatus != status {
+            lastLoggedStatus = status
+            let onDemand = manager?.isOnDemandEnabled ?? false
+            Self.recordHostEvent("host_status", detail: "status=\(status.rawValue) onDemand=\(onDemand ? 1 : 0)")
+        }
+        return status
         #endif
     }
 
@@ -78,12 +92,17 @@ import NetworkExtension
         #else
         let manager = try await existingManager() ?? NETunnelProviderManager()
         guard !Self.status(manager.connection.status).isActive else { throw TunnelControlError.busy }
+        let desiredOnDemand = keepAliveOnDemandEnabled
+        let hasConnectRule = (manager.onDemandRules?.count == 1) && (manager.onDemandRules?.first is NEOnDemandRuleConnect)
+        let onDemandMatches = manager.isOnDemandEnabled == desiredOnDemand
+            && (desiredOnDemand ? hasConnectRule : (manager.onDemandRules?.isEmpty ?? true))
         if manager.isEnabled,
            let current = manager.protocolConfiguration as? NETunnelProviderProtocol,
            current.providerBundleIdentifier == TunnelIdentifiers.providerBundleID,
            current.providerConfiguration?["appGroup"] as? String == TunnelIdentifiers.appGroup,
-           current.serverAddress == "Velune", !current.disconnectOnSleep, !manager.isOnDemandEnabled {
+           current.serverAddress == "Velune", !current.disconnectOnSleep, onDemandMatches {
             self.manager = manager
+            Self.recordHostEvent("host_configure", detail: "reused onDemand=\(desiredOnDemand ? 1 : 0)")
             return
         }
         let configuration = NETunnelProviderProtocol()
@@ -94,7 +113,16 @@ import NetworkExtension
         manager.protocolConfiguration = configuration
         manager.localizedDescription = "Velune"
         manager.isEnabled = true
-        manager.isOnDemandEnabled = false
+        if desiredOnDemand {
+            let rule = NEOnDemandRuleConnect()
+            rule.interfaceTypeMatch = .any
+            manager.onDemandRules = [rule]
+            manager.isOnDemandEnabled = true
+        } else {
+            manager.isOnDemandEnabled = false
+            manager.onDemandRules = nil
+        }
+        Self.recordHostEvent("host_configure", detail: "save onDemand=\(desiredOnDemand ? 1 : 0)")
         do {
             try await manager.saveToPreferences()
         } catch {
@@ -150,6 +178,7 @@ import NetworkExtension
             throw TunnelControlError.preferencesUnavailable
         }
         let begin = Int64(ProcessInfo.processInfo.systemUptime * 1000)
+        Self.recordHostEvent("host_start", detail: "onDemand=\(manager?.isOnDemandEnabled == true ? 1 : 0)")
         do {
             try session.startTunnel(options: [
                 "profileID": identity.profileID.uuidString as NSString,
@@ -180,34 +209,23 @@ import NetworkExtension
         }
     }
 
-    /// 仅在隧道已处于已连接状态时同步按需保活规则，避免未连接或异常配置触发系统循环重连。
-    func syncOnDemandForActiveSession() async {
+    /// 启动时清理上一版本可能残留的 On-Demand 规则，防止系统反复自动拉起已异常退出的扩展。
+    func cleanupStaleOnDemandIfNeeded() async {
         #if !targetEnvironment(simulator)
-        guard !isUpdatingOnDemand else { return }
-        guard let manager = try? await existingManager(),
-              manager.connection.status == .connected else { return }
-        let desired = keepAliveOnDemandEnabled
-        let hasConnectRule = (manager.onDemandRules?.count == 1) && (manager.onDemandRules?.first is NEOnDemandRuleConnect)
-        if manager.isOnDemandEnabled == desired && (!desired || hasConnectRule) && (desired || (manager.onDemandRules?.isEmpty ?? true)) {
-            return
-        }
-        isUpdatingOnDemand = true
-        defer { isUpdatingOnDemand = false }
-        if desired {
-            let rule = NEOnDemandRuleConnect()
-            rule.interfaceTypeMatch = .any
-            manager.onDemandRules = [rule]
-            manager.isOnDemandEnabled = true
-        } else {
-            manager.isOnDemandEnabled = false
-            manager.onDemandRules = nil
-        }
+        guard !keepAliveOnDemandEnabled else { return }
+        guard let existing = try? await existingManager() else { return }
+        let hasStaleOnDemand = existing.isOnDemandEnabled || !(existing.onDemandRules?.isEmpty ?? true)
+        guard hasStaleOnDemand else { return }
+        let status = Self.status(existing.connection.status)
+        Self.recordHostEvent("host_configure", detail: "cleanupStaleOnDemand status=\(status.rawValue)")
+        existing.isOnDemandEnabled = false
+        existing.onDemandRules = nil
         do {
-            try await manager.saveToPreferences()
-            try await manager.loadFromPreferences()
-            self.manager = manager
+            try await existing.saveToPreferences()
+            try await existing.loadFromPreferences()
+            manager = existing
         } catch {
-            self.manager = nil
+            manager = nil
         }
         #endif
     }
@@ -215,13 +233,12 @@ import NetworkExtension
     func stop() async {
         #if !targetEnvironment(simulator)
         let existing = try? await existingManager()
+        Self.recordHostEvent("host_stop", detail: "onDemand=\(existing?.isOnDemandEnabled == true ? 1 : 0)")
         if let existing, existing.isOnDemandEnabled || !(existing.onDemandRules?.isEmpty ?? true) {
-            isUpdatingOnDemand = true
             existing.isOnDemandEnabled = false
             existing.onDemandRules = nil
             try? await existing.saveToPreferences()
             try? await existing.loadFromPreferences()
-            isUpdatingOnDemand = false
             self.manager = existing
         }
         (existing?.connection as? NETunnelProviderSession)?.stopTunnel()

@@ -80,11 +80,16 @@ public struct DiagnosticReport: Codable, Equatable, Sendable {
     public let entries: [CoreLogEntry]
     public let recentAttempt: ConnectionAttemptRecord?
     public let tunnelMemoryFootprintBytes: UInt64?
-    public init(environment: DiagnosticEnvironment, host: DiagnosticHostState, snapshot: LogReadSnapshot?, current: ProviderReport?, logReadFailed: Bool = false, recentAttempt: ConnectionAttemptRecord? = nil, now: Date = Date()) {
+    public let lifecycleTimeline: [String]?
+    public init(environment: DiagnosticEnvironment, host: DiagnosticHostState, snapshot: LogReadSnapshot?, current: ProviderReport?, logReadFailed: Bool = false, recentAttempt: ConnectionAttemptRecord? = nil, lifecycleTimeline: [String]? = nil, now: Date = Date()) {
         schemaVersion = 1; generatedAtMilliseconds = Int64(now.timeIntervalSince1970 * 1000)
         self.environment = environment; self.host = host; coreVersion = "1.19.34"; controlProtocol = 1
         self.recentAttempt = recentAttempt
         self.tunnelMemoryFootprintBytes = current?.memoryFootprintBytes
+        self.lifecycleTimeline = lifecycleTimeline.flatMap { items in
+            let trimmed = Array(items.suffix(TunnelLifecycleJournal.maxEntries)).map { $0.utf8.count <= 240 ? $0 : String($0.prefix(236)) }
+            return trimmed.isEmpty ? nil : trimmed
+        }
         logAccess = logReadFailed ? .failed : snapshot == nil ? .notRead : current?.isReady == true && current == snapshot?.source ? .current : .stale
         entries = snapshot?.entries ?? []
         coverage = snapshot.map {
@@ -110,6 +115,11 @@ public struct DiagnosticReport: Codable, Equatable, Sendable {
             lines.append("")
             lines.append(recentAttempt.sanitizedSummaryText())
         }
+        if let lifecycleTimeline, !lifecycleTimeline.isEmpty {
+            lines.append("")
+            lines.append("=== 扩展生命周期黑匣子（最近 \(lifecycleTimeline.count) 条）===")
+            lines.append(contentsOf: lifecycleTimeline)
+        }
         return lines.joined(separator: "\n")
     }
     public func validate() throws {
@@ -117,6 +127,10 @@ public struct DiagnosticReport: Codable, Equatable, Sendable {
               generatedAtMilliseconds >= 0, generatedAtMilliseconds <= Int64(Date.distantFuture.timeIntervalSince1970 * 1000),
               entries.count <= CoreLogPage.maximumRecords, entries.allSatisfy(\.isValid), Set(entries.map(\.sequence)).count == entries.count,
               entries.map(\.sequence) == entries.map(\.sequence).sorted(by: >) else { throw TunnelMessageError.invalidMessage }
+        if let lifecycleTimeline {
+            guard lifecycleTimeline.count <= TunnelLifecycleJournal.maxEntries,
+                  lifecycleTimeline.allSatisfy({ $0.utf8.count <= 240 }) else { throw TunnelMessageError.invalidMessage }
+        }
         if let coverage {
             guard coverage.loadedOnly, coverage.recordedAtMilliseconds >= 0, coverage.recordedAtMilliseconds <= Int64(Date.distantFuture.timeIntervalSince1970 * 1000),
                   entries.count <= coverage.matchingAtLastRead, (0...256).contains(coverage.retainedAtLastRead), (0...coverage.retainedAtLastRead).contains(coverage.matchingAtLastRead), coverage.evictedAtLastRead >= 0,

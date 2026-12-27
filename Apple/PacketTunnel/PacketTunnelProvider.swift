@@ -17,9 +17,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     private var pathMonitor: NWPathMonitor?
     private var currentOutboundInterface: String?
     private var lastPathSatisfied = true
-    private var lastPathSignature: String?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     private var lastMemoryTrimUptime: TimeInterval = 0
+    private var heartbeatTimer: DispatchSourceTimer?
+    private var sessionStartUptime: TimeInterval = 0
+    private var lastHeartbeatPhysBytes: UInt64 = 0
+    private var heartbeatTickCount = 0
+    private var activeContainer: URL?
+    private var activePump: PacketPump?
 
     override init() {
         let lifecycle = TunnelLifecycle()
@@ -40,6 +45,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         var stagedResourceBytes: Int?
         var traceRevision: UUID?
         let attemptID = (options?["attemptID"] as? String).flatMap(UUID.init(uuidString:))
+        let launchSource = (options?["revisionID"] != nil) ? "app" : "system"
+        var journalContainer: URL?
 
         func monotonicMs() -> Int64 { Int64(ProcessInfo.processInfo.systemUptime * 1000) }
         func closeCurrentStage(succeeded: Bool, error: (any Error)? = nil, detailCode: String? = nil) {
@@ -62,6 +69,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                   group == TunnelIdentifiers.appGroup,
                   let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
             else { throw TunnelSetupError.missingConfiguration }
+
+            journalContainer = container
+            monitorLock.withLock {
+                activeContainer = container
+                sessionStartUptime = ProcessInfo.processInfo.systemUptime
+                lastHeartbeatPhysBytes = 0
+                heartbeatTickCount = 0
+            }
+            Self.cleanupStaleRuntimeWorkspaces(in: container)
+            recordJournalEvent("start_begin", detail: "launch=\(launchSource)", in: container)
 
             let requestedProfile = (options?["profileID"] as? String).flatMap(UUID.init(uuidString:))
             let requestedRevision = (options?["revisionID"] as? String).flatMap(UUID.init(uuidString:))
@@ -87,60 +104,42 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                 ).write(in: container)
             }
 
-            currentAttemptStage = .snapshotRead
+            currentAttemptStage = .interfaceWait
             activeStageStart = monotonicMs()
             traceRevision = requestedRevision
-            record(.snapshot)
-
-            // 使用局部作用域读取快照并提前计算 SHA-256 摘要，避免启动期 Swift 侧长期持有大份 YAML。
-            let loadedSnapshot: (identity: TunnelIdentity, preparation: RoutingPreparationIdentity?, resources: [SnapshotResourceLocation], yaml: Data) = try {
-                let snapshot: SnapshotConfiguration
-                if let requestedRevision {
-                    snapshot = try SnapshotReader.configuration(for: requestedRevision, in: container)
-                    guard snapshot.profileID == requestedProfile, snapshot.revisionID == requestedRevision else {
-                        throw TunnelSetupError.missingConfiguration
-                    }
-                } else {
-                    snapshot = try SnapshotReader.lastKnownGoodConfiguration(in: container)
-                    traceRevision = snapshot.revisionID
-                }
-                let identity = TunnelIdentity(profileID: snapshot.profileID, revisionID: snapshot.revisionID)
-                let preparation = snapshot.sourceRevisionID.map { RoutingPreparationIdentity(sourceRevisionID: $0, yaml: snapshot.yaml) }
-                return (identity, preparation, snapshot.runtimeResources, snapshot.yaml)
-            }()
-            let identity = loadedSnapshot.identity
-            let preparation = loadedSnapshot.preparation
-            let resourceLocations = loadedSnapshot.resources
-            stagedResourceCount = resourceLocations.count
-            stagedResourceBytes = resourceLocations.reduce(0) { $0 + $1.byteCount }
-            closeCurrentStage(succeeded: true)
-
-            currentAttemptStage = .interfaceWait
             record(.interface)
             let (interface, kind) = try await physicalInterface()
             detectedInterfaceType = kind
             closeCurrentStage(succeeded: true, detailCode: kind)
 
-            currentAttemptStage = .runtimeStage
-            record(.runtime)
+            currentAttemptStage = .snapshotRead
+            record(.snapshot)
             var currentStep = TunnelStartupTrace.Stage.runtime
-            let runtime: PacketRuntime
+            let loaded: (identity: TunnelIdentity, preparation: RoutingPreparationIdentity?, runtime: PacketRuntime, resourceCount: Int, resourceBytes: Int)
             do {
-                var yamlPayload: Data? = loadedSnapshot.yaml
-                let content = yamlPayload!
-                yamlPayload = nil
-                runtime = try PacketRuntime(
-                    configuration: content,
-                    directory: container.appendingPathComponent("runtime", isDirectory: true),
-                    outboundInterface: interface, resourceLocations: resourceLocations
-                ) { stage in
-                    if stage != currentStep {
+                // 在独立方法作用域中完成快照读取与内核启动，确保函数返回后大份 YAML Data 立刻释放。
+                loaded = try loadAndStartRuntime(
+                    container: container,
+                    requestedProfile: requestedProfile,
+                    requestedRevision: requestedRevision,
+                    outboundInterface: interface,
+                    onRevisionResolved: { traceRevision = $0 },
+                    onSnapshotLoaded: { count, bytes in
+                        stagedResourceCount = count
+                        stagedResourceBytes = bytes
                         closeCurrentStage(succeeded: true)
+                        currentAttemptStage = .runtimeStage
+                        record(.runtime)
+                    },
+                    onProgress: { stage in
+                        if stage != currentStep {
+                            closeCurrentStage(succeeded: true)
+                        }
+                        currentStep = stage
+                        currentAttemptStage = stage.attemptStage
+                        record(stage)
                     }
-                    currentStep = stage
-                    currentAttemptStage = stage.attemptStage
-                    record(stage)
-                }
+                )
                 closeCurrentStage(succeeded: true)
             } catch PacketRuntimeError.alreadyRunning {
                 closeCurrentStage(succeeded: false, error: PacketRuntimeError.alreadyRunning, detailCode: "runtimeBusy")
@@ -152,6 +151,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                 record(failStage, error: error)
                 throw error
             }
+            let identity = loaded.identity
+            let preparation = loaded.preparation
+            let runtime = loaded.runtime
 
             currentAttemptStage = .kernelDNS
             record(.dns)
@@ -175,10 +177,27 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "192.0.2.1")
             let ipv4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.255.252"])
             ipv4.includedRoutes = [NEIPv4Route.default()]
+            // 排除私网、链路本地、组播与广播网段（不含 Fake-IP 198.18.0.0/16 与隧道 DNS 198.18.0.2），减少局域网与 CDN 误进隧道。
+            ipv4.excludedRoutes = [
+                NEIPv4Route(destinationAddress: "10.0.0.0", subnetMask: "255.0.0.0"),
+                NEIPv4Route(destinationAddress: "172.16.0.0", subnetMask: "255.240.0.0"),
+                NEIPv4Route(destinationAddress: "192.168.0.0", subnetMask: "255.255.0.0"),
+                NEIPv4Route(destinationAddress: "169.254.0.0", subnetMask: "255.255.0.0"),
+                NEIPv4Route(destinationAddress: "224.0.0.0", subnetMask: "240.0.0.0"),
+                NEIPv4Route(destinationAddress: "255.255.255.255", subnetMask: "255.255.255.255")
+            ]
             settings.ipv4Settings = ipv4
-            let ipv6 = NEIPv6Settings(addresses: ["fdfe:dcba:9877::1"], networkPrefixLengths: [126])
-            ipv6.includedRoutes = [NEIPv6Route.default()]
-            settings.ipv6Settings = ipv6
+            // 仅当运行配置显式启用 ipv6 时才下发 IPv6 默认路由，避免 ipv6: false 下抖音等双栈 CDN 请求落入隧道黑洞。
+            let ipv6Enabled = runtime.ipv6Enabled
+            if ipv6Enabled {
+                let ipv6 = NEIPv6Settings(addresses: ["fdfe:dcba:9877::1"], networkPrefixLengths: [126])
+                ipv6.includedRoutes = [NEIPv6Route.default()]
+                ipv6.excludedRoutes = [
+                    NEIPv6Route(destinationAddress: "fe80::", networkPrefixLength: 10),
+                    NEIPv6Route(destinationAddress: "ff00::", networkPrefixLength: 8)
+                ]
+                settings.ipv6Settings = ipv6
+            }
             let dns = NEDNSSettings(servers: ["198.18.0.2"])
             dns.matchDomains = [""]
             settings.dnsSettings = dns
@@ -198,16 +217,21 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
 
             currentAttemptStage = .packetPump
             record(.pump)
-            let created = PacketPump(flow: packetFlow, runtime: runtime) { [weak self] in
-                self?.lifecycle.markUnhealthy()
-                self?.cancelTunnelWithError(PacketRuntimeError.stopped)
+            let created = PacketPump(flow: packetFlow, runtime: runtime) { [weak self] reason in
+                guard let self else { return }
+                self.recordActiveJournalEvent("pump_fail", detail: "reason=\(reason)")
+                self.lifecycle.markUnhealthy()
+                self.cancelTunnelWithError(PacketRuntimeError.stopped)
             }
             guard lifecycle.activate(created, token: token) else { throw CancellationError() }
+            monitorLock.withLock { activePump = created }
             created.start()
             startMemoryPressureMonitoring()
             startPersistentPathMonitor(initialInterface: interface)
+            startHeartbeatTimer()
             closeCurrentStage(succeeded: true)
             record(.ready)
+            recordJournalEvent("start_ready", detail: "launch=\(launchSource) iface=\(kind) ipv6=\(ipv6Enabled ? 1 : 0)", in: container, runtime: runtime, pump: created)
             #if os(iOS) && canImport(WidgetKit)
             let existing = VeluneWidgetStore.load(in: container)
             VeluneWidgetStore.save(
@@ -220,21 +244,89 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                 ),
                 in: container
             )
-            WidgetCenter.shared.reloadAllTimelines()
+            // 主应用发起连接时由主应用接收 NEVPNStatusDidChange 刷新时间线，避免在 50 MiB 扩展内加载 WidgetKit XPC。
+            if launchSource != "app" {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
             #endif
         } catch {
+            stopHeartbeatTimer()
             stopMemoryPressureMonitoring()
             stopPersistentPathMonitor()
+            if let journalContainer {
+                let ns = error as NSError
+                recordJournalEvent("start_failed", detail: "stage=\(currentAttemptStage.rawValue) code=\(ns.code)", in: journalContainer, runtime: pendingRuntime)
+            }
             if let pendingRouting { pendingRouting.stop() } else { pendingRuntime?.stop() }
             try? await setTunnelNetworkSettings(nil)
             lifecycle.finishFailedStart(token: token)
+            monitorLock.withLock { activePump = nil }
             throw error
         }
     }
 
+    /// 独立局部作用域读取快照并启动 Go 内核，避免大份 YAML Data 长期滞留在 startTunnel 异步状态机帧内。
+    private func loadAndStartRuntime(
+        container: URL,
+        requestedProfile: UUID?,
+        requestedRevision: UUID?,
+        outboundInterface: String,
+        onRevisionResolved: (UUID) -> Void,
+        onSnapshotLoaded: (Int, Int) -> Void,
+        onProgress: @escaping (TunnelStartupTrace.Stage) -> Void
+    ) throws -> (identity: TunnelIdentity, preparation: RoutingPreparationIdentity?, runtime: PacketRuntime, resourceCount: Int, resourceBytes: Int) {
+        let prepared: (identity: TunnelIdentity, preparation: RoutingPreparationIdentity?, resourceLocations: [SnapshotResourceLocation], resourceCount: Int, resourceBytes: Int, yaml: Data) = try autoreleasepool {
+            let snapshot: SnapshotConfiguration
+            if let requestedRevision {
+                snapshot = try SnapshotReader.configuration(for: requestedRevision, in: container)
+                guard snapshot.profileID == requestedProfile, snapshot.revisionID == requestedRevision else {
+                    throw TunnelSetupError.missingConfiguration
+                }
+            } else {
+                snapshot = try SnapshotReader.lastKnownGoodConfiguration(in: container)
+                onRevisionResolved(snapshot.revisionID)
+            }
+            let identity = TunnelIdentity(profileID: snapshot.profileID, revisionID: snapshot.revisionID)
+            let preparation = snapshot.sourceRevisionID.map { RoutingPreparationIdentity(sourceRevisionID: $0, yaml: snapshot.yaml) }
+            let resourceLocations = snapshot.runtimeResources
+            let resourceCount = resourceLocations.count
+            let resourceBytes = resourceLocations.reduce(0) { $0 + $1.byteCount }
+            return (identity, preparation, resourceLocations, resourceCount, resourceBytes, snapshot.yaml)
+        }
+        onSnapshotLoaded(prepared.resourceCount, prepared.resourceBytes)
+        let yamlBytes = prepared.yaml.count
+        recordJournalEvent("stage_ready", detail: "yaml=\(yamlBytes) res=\(prepared.resourceCount) resBytes=\(prepared.resourceBytes)", in: container)
+        let runtime = try PacketRuntime(
+            configuration: prepared.yaml,
+            directory: container.appendingPathComponent("runtime", isDirectory: true),
+            outboundInterface: outboundInterface,
+            resourceLocations: prepared.resourceLocations,
+            progress: onProgress,
+            trace: { [weak self] message in
+                guard let self else { return }
+                self.recordJournalEvent("go_trace", detail: message, in: container)
+            }
+        )
+        return (prepared.identity, prepared.preparation, runtime, prepared.resourceCount, prepared.resourceBytes)
+    }
+
     nonisolated(nonsending) override func stopTunnel(with reason: NEProviderStopReason) async {
+        stopHeartbeatTimer()
         stopMemoryPressureMonitoring()
         stopPersistentPathMonitor()
+        let (container, pump) = monitorLock.withLock { () -> (URL?, PacketPump?) in
+            let result = (activeContainer, activePump)
+            activePump = nil
+            return result
+        }
+        let runtime = lifecycle.activeRuntime()
+        if let container {
+            var stopDetail = "reason=\(Self.stopReasonName(reason))"
+            if let netDiag = runtime?.networkDiagnosticSummary() {
+                stopDetail += " " + netDiag
+            }
+            recordJournalEvent("stop_tunnel", detail: stopDetail, in: container, runtime: runtime, pump: pump)
+        }
         lifecycle.beginStop()
         try? await setTunnelNetworkSettings(nil)
         lifecycle.finishStop()
@@ -256,29 +348,93 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         #endif
     }
 
-    override func sleep(completionHandler: @escaping () -> Void) {
-        // 切后台/锁屏时不拆隧道，在带 1 秒超时闸门的工作队列中完成内存归还，确保 completionHandler 仅调用一次。
-        let gate = SleepCompletionGate(completionHandler)
-        let queue = DispatchQueue(label: "dev.velune.sleep-trim", qos: .utility)
-        queue.asyncAfter(deadline: .now() + 1.0) {
-            gate.complete()
-        }
-        queue.async {
-            VeluneTrimMemory(0)
-            gate.complete()
+    /// 清理上一次扩展异常终止可能遗留在 App Group runtime/ 下的孤儿暂存目录，防止磁盘持续堆积。
+    private static func cleanupStaleRuntimeWorkspaces(in container: URL) {
+        let runtimeRoot = container.appendingPathComponent("runtime", isDirectory: true)
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: runtimeRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        for entry in entries {
+            let name = entry.lastPathComponent
+            if name.hasPrefix("geo-runtime-") || name.hasPrefix("geo-session-") {
+                try? FileManager.default.removeItem(at: entry)
+            }
         }
     }
 
+    override func sleep(completionHandler: @escaping () -> Void) {
+        // 锁屏与后台 Dark Wake 期间不拆隧道、不销毁任何运行缓存，直接快速放行系统休眠回调。
+        recordActiveJournalEvent("sleep")
+        completionHandler()
+    }
+
     override func wake() {
-        // 唤醒后强制刷新物理网卡与 DNS 连接缓存，即使接口名未变化也清空失效路由。
-        if let runtime = lifecycle.activeRuntime() {
-            let iface = currentPhysicalInterfaceName() ?? monitorLock.withLock { currentOutboundInterface }
-            if let iface {
-                monitorLock.withLock { currentOutboundInterface = iface }
-                runtime.updateOutboundInterface(iface)
+        // 仅在物理网卡实际变更或此前路径曾中断时刷新出口与 DNS 连接，避免后台频繁 Dark Wake 反复掐断连接池。
+        guard let runtime = lifecycle.activeRuntime() else { return }
+        let detected = currentPhysicalInterfaceName()
+        let (ifaceToRefresh, detail): (String?, String?) = monitorLock.withLock {
+            let chosen = detected ?? currentOutboundInterface
+            let changed = (detected != nil && detected != currentOutboundInterface)
+            let recovered = !lastPathSatisfied
+            if let detected {
+                currentOutboundInterface = detected
+                lastPathSatisfied = true
             }
-            runtime.setSuspended(false)
+            return ((changed || recovered) ? chosen : nil, chosen.map { "iface=\($0) refresh=\(changed || recovered ? 1 : 0)" })
         }
+        recordActiveJournalEvent("wake", detail: detail)
+        if let ifaceToRefresh {
+            runtime.updateOutboundInterface(ifaceToRefresh)
+        }
+    }
+
+    private func startHeartbeatTimer() {
+        stopHeartbeatTimer()
+        let queue = DispatchQueue(label: "dev.velune.heartbeat", qos: .utility)
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        // 启动初期第 10s、30s 快速采集，随后每 60s 心跳一次，低开销持续留下内存曲线证据。
+        timer.schedule(deadline: .now() + 10.0, repeating: 10.0, leeway: .seconds(2))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let (container, pump, shouldRecord, tick) = self.monitorLock.withLock { () -> (URL?, PacketPump?, Bool, Int) in
+                self.heartbeatTickCount += 1
+                let count = self.heartbeatTickCount
+                let elapsed = self.sessionStartUptime > 0 ? ProcessInfo.processInfo.systemUptime - self.sessionStartUptime : 0
+                let periodic = count == 1 || count == 3 || (elapsed >= 60 && count % 6 == 0)
+                return (self.activeContainer, self.activePump, periodic, count)
+            }
+            guard let container, let runtime = self.lifecycle.activeRuntime() else { return }
+            let currentPhys = TunnelLifecycle.currentMemoryFootprintBytes() ?? 0
+            let jumped = self.monitorLock.withLock { () -> Bool in
+                guard currentPhys > 0 else { return false }
+                let delta = currentPhys > self.lastHeartbeatPhysBytes ? currentPhys - self.lastHeartbeatPhysBytes : 0
+                if shouldRecord || delta >= 3 * 1_048_576 {
+                    self.lastHeartbeatPhysBytes = currentPhys
+                    return true
+                }
+                return false
+            }
+            if jumped {
+                var hbDetail = "tick=\(tick) v6=\(runtime.ipv6Enabled ? 1 : 0)"
+                if let netDiag = runtime.networkDiagnosticSummary() {
+                    hbDetail += " " + netDiag
+                }
+                self.recordJournalEvent("heartbeat", detail: hbDetail, in: container, runtime: runtime, pump: pump, precomputedPhys: currentPhys)
+            }
+        }
+        monitorLock.withLock { heartbeatTimer = timer }
+        timer.resume()
+    }
+
+    private func stopHeartbeatTimer() {
+        let existing = monitorLock.withLock { () -> DispatchSourceTimer? in
+            let current = heartbeatTimer
+            heartbeatTimer = nil
+            return current
+        }
+        existing?.cancel()
     }
 
     private func startMemoryPressureMonitoring() {
@@ -288,14 +444,21 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         source.setEventHandler { [weak self, weak source] in
             guard let self, let source else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            let shouldTrim = self.monitorLock.withLock { () -> Bool in
-                guard now - self.lastMemoryTrimUptime >= 5.0 else { return false }
+            let (shouldTrim, container, pump) = self.monitorLock.withLock { () -> (Bool, URL?, PacketPump?) in
+                guard now - self.lastMemoryTrimUptime >= 10.0 else { return (false, nil, nil) }
                 self.lastMemoryTrimUptime = now
-                return true
+                return (true, self.activeContainer, self.activePump)
             }
             guard shouldTrim else { return }
-            let aggressive = source.data.contains(.critical) ? Int32(1) : Int32(0)
-            VeluneTrimMemory(aggressive)
+            let level = source.data.contains(.critical) ? "critical" : "warning"
+            let before = TunnelLifecycle.currentMemoryFootprintBytes() ?? 0
+            // 统一仅做温和内存裁剪与缓存释放，避免压力抖动期间强行重置 DNS 连接。
+            VeluneTrimMemory(0)
+            let after = TunnelLifecycle.currentMemoryFootprintBytes() ?? 0
+            if let container {
+                let detail = String(format: "level=%@ before=%.1fM after=%.1fM", level, Double(before) / 1_048_576.0, Double(after) / 1_048_576.0)
+                self.recordJournalEvent("mem_pressure", detail: detail, in: container, runtime: self.lifecycle.activeRuntime(), pump: pump, precomputedPhys: after)
+            }
         }
         monitorLock.withLock { memoryPressureSource = source }
         source.resume()
@@ -317,7 +480,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         monitorLock.withLock {
             currentOutboundInterface = initialInterface
             lastPathSatisfied = true
-            lastPathSignature = nil
             pathMonitor = monitor
         }
         monitor.pathUpdateHandler = { [weak self] path in
@@ -328,24 +490,29 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
 
     private func handlePhysicalPathUpdate(_ path: Network.NWPath) {
         guard path.status == .satisfied else {
-            monitorLock.withLock { lastPathSatisfied = false }
+            let changed = monitorLock.withLock { () -> Bool in
+                let wasSatisfied = lastPathSatisfied
+                lastPathSatisfied = false
+                return wasSatisfied
+            }
+            if changed {
+                recordActiveJournalEvent("path_change", detail: "state=unsatisfied")
+            }
             return
         }
         guard let physical = path.availableInterfaces.first(where: {
             ($0.type == .wifi || $0.type == .cellular || $0.type == .wiredEthernet) && path.usesInterfaceType($0.type)
         }) else { return }
-        let gateways = path.gateways.map(\.debugDescription).sorted().joined(separator: ",")
-        let signature = "\(physical.name)|exp=\(path.isExpensive)|con=\(path.isConstrained)|v4=\(path.supportsIPv4)|v6=\(path.supportsIPv6)|gw=\(gateways)"
         let shouldRefresh = monitorLock.withLock { () -> Bool in
             let interfaceChanged = currentOutboundInterface != physical.name
             let recovered = !lastPathSatisfied
-            let signatureChanged = lastPathSignature != nil && lastPathSignature != signature
             currentOutboundInterface = physical.name
             lastPathSatisfied = true
-            lastPathSignature = signature
-            return interfaceChanged || recovered || signatureChanged
+            return interfaceChanged || recovered
         }
         if shouldRefresh {
+            let kind = Self.interfaceTypeName(physical.type)
+            recordActiveJournalEvent("path_change", detail: "iface=\(kind)")
             lifecycle.activeRuntime()?.updateOutboundInterface(physical.name)
         }
     }
@@ -356,7 +523,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             pathMonitor = nil
             currentOutboundInterface = nil
             lastPathSatisfied = true
-            lastPathSignature = nil
             return current
         }
         existing?.cancel()
@@ -367,6 +533,77 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         return path.availableInterfaces.first {
             ($0.type == .wifi || $0.type == .cellular || $0.type == .wiredEthernet) && path.usesInterfaceType($0.type)
         }?.name
+    }
+
+    private func recordActiveJournalEvent(_ event: String, detail: String? = nil) {
+        let (container, pump) = monitorLock.withLock { (activeContainer, activePump) }
+        guard let container else { return }
+        recordJournalEvent(event, detail: detail, in: container, runtime: lifecycle.activeRuntime(), pump: pump)
+    }
+
+    private func recordJournalEvent(
+        _ event: String,
+        detail: String? = nil,
+        in container: URL,
+        runtime: PacketRuntime? = nil,
+        pump: PacketPump? = nil,
+        precomputedPhys: UInt64? = nil
+    ) {
+        let phys = precomputedPhys ?? TunnelLifecycle.currentMemoryFootprintBytes()
+        let mem = runtime?.memoryStats()
+        let pumpStats = pump?.stats()
+        let start = monitorLock.withLock { sessionStartUptime }
+        let uptime = start > 0 ? Int64(max(0, ProcessInfo.processInfo.systemUptime - start)) : nil
+        let entry = TunnelLifecycleEvent(
+            source: "ext",
+            event: event,
+            detail: detail,
+            physBytes: phys,
+            goAllocBytes: mem?.heapAllocBytes,
+            goInuseBytes: mem?.heapInuseBytes,
+            goUnreleasedBytes: mem?.heapUnreleasedBytes,
+            goroutines: mem?.goroutines,
+            activeConnections: mem?.activeConnections,
+            uptimeSec: uptime,
+            writeFailures: pumpStats?.writeFailures,
+            pushDrops: pumpStats?.pushDrops
+        )
+        TunnelLifecycleJournal.append(entry, in: container)
+    }
+
+    private static func interfaceTypeName(_ type: NWInterface.InterfaceType) -> String {
+        switch type {
+        case .wifi: "wifi"
+        case .cellular: "cellular"
+        case .wiredEthernet: "wired"
+        default: "other"
+        }
+    }
+
+    private static func stopReasonName(_ reason: NEProviderStopReason) -> String {
+        let label: String
+        switch reason {
+        case .none: label = "none"
+        case .userInitiated: label = "userInitiated"
+        case .providerFailed: label = "providerFailed"
+        case .noNetworkAvailable: label = "noNetworkAvailable"
+        case .unrecoverableNetworkChange: label = "unrecoverableNetworkChange"
+        case .providerDisabled: label = "providerDisabled"
+        case .authenticationCanceled: label = "authenticationCanceled"
+        case .configurationFailed: label = "configurationFailed"
+        case .idleTimeout: label = "idleTimeout"
+        case .configurationDisabled: label = "configurationDisabled"
+        case .configurationRemoved: label = "configurationRemoved"
+        case .superceded: label = "superceded"
+        case .userLogout: label = "userLogout"
+        case .userSwitch: label = "userSwitch"
+        case .connectionFailed: label = "connectionFailed"
+        case .sleep: label = "sleep"
+        case .appUpdate: label = "appUpdate"
+        case .internalError: label = "internalError"
+        @unknown default: label = "unknown"
+        }
+        return "\(label)(\(reason.rawValue))"
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
@@ -384,13 +621,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                 }
                 guard let physical, once.claim() else { return }
                 monitor.cancel()
-                let kind: String
-                switch physical.type {
-                case .wifi: kind = "wifi"
-                case .cellular: kind = "cellular"
-                case .wiredEthernet: kind = "wired"
-                default: kind = "other"
-                }
+                let kind = Self.interfaceTypeName(physical.type)
                 continuation.resume(returning: (physical.name, kind))
             }
             let queue = DispatchQueue(label: "dev.velune.initial-path")
@@ -413,23 +644,5 @@ private final class PathCompletionGate: @unchecked Sendable {
             completed = true
             return true
         }
-    }
-}
-
-private final class SleepCompletionGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var handler: (() -> Void)?
-
-    init(_ handler: @escaping () -> Void) {
-        self.handler = handler
-    }
-
-    func complete() {
-        let callback = lock.withLock { () -> (() -> Void)? in
-            let current = handler
-            handler = nil
-            return current
-        }
-        callback?()
     }
 }

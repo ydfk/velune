@@ -136,4 +136,48 @@ struct LogCodecTests {
         let report = DiagnosticReport(environment: iosEnv, host: DiagnosticHostState(phase: .connected, systemStatus: .connected, failure: nil, mode: .system), snapshot: nil, current: withMemory)
         #expect(report.clipboardSummary().contains("扩展物理内存: 24.0 MiB / 50.0 MiB"))
     }
+
+    @Test func lifecycleJournalBoundsEntriesSanitizesAndFormatsSummary() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("velune-journal-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        for index in 0..<(TunnelLifecycleJournal.maxEntries + 15) {
+            TunnelLifecycleJournal.append(
+                TunnelLifecycleEvent(
+                    tsMs: 1_700_000_000_000 + Int64(index * 1000),
+                    pid: 4321,
+                    source: "ext",
+                    event: "heartbeat",
+                    detail: "tick=\(index)\nsecret",
+                    physBytes: 20 * 1_048_576,
+                    goAllocBytes: 9 * 1_048_576,
+                    goInuseBytes: 12 * 1_048_576,
+                    goUnreleasedBytes: 14 * 1_048_576,
+                    goroutines: 42,
+                    activeConnections: 6,
+                    uptimeSec: Int64(index)
+                ),
+                in: root
+            )
+        }
+        let events = TunnelLifecycleJournal.read(in: root)
+        #expect(events.count == TunnelLifecycleJournal.maxEntries)
+        #expect(events.last?.detail == "tick=\(TunnelLifecycleJournal.maxEntries + 14)secret")
+
+        let summaryLines = TunnelLifecycleJournal.formatSummaryLines(in: root)
+        #expect(summaryLines.count == TunnelLifecycleJournal.maxEntries)
+        #expect(summaryLines.last?.contains("phys=20.0M") == true)
+        #expect(summaryLines.last?.contains("go=9.0/12.0/14.0M") == true)
+        #expect(summaryLines.last?.contains("gr=42") == true)
+
+        let iosEnv = DiagnosticEnvironment(platform: .iOS, os: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0), appVersion: "0.1.0", buildVersion: "1")
+        let report = DiagnosticReport(environment: iosEnv, host: DiagnosticHostState(phase: .disconnected, systemStatus: .disconnected, failure: nil, mode: .system), snapshot: nil, current: nil, lifecycleTimeline: summaryLines)
+        let decoded = try DiagnosticReport.decode(report.encoded())
+        #expect(decoded.lifecycleTimeline?.count == TunnelLifecycleJournal.maxEntries)
+        #expect(decoded.clipboardSummary().contains("=== 扩展生命周期黑匣子"))
+
+        TunnelLifecycleJournal.clear(in: root)
+        #expect(TunnelLifecycleJournal.read(in: root).isEmpty)
+    }
 }

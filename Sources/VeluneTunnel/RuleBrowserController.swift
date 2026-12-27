@@ -26,9 +26,9 @@ import Observation
     }
     public func bind(_ report: ProviderReport?) {
         let ready = report?.isReady == true ? report : nil
-        let changed = expected != nil && ready != expected
+        let changed = expected != nil && !ProviderReport.sameSession(ready, expected)
         let accepted = changed ? nil : ready
-        guard accepted != session || changed != sourceChanged else { return }
+        guard !ProviderReport.sameSession(accepted, session) || changed != sourceChanged else { return }
         generation &+= 1; session = accepted; sourceChanged = changed; reset()
         failure = changed ? "运行会话已变化，请返回规则列表重新打开。" : nil; loading = false
     }

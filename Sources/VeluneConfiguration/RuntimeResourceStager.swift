@@ -74,15 +74,70 @@ public enum RuntimeResourceStager {
                   location.digest.utf8.count == 64 else { throw SnapshotError.invalidManifest }
             let parent = try location.source.deletingLastPathComponent().resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard parent.isDirectory == true, parent.isSymbolicLink != true else { throw SnapshotError.invalidManifest }
-            let descriptor = location.source.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW) }
-            guard descriptor >= 0 else { throw SnapshotError.contentMismatch }
-            let input = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            defer { try? input.close() }
+            let inputDescriptor = location.source.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW) }
+            guard inputDescriptor >= 0 else { throw SnapshotError.contentMismatch }
+            defer { Darwin.close(inputDescriptor) }
             var info = stat()
-            guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+            guard fstat(inputDescriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
                   info.st_size == off_t(location.byteCount) else { throw SnapshotError.contentMismatch }
             let destination = target.appendingPathComponent(location.filename)
             guard !FileManager.default.fileExists(atPath: destination.path) else { throw SnapshotError.revisionCollision }
+            // 全程复用单个 64 KiB 缓冲区先完成流式 SHA-256 校验，避免任何 ObjC autoreleased NSData。
+            var buffer = [UInt8](repeating: 0, count: 65536)
+            var bytes = 0, hash = SHA256()
+            while true {
+                let bytesRead = buffer.withUnsafeMutableBytes { raw -> Int in
+                    guard let base = raw.baseAddress else { return -1 }
+                    while true {
+                        let result = Darwin.read(inputDescriptor, base, raw.count)
+                        if result < 0 && errno == EINTR { continue }
+                        return result
+                    }
+                }
+                if bytesRead < 0 { throw SnapshotError.contentMismatch }
+                if bytesRead == 0 { break }
+                guard bytesRead <= location.byteCount - bytes else { throw SnapshotError.contentMismatch }
+                buffer.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    hash.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: bytesRead))
+                }
+                bytes += bytesRead
+            }
+            let actual = hash.finalize().map { String(format: "%02x", $0) }.joined()
+            guard bytes == location.byteCount, actual == location.digest else { throw SnapshotError.contentMismatch }
+            var afterInfo = stat()
+            guard fstat(inputDescriptor, &afterInfo) == 0,
+                  afterInfo.st_dev == info.st_dev,
+                  afterInfo.st_ino == info.st_ino,
+                  afterInfo.st_size == info.st_size,
+                  afterInfo.st_mtimespec.tv_sec == info.st_mtimespec.tv_sec,
+                  afterInfo.st_mtimespec.tv_nsec == info.st_mtimespec.tv_nsec else {
+                throw SnapshotError.contentMismatch
+            }
+
+            // 同卷且源文件已是 0600 私有权限时直接创建硬链接并核对 inode，消除数十兆重复闪存写入。
+            if (info.st_mode & 0o777) == 0o600 {
+                let linked = location.source.path.withCString { srcPtr in
+                    destination.path.withCString { dstPtr in
+                        Darwin.link(srcPtr, dstPtr) == 0
+                    }
+                }
+                if linked {
+                    var linkedInfo = stat()
+                    let validLink = destination.path.withCString { Darwin.lstat($0, &linkedInfo) == 0 }
+                        && (linkedInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG)
+                        && linkedInfo.st_dev == info.st_dev
+                        && linkedInfo.st_ino == info.st_ino
+                    guard validLink else {
+                        _ = destination.path.withCString { Darwin.unlink($0) }
+                        throw SnapshotError.contentMismatch
+                    }
+                    continue
+                }
+            }
+
+            // 跨卷或源文件非 0600 时回退到流式复制并二次校验。
+            guard Darwin.lseek(inputDescriptor, 0, SEEK_SET) == 0 else { throw SnapshotError.contentMismatch }
             let temporary = target.appendingPathComponent(UUID().uuidString + ".pending")
             defer { try? FileManager.default.removeItem(at: temporary) }
             var attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o600]
@@ -90,24 +145,49 @@ public enum RuntimeResourceStager {
             attributes[.protectionKey] = FileProtectionType.completeUntilFirstUserAuthentication
             #endif
             guard FileManager.default.createFile(atPath: temporary.path, contents: nil, attributes: attributes) else { throw SnapshotError.invalidManifest }
-            let output = try FileHandle(forWritingTo: temporary)
-            defer { try? output.close() }
-            var bytes = 0, hash = SHA256()
-            var finished = false
-            while !finished {
-                try autoreleasepool {
-                    guard let chunk = try input.read(upToCount: 65536), !chunk.isEmpty else {
-                        finished = true
-                        return
+            let outputDescriptor = temporary.path.withCString { Darwin.open($0, O_WRONLY | O_NOFOLLOW) }
+            guard outputDescriptor >= 0 else { throw SnapshotError.invalidManifest }
+            var outputClosed = false
+            defer { if !outputClosed { Darwin.close(outputDescriptor) } }
+            var copiedBytes = 0, copyHash = SHA256()
+            while true {
+                let bytesRead = buffer.withUnsafeMutableBytes { raw -> Int in
+                    guard let base = raw.baseAddress else { return -1 }
+                    while true {
+                        let result = Darwin.read(inputDescriptor, base, raw.count)
+                        if result < 0 && errno == EINTR { continue }
+                        return result
                     }
-                    guard chunk.count <= location.byteCount - bytes else { throw SnapshotError.contentMismatch }
-                    bytes += chunk.count; hash.update(data: chunk)
-                    try output.write(contentsOf: chunk)
                 }
+                if bytesRead < 0 { throw SnapshotError.contentMismatch }
+                if bytesRead == 0 { break }
+                guard bytesRead <= location.byteCount - copiedBytes else { throw SnapshotError.contentMismatch }
+                let writeSucceeded = buffer.withUnsafeBytes { raw -> Bool in
+                    guard let base = raw.baseAddress else { return false }
+                    copyHash.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: bytesRead))
+                    var written = 0
+                    while written < bytesRead {
+                        let result = Darwin.write(outputDescriptor, base.advanced(by: written), bytesRead - written)
+                        if result < 0 {
+                            if errno == EINTR { continue }
+                            return false
+                        }
+                        if result == 0 { return false }
+                        written += result
+                    }
+                    return true
+                }
+                guard writeSucceeded else { throw SnapshotError.invalidManifest }
+                copiedBytes += bytesRead
             }
-            let actual = hash.finalize().map { String(format: "%02x", $0) }.joined()
-            guard bytes == location.byteCount, actual == location.digest else { throw SnapshotError.contentMismatch }
-            try output.synchronize(); try output.close(); try input.close()
+            let copyActual = copyHash.finalize().map { String(format: "%02x", $0) }.joined()
+            guard copiedBytes == location.byteCount, copyActual == location.digest else { throw SnapshotError.contentMismatch }
+            while Darwin.fsync(outputDescriptor) < 0 {
+                if errno == EINTR { continue }
+                throw SnapshotError.invalidManifest
+            }
+            Darwin.close(outputDescriptor)
+            outputClosed = true
             try FileManager.default.moveItem(at: temporary, to: destination)
         }
     }

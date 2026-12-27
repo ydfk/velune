@@ -107,3 +107,9 @@ PATCH_RULES.extend(PACKET_SESSION_DNS_PATCHES)
 
 from core_geo_patch import GEO_READER_PATCH
 PATCH_RULES.append(GEO_READER_PATCH)
+
+from core_healthcheck_patch import HEALTHCHECK_PATCH
+PATCH_RULES.append(HEALTHCHECK_PATCH)
+
+from core_ios_runtime_patch import IOS_RUNTIME_PATCHES
+PATCH_RULES.extend(IOS_RUNTIME_PATCHES)

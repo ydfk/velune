@@ -3,6 +3,7 @@ package corebridge
 import (
 	"context"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	C "github.com/metacubex/mihomo/constant"
@@ -15,30 +16,47 @@ import (
 
 // NewPacketStack 只装配公开接口；配置加载、系统路由与出口循环防护另行验证。
 // 返回对象尚未启动，由所有者串行调用 Start、Close 并关闭 PacketFlow。
-func NewPacketStack(flow *PacketFlow) (tun.Stack, error) { return newPacketStack(flow, nil) }
+func NewPacketStack(flow *PacketFlow) (tun.Stack, error) {
+	return newPacketStack(flow, nil, true, nil)
+}
 
-func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession) (tun.Stack, error) {
+func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession, ipv6Enabled bool, dnsDrops *atomic.Int64) (tun.Stack, error) {
 	listener, err := sing.NewListenerHandler(sing.ListenerConfig{Tunnel: tunnel.Tunnel, Type: C.TUN})
 	if err != nil {
 		return nil, err
 	}
-	addresses := []netip.Prefix{netip.MustParsePrefix("198.18.0.1/30")}
+	inet4Addresses := []netip.Prefix{netip.MustParsePrefix("198.18.0.1/30")}
+	var inet6Addresses []netip.Prefix
+	// 对齐 Clash Mi 的 any:53 劫持语义，避免 App 直连第三方 53 端口绕过内核 DNS。
+	dnsAddrPorts := []netip.AddrPort{
+		netip.MustParseAddrPort("198.18.0.2:53"),
+		netip.MustParseAddrPort("0.0.0.0:53"),
+	}
+	if ipv6Enabled {
+		inet6Addresses = []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9877::1/126")}
+		dnsAddrPorts = append(dnsAddrPorts, netip.MustParseAddrPort("[::]:53"))
+	}
 	handler := &sing_tun.ListenerHandler{
 		ListenerHandler: listener,
-		Inet4Address:    addresses,
-		Inet6Address:    []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9877::1/126")},
-		DnsAddrPorts:    []netip.AddrPort{netip.MustParseAddrPort("198.18.0.2:53")},
+		Inet4Address:    inet4Addresses,
+		Inet6Address:    inet6Addresses,
+		DnsAddrPorts:    dnsAddrPorts,
 	}
 	stackContext := context.Background()
 	var ownedHandler tun.Handler = handler
 	if session != nil {
 		stackContext = session.Context()
-		ownedHandler = &packetSessionStackHandler{ListenerHandler: handler, session: session, dnsSlots: make(chan struct{}, 64)}
+		ownedHandler = &packetSessionStackHandler{
+			ListenerHandler: handler,
+			session:         session,
+			dnsSlots:        make(chan struct{}, 128),
+			dnsDrops:        dnsDrops,
+		}
 	}
 	return newLowMemoryMipstack(tun.StackOptions{
 		Context:     stackContext,
 		Tun:         flow,
-		TunOptions:  tun.Options{MTU: DefaultTunnelMTU, Inet4Address: addresses, Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9877::1/126")}},
+		TunOptions:  tun.Options{MTU: DefaultTunnelMTU, Inet4Address: inet4Addresses, Inet6Address: inet6Addresses},
 		Handler:     ownedHandler,
 		Logger:      log.SingLogger,
 		UDPTimeout:  time.Minute,

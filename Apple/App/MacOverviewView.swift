@@ -7,6 +7,12 @@ struct MacOverviewView: View {
     @Bindable var model: VeluneAppModel
     @State private var copiedDiagnostics = false
     @State private var quickURL = ""
+    @State private var runtimeViewer: YAMLPreviewPayload?
+    @State private var loadingRuntimeYAML = false
+    @State private var runtimeYAMLError: String?
+
+    /// 按当前需求暂时屏蔽「运行规则」快捷入口，保留规则模块代码便于后续恢复。
+    private static let runtimeRulesEntryEnabled = false
 
     private var firstRun: Bool { model.profiles.isEmpty && model.nodes.session == nil && !model.tunnel.canDisconnect }
     private var monitor: TrafficMonitor { model.trafficMonitor }
@@ -31,6 +37,9 @@ struct MacOverviewView: View {
             if model.nodes.session != nil {
                 await model.nodes.reload()
             }
+        }
+        .sheet(item: $runtimeViewer) { payload in
+            YAMLViewerSheet(title: payload.title, notice: payload.notice, content: payload.content)
         }
     }
 
@@ -176,6 +185,27 @@ struct MacOverviewView: View {
                 Button(copiedDiagnostics ? "已复制诊断" : "复制脱敏诊断") {
                     model.copySanitizedDiagnostics(); copiedDiagnostics = true
                 }.buttonStyle(.bordered)
+            }
+            .padding(14)
+            .background(Color.orange.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.28))
+                    .allowsHitTesting(false)
+            }
+        }
+
+        if model.coreSettingsDirtyForActiveSession && model.tunnel.canDisconnect {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.orange)
+                Text("核心设置已更改，重新连接后生效").font(.callout.weight(.medium))
+                Spacer()
+                Button("重新连接以应用") {
+                    Task { await model.reconnectToApplyCoreSettings() }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color("VeluneAccent"))
+                .disabled(!model.canToggleTunnel)
             }
             .padding(14)
             .background(Color.orange.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
@@ -356,12 +386,46 @@ struct MacOverviewView: View {
             HStack(spacing: 10) {
                 Button("活跃连接", systemImage: "arrow.left.arrow.right") { model.mainSection = .connections }
                     .buttonStyle(.bordered).controlSize(.small)
-                Button("运行规则", systemImage: "list.bullet.rectangle") { model.mainSection = .rules }
-                    .buttonStyle(.bordered).controlSize(.small)
+                Button {
+                    Task { await openRuntimeYAML() }
+                } label: {
+                    if loadingRuntimeYAML {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("运行配置", systemImage: "doc.text")
+                    }
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+                .disabled(loadingRuntimeYAML || (model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
+                if Self.runtimeRulesEntryEnabled {
+                    Button("运行规则", systemImage: "list.bullet.rectangle") { model.mainSection = .rules }
+                        .buttonStyle(.bordered).controlSize(.small)
+                }
                 Button("日志与诊断", systemImage: "text.alignleft") { model.mainSection = .logs }
                     .buttonStyle(.bordered).controlSize(.small)
                 Spacer()
             }
+            if let runtimeYAMLError {
+                Text(runtimeYAMLError)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func openRuntimeYAML() async {
+        guard let targetID = model.tunnel.activeIdentity?.profileID ?? model.selectedID else {
+            runtimeYAMLError = "请先选择一份配置。"
+            return
+        }
+        loadingRuntimeYAML = true
+        runtimeYAMLError = nil
+        defer { loadingRuntimeYAML = false }
+        switch await model.loadRuntimeYAML(for: targetID) {
+        case .loaded(let text, let title, let notice):
+            runtimeViewer = YAMLPreviewPayload(title: title, notice: notice, content: text)
+        case .unavailable(let message):
+            runtimeYAMLError = message
         }
     }
 
@@ -457,11 +521,26 @@ struct MacOverviewView: View {
                     }
                 }
                 GridRow {
+                    Text("核心覆写").foregroundStyle(.secondary)
+                    Text(model.coreSettings.summaryText).lineLimit(1)
+                }
+                GridRow {
                     Text("iCloud 同步").foregroundStyle(.secondary)
                     Text(SyncSettingsCopy.title(model.sync.state.phase))
                 }
             }
             .font(.callout)
+            HStack(spacing: 10) {
+                NavigationLink {
+                    CoreSettingsView(model: model)
+                } label: {
+                    Label("核心设置", systemImage: "slider.horizontal.3")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("mac-overview-core-settings-link")
+                Spacer()
+            }
             if let notice = model.selectedReadiness?.report?.compatibilityNotice {
                 Divider()
                 Text(notice).font(.caption).foregroundStyle(.secondary).lineLimit(2)

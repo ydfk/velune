@@ -161,7 +161,7 @@ def generate():
                 settings += ' "CORE_PLATFORM[sdk=iphonesimulator*]" = "ios-simulator"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";'
             if kind != "app":
                 config_platform = "iOS" if platform == "ios" else "macOS"
-                settings += f' PRODUCT_BUNDLE_IDENTIFIER = dev.velune.tunnel; APPLICATION_EXTENSION_API_ONLY = YES; SKIP_INSTALL = YES; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = "Config/PacketTunnel-{config_platform}.plist"; CODE_SIGN_ENTITLEMENTS = "Config/PacketTunnel-{config_platform}.entitlements";'
+                settings += f' PRODUCT_BUNDLE_IDENTIFIER = dev.velune.tunnel; APPLICATION_EXTENSION_API_ONLY = YES; SKIP_INSTALL = YES; GENERATE_INFOPLIST_FILE = NO; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = "Config/PacketTunnel-{config_platform}.plist"; CODE_SIGN_ENTITLEMENTS = "Config/PacketTunnel-{config_platform}.entitlements";'
                 if kind == "systemextension":
                     settings += ' MACH_O_TYPE = mh_execute;'
             if host:
@@ -170,7 +170,7 @@ def generate():
                 entitlement_setting = "VELUNE_IOS_HOST_ENTITLEMENTS" if platform == "ios" else "VELUNE_MAC_HOST_ENTITLEMENTS"
                 settings += f' CODE_SIGN_ENTITLEMENTS = "$({entitlement_setting})";'
                 if platform == "macos":
-                    settings += ' INFOPLIST_FILE = "$(VELUNE_MAC_HOST_INFO)";'
+                    settings += ' INFOPLIST_FILE = "$(VELUNE_MAC_HOST_INFO)"; ENABLE_HARDENED_RUNTIME = YES; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";'
                 if platform == "ios":
                     settings += ' INFOPLIST_FILE = "$(VELUNE_IOS_HOST_INFO)"; "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/Velune-Simulator.entitlements"; TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;'
             if kind == "systemextension":
@@ -181,7 +181,7 @@ def generate():
                 settings += ' SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(VELUNE_CLOUD_SYNC_CONDITION)";'
             configs.append(add(name+mode, f'isa = XCBuildConfiguration; baseConfigurationReference = {config_ref}; buildSettings = {{ {settings} }}; name = {mode};'))
         config_list = add(name+"configs", "isa = XCConfigurationList; buildConfigurations = ("+",".join(configs)+"); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
-        phases, dependencies = [phase], []
+        phases, dependencies, package_deps = [phase], [], []
         if name.endswith("-Probe"):
             fixture_build = add(name+"backupFixture", f'isa = PBXBuildFile; fileRef = {fixture_ref};')
             phases.append(add(name+"fixtureResources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({fixture_build}); runOnlyForDeploymentPostprocessing = 0;'))
@@ -193,6 +193,9 @@ def generate():
             copy_file = add(name+"embedFile", f'isa = PBXBuildFile; fileRef = {uid(extension+"product")}; settings = {{ ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy); }};')
             destination = 'dstSubfolderSpec = 13; dstPath = "";'
             if platform == "macos":
+                sparkle_build = add(name+"sparkleFramework", f'isa = PBXBuildFile; productRef = {uid("sparkleProductDep")};')
+                phases.append(add(name+"frameworks", f'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({sparkle_build}); runOnlyForDeploymentPostprocessing = 0;'))
+                package_deps.append(uid("sparkleProductDep"))
                 extra, dependency = proxy_agent(add, refs, products, targets)
                 phases.extend(extra)
                 dependencies.append(dependency)
@@ -226,7 +229,8 @@ def generate():
                 name+"embedGeoBaseline",
                 f'isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 0; buildActionMask = 2147483647; files = (); inputPaths = ({",".join(geo_inputs)}); name = "Embed GeoBaseline"; outputPaths = ({",".join(geo_outputs)}); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "{geo_script}";'
             ))
-        target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({",".join(phases)}); buildRules = (); dependencies = ({",".join(dependencies)}); name = "{name}"; productName = "{name}"; productReference = {product}; productType = "{product_type}";')
+        pkg_dep_clause = f' packageProductDependencies = ({",".join(package_deps)});' if package_deps else ''
+        target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({",".join(phases)}); buildRules = (); dependencies = ({",".join(dependencies)}); name = "{name}";{pkg_dep_clause} productName = "{name}"; productReference = {product}; productType = "{product_type}";')
         targets.append(target)
         schemes.append((name, target, product_path))
     ui_name = "Velune-iOS-UITests"
@@ -256,7 +260,9 @@ def generate():
         for mode in ["Debug", "Release"]
     ]
     project_list = add("projectConfigs", "isa = XCConfigurationList; buildConfigurations = ("+",".join(project_configs)+"); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
-    project = add("project", f'isa = PBXProject; attributes = {{ LastUpgradeCheck = 2720; }}; buildConfigurationList = {project_list}; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; knownRegions = (en, "zh-Hans", Base); mainGroup = {group}; productRefGroup = {product_group}; projectDirPath = ""; projectRoot = ""; targets = ('+",".join(targets)+");")
+    sparkle_pkg = add("sparklePackageRef", 'isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/sparkle-project/Sparkle"; requirement = { kind = upToNextMajorVersion; minimumVersion = 2.9.2; };')
+    add("sparkleProductDep", f'isa = XCSwiftPackageProductDependency; package = {sparkle_pkg}; productName = Sparkle;')
+    project = add("project", f'isa = PBXProject; attributes = {{ LastUpgradeCheck = 2720; }}; buildConfigurationList = {project_list}; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; knownRegions = (en, "zh-Hans", Base); mainGroup = {group}; packageReferences = ({sparkle_pkg}); productRefGroup = {product_group}; projectDirPath = ""; projectRoot = ""; targets = ('+",".join(targets)+");")
     directory = ROOT/"VelunePrototype.xcodeproj"
     directory.mkdir(exist_ok=True)
     (directory/"project.pbxproj").write_text("// !$*UTF8*$!\n{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {\n"+"\n".join(objects)+f"\n}}; rootObject = {project}; }}\n")

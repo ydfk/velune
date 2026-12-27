@@ -108,6 +108,36 @@ struct RuntimeVersionAndCacheTests {
         }
     }
 
+    @Test func loadRuntimeBuildRejectsOutdatedAdapterVersion() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = PreparedProfileCache(root: root)
+        let profileID = UUID()
+        let sourceRev = UUID()
+        let source = Data("mode: rule\nrules: ['MATCH,DIRECT']\n".utf8)
+        let yaml = Data("mode: rule\nrules:\n  - MATCH,DIRECT\n".utf8)
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let outdatedReport = AdaptationReport(
+            target: .appleTunnel,
+            adapterVersion: AdaptationReport.currentAdapterVersion - 1,
+            dnsStrategy: "tunnel-default-nameserver",
+            sourceBytes: source.count,
+            compiledBytes: yaml.count
+        )
+        _ = try await cache.save(
+            profileID: profileID, sourceRevisionID: sourceRev, source: source, yaml: yaml,
+            resources: [], catalog: nil, catalogAvailability: .unavailable,
+            preparedAt: baseDate, target: .appleTunnel, adaptationReport: outdatedReport
+        )
+        let result = await cache.loadRuntimeBuild(
+            profileID: profileID, sourceRevisionID: sourceRev, source: source, target: .appleTunnel,
+            now: baseDate
+        )
+        if case .versionMismatch = result {} else {
+            Issue.record("旧 adapterVersion 缓存应返回 versionMismatch")
+        }
+    }
+
     @Test func snapshotStoreReusesDeterministicVersionAndPrunesOrphans() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

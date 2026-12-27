@@ -108,6 +108,7 @@ case "compile-resources":
     guard arguments.count >= 4, !input.isEmpty else { exit(2) }
     let workspace = arguments[2]
     let targetName = arguments[3]
+    let optionsJSON: Data? = arguments.count >= 5 && !arguments[4].isEmpty ? Data(base64Encoded: arguments[4]) : nil
     var status: Int32 = -1
     var yamlData = Data()
     var reportData: Data?
@@ -122,7 +123,18 @@ case "compile-resources":
                 workspace.withCString { path in
                     targetName.withCString { targetCStr in
                         report.withUnsafeMutableBytes { reportDest in
-                            VeluneCompileResourcesForTarget(
+                            if let optionsJSON, !optionsJSON.isEmpty {
+                                return optionsJSON.withUnsafeBytes { optsPtr in
+                                    VeluneCompileResourcesWithOptions(
+                                        source.baseAddress!.assumingMemoryBound(to: CChar.self), Int32(input.count),
+                                        path, targetCStr,
+                                        optsPtr.baseAddress?.assumingMemoryBound(to: CChar.self), Int32(optionsJSON.count),
+                                        target.baseAddress!.assumingMemoryBound(to: CChar.self), capacity,
+                                        reportDest.baseAddress?.assumingMemoryBound(to: CChar.self), reportCapacity, &reportLength
+                                    )
+                                }
+                            }
+                            return VeluneCompileResourcesForTarget(
                                 source.baseAddress!.assumingMemoryBound(to: CChar.self), Int32(input.count),
                                 path, targetCStr,
                                 target.baseAddress!.assumingMemoryBound(to: CChar.self), capacity,

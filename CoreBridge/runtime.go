@@ -3,13 +3,16 @@ package corebridge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/gofrs/uuid/v5"
 	L "github.com/metacubex/mihomo/log"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"runtime/debug"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/component/dialer"
@@ -46,6 +49,7 @@ type Runtime struct {
 	controlJobs    sync.WaitGroup
 	uploadBase     int64
 	downloadBase   int64
+	dnsDrops       atomic.Int64
 }
 
 func ValidateConfiguration(content []byte, directory string) ([]string, error) {
@@ -68,14 +72,23 @@ func StartRuntime(content []byte, directory, outboundInterface string) (*Runtime
 
 // 仅在启动期间同步报告阶段编号，协助定位扩展在握手前中止的位置。
 func StartWithProgress(content []byte, directory, outboundInterface string, progress func(int)) (*Runtime, error) {
-	return startCore(content, directory, outboundInterface, progress, false)
+	return StartWithTrace(content, directory, outboundInterface, progress, nil)
+}
+
+// StartWithTrace 在启动期间同步报告阶段编号与脱敏内存/耗时轨迹，便于定位扩展启动被杀的具体步骤。
+func StartWithTrace(content []byte, directory, outboundInterface string, progress func(int), trace func(string)) (*Runtime, error) {
+	return startCoreWithOptionsTraced(content, directory, outboundInterface, progress, trace, false, 0, false)
 }
 
 func startCore(content []byte, directory, outboundInterface string, progress func(int), local bool) (*Runtime, error) {
-	return startCoreWithOptions(content, directory, outboundInterface, progress, local, 0, false)
+	return startCoreWithOptionsTraced(content, directory, outboundInterface, progress, nil, local, 0, false)
 }
 
 func startCoreWithOptions(content []byte, directory, outboundInterface string, progress func(int), local bool, localPort int, allowLAN bool) (*Runtime, error) {
+	return startCoreWithOptionsTraced(content, directory, outboundInterface, progress, nil, local, localPort, allowLAN)
+}
+
+func startCoreWithOptionsTraced(content []byte, directory, outboundInterface string, progress func(int), trace func(string), local bool, localPort int, allowLAN bool) (*Runtime, error) {
 	coreMu.Lock()
 	defer coreMu.Unlock()
 	if activeRuntime != nil {
@@ -105,7 +118,7 @@ func startCoreWithOptions(content []byte, directory, outboundInterface string, p
 		}
 	}()
 	progress(1)
-	cfg, scope, changes, groupOrder, err := prepareConfiguration(content, directory, outboundInterface, local, true)
+	cfg, scope, changes, groupOrder, err := prepareConfigurationTraced(content, directory, outboundInterface, local, true, trace)
 	defer func() {
 		if !committed {
 			packetSession.StopAndWait()
@@ -121,6 +134,7 @@ func startCoreWithOptions(content []byte, directory, outboundInterface string, p
 	var proxy *localProxy
 	var flow *PacketFlow
 	var stack tun.Stack
+	var dnsDrops atomic.Int64
 	if local {
 		proxy, err = bindLocalProxy(localPort, allowLAN)
 		if err != nil {
@@ -129,18 +143,22 @@ func startCoreWithOptions(content []byte, directory, outboundInterface string, p
 		applyCoreConfiguration(cfg)
 	} else {
 		progress(2)
-		flow, err = NewPacketFlow(256)
+		emitTrace(trace, fmt.Sprintf("stack_new %s", traceFormatHeap()))
+		flow, err = NewPacketFlow(512)
 		if err != nil {
 			return nil, err
 		}
-		stack, err = newPacketStack(flow, packetSession)
+		stack, err = newPacketStack(flow, packetSession, cfg.General.IPv6, &dnsDrops)
 		if err != nil {
 			flow.Close()
 			return nil, err
 		}
 		progress(3)
+		emitTrace(trace, fmt.Sprintf("apply_cfg_start %s", traceFormatHeap()))
 		applyCoreConfiguration(cfg)
+		emitTrace(trace, fmt.Sprintf("apply_cfg_done %s", traceFormatHeap()))
 		progress(4)
+		emitTrace(trace, fmt.Sprintf("stack_start_begin %s", traceFormatHeap()))
 		if err = stack.Start(); err != nil {
 			packetSession.Cancel()
 			flow.Close()
@@ -150,9 +168,36 @@ func startCoreWithOptions(content []byte, directory, outboundInterface string, p
 			executor.Shutdown()
 			return nil, err
 		}
+		emitTrace(trace, fmt.Sprintf("stack_start_done %s", traceFormatHeap()))
+		sniffEnabled, sniffOverride := 0, 0
+		if cfg.Sniffer != nil && cfg.Sniffer.Enable {
+			sniffEnabled = 1
+			for _, sc := range cfg.Sniffer.Sniffers {
+				if sc.OverrideDest {
+					sniffOverride = 1
+					break
+				}
+			}
+		}
+		ipv6Flag, dnsIPv6Flag := 0, 0
+		if cfg.General.IPv6 {
+			ipv6Flag = 1
+		}
+		if cfg.DNS.IPv6 {
+			dnsIPv6Flag = 1
+		}
+		emitTrace(trace, fmt.Sprintf("runtime_profile ipv6=%d dnsMode=%s dnsIPv6=%d sniffer=%d sniffOvr=%d",
+			ipv6Flag, cfg.DNS.EnhancedMode.String(), dnsIPv6Flag, sniffEnabled, sniffOverride))
 	}
 	controlContext, controlCancel := context.WithCancel(packetSession.Context())
 	runtime := &Runtime{proxy: proxy, geo: scope, logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 12), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes, groupOrder: groupOrder, outboundName: outboundInterface}
+	runtime.dnsDrops.Store(dnsDrops.Load())
+	// 将 stack 内的 dnsDrops 指针重定向到 runtime 自身以持续接收运行期丢包计数。
+	if handler, ok := runtime.stack.(*lowMemoryMipstack); ok {
+		if sessionHandler, ok := handler.handler.(*packetSessionStackHandler); ok {
+			sessionHandler.dnsDrops = &runtime.dnsDrops
+		}
+	}
 	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
 	journal.append(L.INFO, "runtimeReady", "none")
 	activeRuntime = runtime
@@ -229,6 +274,35 @@ func (r *Runtime) DNSReady() bool {
 	return activeRuntime == r && r.configuration.DNS.Enable
 }
 
+// IPv6Enabled 返回当前运行配置是否显式开启了 IPv6，供 Apple 隧道层决定是否下发 IPv6 默认路由。
+func (r *Runtime) IPv6Enabled() bool {
+	coreMu.Lock()
+	defer coreMu.Unlock()
+	return activeRuntime == r && r.configuration.General.IPv6
+}
+
+// NetworkDiagnosticSummary 返回脱敏的紧凑网络错误与队列丢包计数；全部为零时返回空串。
+func (r *Runtime) NetworkDiagnosticSummary() string {
+	if r == nil {
+		return ""
+	}
+	parts := []string{}
+	if r.logs != nil {
+		if summary := r.logs.summaryCounters(); summary != "" {
+			parts = append(parts, summary)
+		}
+	}
+	if dd := r.dnsDrops.Load(); dd > 0 {
+		parts = append(parts, fmt.Sprintf("dd=%d", dd))
+	}
+	if r.flow != nil {
+		if od := r.flow.OutgoingDrops(); od > 0 {
+			parts = append(parts, fmt.Sprintf("od=%d", od))
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 // UpdateOutboundInterface 在物理网卡变更或同名接口重连（如锁屏唤醒、切换路由器/基站）后刷新内核出口与缓存。
 func (r *Runtime) UpdateOutboundInterface(name string) {
 	if name == "" {
@@ -267,9 +341,40 @@ func (r *Runtime) SetSuspended(suspended bool) {
 	resolver.ResetConnection()
 }
 
+// RuntimeMemoryStats 记录零分配的内核内存与活跃度快照，仅含数值用于脱敏诊断。
+type RuntimeMemoryStats struct {
+	HeapAlloc         uint64
+	HeapInuse         uint64
+	HeapUnreleased    uint64
+	Goroutines        int32
+	ActiveConnections int32
+}
+
+// ReadRuntimeMemoryStats 读取当前进程的 Go 堆内存、协程数与活跃连接计数，不分配字符串或切片。
+func ReadRuntimeMemoryStats(_ *Runtime) RuntimeMemoryStats {
+	var mem goruntime.MemStats
+	goruntime.ReadMemStats(&mem)
+	var unreleased uint64
+	if mem.HeapSys > mem.HeapReleased {
+		unreleased = mem.HeapSys - mem.HeapReleased
+	}
+	var connections int32
+	statistic.DefaultManager.Range(func(_ statistic.Tracker) bool {
+		connections++
+		return true
+	})
+	return RuntimeMemoryStats{
+		HeapAlloc:         mem.HeapAlloc,
+		HeapInuse:         mem.HeapInuse,
+		HeapUnreleased:    unreleased,
+		Goroutines:        int32(goruntime.NumGoroutine()),
+		ActiveConnections: connections,
+	}
+}
+
 // monitorMemory 在 iOS 隧道运行期间低频归还空闲堆内存页，降低后台触发 Jetsam 的概率。
 func (r *Runtime) monitorMemory() {
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	var stats goruntime.MemStats
 	for {
@@ -278,8 +383,8 @@ func (r *Runtime) monitorMemory() {
 			return
 		case <-ticker.C:
 			goruntime.ReadMemStats(&stats)
-			idleUnreleased := stats.HeapIdle > stats.HeapReleased && (stats.HeapIdle-stats.HeapReleased) > 4<<20
-			activeHigh := stats.HeapSys > stats.HeapReleased && (stats.HeapSys-stats.HeapReleased) > 16<<20
+			idleUnreleased := stats.HeapIdle > stats.HeapReleased && (stats.HeapIdle-stats.HeapReleased) > 2<<20
+			activeHigh := stats.HeapSys > stats.HeapReleased && (stats.HeapSys-stats.HeapReleased) > 14<<20
 			if idleUnreleased || activeHigh {
 				debug.FreeOSMemory()
 			}
@@ -287,11 +392,11 @@ func (r *Runtime) monitorMemory() {
 	}
 }
 
-// TrimMemory 清理 Geo 原始缓存，并在激进模式下额外刷新接口与 DNS 连接缓存，随后触发 GC 并归还空闲物理页。
+// TrimMemory 仅释放未编译的 GeoSite 原始中间切片（保留运行期必需的已编译 Matcher 缓存），
+// 并在激进模式下额外刷新接口与 DNS 连接缓存，随后触发 GC 并归还空闲物理页。
 func TrimMemory(aggressive bool) {
 	geoSettingsMutex.Lock()
-	geodata.ClearGeoSiteCache()
-	geodata.ClearGeoIPCache()
+	geodata.ClearGeoSiteRawListCache()
 	geoSettingsMutex.Unlock()
 	if aggressive {
 		iface.FlushCache()

@@ -24,7 +24,7 @@ import Observation
 
     public func bind(_ report: ProviderReport?) {
         let valid = report?.isReady == true ? report : nil
-        guard valid != session else { return }
+        guard !ProviderReport.sameSession(valid, session) else { return }
         generation &+= 1
         session = valid; groups = []; mode = nil; nextGroupsOffset = nil
         loading = false; mutating = false; failure = nil; persistenceNotice = nil

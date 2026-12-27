@@ -4,10 +4,16 @@ import Foundation
 protocol CoreOperationExecuting: Sendable {
     func planResources(content: Data) async throws -> Data
     func planResourcesWithInputs(content: Data, workspace: URL) async throws -> Data
-    func compileResources(content: Data, workspace: URL, target: RuntimeTarget) async throws -> (yaml: Data, report: AdaptationReport?)
+    func compileResources(content: Data, workspace: URL, target: RuntimeTarget, optionsJSON: Data?) async throws -> (yaml: Data, report: AdaptationReport?)
     func buildNodeCatalog(yaml: Data, resources: [SnapshotResource], workspace: URL) async throws -> Data
     func explainFailure(content: Data) async -> ConfigurationIssue?
     func convertNodeURIs(source: Data, workspace: URL) async throws -> Data
+}
+
+extension CoreOperationExecuting {
+    func compileResources(content: Data, workspace: URL, target: RuntimeTarget) async throws -> (yaml: Data, report: AdaptationReport?) {
+        try await compileResources(content: content, workspace: workspace, target: target, optionsJSON: nil)
+    }
 }
 
 struct InProcessCoreExecutor: CoreOperationExecuting {
@@ -19,8 +25,8 @@ struct InProcessCoreExecutor: CoreOperationExecuting {
         try await callCore(content: content, workspace: workspace.path, planInputs: true, target: .appleTunnel).payload
     }
 
-    func compileResources(content: Data, workspace: URL, target: RuntimeTarget) async throws -> (yaml: Data, report: AdaptationReport?) {
-        let compiled = try await callCore(content: content, workspace: workspace.path, planInputs: false, target: target)
+    func compileResources(content: Data, workspace: URL, target: RuntimeTarget, optionsJSON: Data? = nil) async throws -> (yaml: Data, report: AdaptationReport?) {
+        let compiled = try await callCore(content: content, workspace: workspace.path, planInputs: false, target: target, optionsJSON: optionsJSON)
         let decoded = compiled.reportData.flatMap { try? JSONDecoder().decode(AdaptationReport.self, from: $0) }
         #if os(iOS)
         VeluneReleaseIdleMemory()
@@ -89,7 +95,7 @@ struct InProcessCoreExecutor: CoreOperationExecuting {
         }.value
     }
 
-    private func callCore(content: Data, workspace: String?, planInputs: Bool, target: RuntimeTarget) async throws -> (payload: Data, reportData: Data?) {
+    private func callCore(content: Data, workspace: String?, planInputs: Bool, target: RuntimeTarget, optionsJSON: Data? = nil) async throws -> (payload: Data, reportData: Data?) {
         let isPlan = workspace == nil || planInputs
         let bufferSizes: [Int] = isPlan
             ? [1024 * 1024, 4 * 1024 * 1024]
@@ -123,7 +129,17 @@ struct InProcessCoreExecutor: CoreOperationExecuting {
                                 }
                                 return target.rawValue.withCString { targetCString in
                                     reportBuffer.withUnsafeMutableBytes { reportDest in
-                                        VeluneCompileResourcesForTarget(
+                                        if let optionsJSON, !optionsJSON.isEmpty {
+                                            return optionsJSON.withUnsafeBytes { optsPtr in
+                                                VeluneCompileResourcesWithOptions(
+                                                    source, Int32(input.count), path, targetCString,
+                                                    optsPtr.baseAddress?.assumingMemoryBound(to: CChar.self), Int32(optionsJSON.count),
+                                                    targetPtr, capacity,
+                                                    reportDest.baseAddress?.assumingMemoryBound(to: CChar.self), reportCapacity, &reportLength
+                                                )
+                                            }
+                                        }
+                                        return VeluneCompileResourcesForTarget(
                                             source, Int32(input.count), path, targetCString,
                                             targetPtr, capacity,
                                             reportDest.baseAddress?.assumingMemoryBound(to: CChar.self), reportCapacity, &reportLength

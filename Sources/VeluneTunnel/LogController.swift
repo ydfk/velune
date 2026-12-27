@@ -15,10 +15,10 @@ public struct LogReadSnapshot: Sendable {
     public init() {}
     public func bind(_ report: ProviderReport?) {
         let ready = report?.isReady == true ? report : nil
-        guard ready != active else { return }; active = ready
-        if let ready, ready != snapshot?.source { snapshot = nil }
+        guard !ProviderReport.sameSession(ready, active) else { return }; active = ready
+        if let ready, !ProviderReport.sameSession(ready, snapshot?.source) { snapshot = nil }
     }
-    func accepts(_ source: ProviderReport) -> Bool { active == source }
+    func accepts(_ source: ProviderReport) -> Bool { ProviderReport.sameSession(active, source) }
 
 }
 @MainActor @Observable public final class LogController {
@@ -37,9 +37,9 @@ public struct LogReadSnapshot: Sendable {
     }
     public func bind(_ report: ProviderReport?) {
         let ready = report?.isReady == true ? report : nil
-        guard ready != session else { return }
+        guard !ProviderReport.sameSession(ready, session) else { return }
         generation &+= 1; session = ready; failure = nil; lastReadFailed = false; loading = false; mutating = false
-        if let ready, ready != snapshot?.source { snapshot = nil; cache.snapshot = nil; minimumLevel = .info }
+        if let ready, !ProviderReport.sameSession(ready, snapshot?.source) { snapshot = nil; cache.snapshot = nil; minimumLevel = .info }
     }
     public func suspend() { generation &+= 1; loading = false }
     public func reload() async { await read(before: nil) }

@@ -297,6 +297,9 @@ struct MacProfilesView: View {
     }
 
     private func autoUpdateLabel(_ policy: SubscriptionUpdatePolicy) -> String {
+        if policy.preferServerInterval, let serverHours = policy.serverIntervalHours, serverHours >= 1 {
+            return "每 \(min(serverHours, 8760)) 小时"
+        }
         if let preset = SubscriptionUpdatePolicy.presetIntervals.first(where: { $0.minutes == policy.intervalMinutes }) {
             return preset.title
         }
@@ -414,8 +417,7 @@ private struct MacProfileEditSheet: View {
                             Picker("更新周期", selection: Binding(
                                 get: { policy.intervalMinutes },
                                 set: { value in
-                                    var next = policy
-                                    next.intervalMinutes = value
+                                    let next = policy.applyingManualInterval(value)
                                     Task { await model.updateSubscriptionPolicy(next, for: profile.id) }
                                 }
                             )) {
@@ -522,8 +524,7 @@ private struct MacSubscriptionAutoUpdateSheet: View {
                         Picker("更新周期", selection: Binding(
                             get: { policy.intervalMinutes },
                             set: { value in
-                                var next = policy
-                                next.intervalMinutes = value
+                                let next = policy.applyingManualInterval(value)
                                 Task { await model.updateSubscriptionPolicy(next, for: profile.id) }
                             }
                         )) {
@@ -551,8 +552,14 @@ private struct MacSubscriptionAutoUpdateSheet: View {
                                 Task { await model.updateSubscriptionPolicy(next, for: profile.id) }
                             }
                         ))
+                        if policy.preferServerInterval, policy.serverIntervalHours != nil {
+                            LabeledContent("实际生效周期", value: policy.effectiveIntervalDescription)
+                        }
                         if let nextDate = policy.nextUpdateDate(lastUpdatedAt: profile.updatedAt) {
                             LabeledContent("预计下次更新", value: nextDate > Date() ? nextDate.displayDateTime : "待下次检查")
+                        }
+                        if let checkedAt = policy.lastCheckedAt {
+                            LabeledContent("上次自动检查", value: "\(checkedAt.displayDateTime)\(policy.lastOutcomeTitle.map { " · \($0)" } ?? "")")
                         }
                     }
                 }

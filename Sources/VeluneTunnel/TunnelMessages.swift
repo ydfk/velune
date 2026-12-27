@@ -31,6 +31,23 @@ public struct ProviderReport: Codable, Equatable, Sendable {
     }
 
     public var isReady: Bool { phase == .running && sessionID != nil && identity != nil }
+
+    /// 判断两份报告是否属于同一次运行会话（忽略瞬时物理内存采样波动）。
+    public func isSameSession(as other: ProviderReport?) -> Bool {
+        guard let other else { return false }
+        return phase == other.phase
+            && sessionID == other.sessionID
+            && identity == other.identity
+            && restoration == other.restoration
+    }
+
+    public static func sameSession(_ lhs: ProviderReport?, _ rhs: ProviderReport?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil): return true
+        case (let left?, let right?): return left.isSameSession(as: right)
+        default: return false
+        }
+    }
 }
 
 public struct TunnelRequest: Codable, Equatable, Sendable {
