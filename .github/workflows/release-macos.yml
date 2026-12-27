@@ -269,7 +269,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TARGET_TAG: ${{ needs.metadata.outputs.tag }}
+          TARGET_COMMITISH: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -278,7 +278,7 @@ jobs:
           else
             gh release create macos-appcast release-assets/appcast.xml \
               --repo "$REPO" \
-              --target "$TARGET_TAG" \
+              --target "$TARGET_COMMITISH" \
               --title "Velune macOS Appcast" \
               --notes "Sparkle 2 自动更新索引滚动发布渠道（请勿手动删除）。" \
               --latest=false
