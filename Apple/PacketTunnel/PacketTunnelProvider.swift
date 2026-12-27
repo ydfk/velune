@@ -10,6 +10,26 @@ private enum TunnelSetupError: Error {
     case noPhysicalInterface
 }
 
+private struct StartTunnelOptions: Sendable {
+    let attemptID: UUID?
+    let launchSource: String
+    let hasRequestedIdentity: Bool
+    let requestedProfile: UUID?
+    let requestedRevision: UUID?
+
+    init(options: [String: NSObject]?) {
+        self.attemptID = (options?["attemptID"] as? String).flatMap(UUID.init(uuidString:))
+        self.launchSource = (options?["revisionID"] != nil) ? "app" : "system"
+        self.hasRequestedIdentity = options?["profileID"] != nil || options?["revisionID"] != nil
+        self.requestedProfile = (options?["profileID"] as? String).flatMap(UUID.init(uuidString:))
+        self.requestedRevision = (options?["revisionID"] as? String).flatMap(UUID.init(uuidString:))
+    }
+}
+
+private struct UncheckedSendableBox<Value>: @unchecked Sendable {
+    let value: Value
+}
+
 final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     private let lifecycle: TunnelLifecycle
     private let controls: ProviderControlService
@@ -33,7 +53,21 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         super.init()
     }
 
-    nonisolated(nonsending) override func startTunnel(options: [String: NSObject]? = nil) async throws {
+    override func startTunnel(options: [String: NSObject]? = nil, completionHandler: @escaping (Error?) -> Void) {
+        // 同步提取 Sendable 参数后转入私有 async 流程，规避 Xcode 26.3 (Swift 6.2.4) 生成 @objc async thunk 时的 IRGen 崩溃。
+        let request = StartTunnelOptions(options: options)
+        let completion = UncheckedSendableBox(value: completionHandler)
+        Task {
+            do {
+                try await self.performStartTunnel(request)
+                completion.value(nil)
+            } catch {
+                completion.value(error)
+            }
+        }
+    }
+
+    private func performStartTunnel(_ request: StartTunnelOptions) async throws {
         let token = try lifecycle.begin()
         var pendingRuntime: PacketRuntime?
         var pendingRouting: DeviceRoutingRuntime?
@@ -44,8 +78,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         var stagedResourceCount: Int?
         var stagedResourceBytes: Int?
         var traceRevision: UUID?
-        let attemptID = (options?["attemptID"] as? String).flatMap(UUID.init(uuidString:))
-        let launchSource = (options?["revisionID"] != nil) ? "app" : "system"
+        let attemptID = request.attemptID
+        let launchSource = request.launchSource
         var journalContainer: URL?
 
         func monotonicMs() -> Int64 { Int64(ProcessInfo.processInfo.systemUptime * 1000) }
@@ -80,9 +114,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             Self.cleanupStaleRuntimeWorkspaces(in: container)
             recordJournalEvent("start_begin", detail: "launch=\(launchSource)", in: container)
 
-            let requestedProfile = (options?["profileID"] as? String).flatMap(UUID.init(uuidString:))
-            let requestedRevision = (options?["revisionID"] as? String).flatMap(UUID.init(uuidString:))
-            if options?["profileID"] != nil || options?["revisionID"] != nil {
+            let requestedProfile = request.requestedProfile
+            let requestedRevision = request.requestedRevision
+            if request.hasRequestedIdentity {
                 guard requestedProfile != nil, requestedRevision != nil else {
                     throw TunnelSetupError.missingConfiguration
                 }
@@ -310,7 +344,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         return (prepared.identity, prepared.preparation, runtime, prepared.resourceCount, prepared.resourceBytes)
     }
 
-    nonisolated(nonsending) override func stopTunnel(with reason: NEProviderStopReason) async {
+    override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        // 使用原生 Objective-C 回调签名并在内部派发 Task，避免 Swift 6.2.4 编译器 IRGen 崩溃。
+        let completion = UncheckedSendableBox(value: completionHandler)
+        Task {
+            await self.performStopTunnel(with: reason)
+            completion.value()
+        }
+    }
+
+    private func performStopTunnel(with reason: NEProviderStopReason) async {
         stopHeartbeatTimer()
         stopMemoryPressureMonitoring()
         stopPersistentPathMonitor()
