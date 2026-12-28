@@ -69,6 +69,7 @@ struct CoreControlTests {
     var selected = "A"
     var mode: ProxyMode = .rule
     var persistence: RoutingPersistence?
+    var lastDelayRequest: CoreControlRequest?
 
     func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
         if request.command == blockedCommand {
@@ -91,6 +92,9 @@ struct CoreControlTests {
         case .mode: return CoreControlReply(mode: mode)
         case .setMode: mode = request.mode!; return CoreControlReply(mode: mode, persistence: persistence)
         case .select: throw CoreControlFailure.notSelectable
+        case .delay:
+            lastDelayRequest = request
+            return CoreControlReply(measurement: ProxyMeasurement(node: request.node ?? "", durationMilliseconds: 42))
         default: throw CoreControlFailure.notFound
         }
     }
@@ -201,5 +205,19 @@ struct NodeControllerTests {
         }
         #expect(controller.groups.first?.selected == "A")
         #expect(!controller.mutating)
+    }
+
+    @Test func measureForwardsCustomDelayURLAndClampedTimeout() async throws {
+        let driver = ControlledCore()
+        let controller = NodeController(driver: driver)
+        controller.bind(session())
+        controller.delayTestURL = "https://cp.cloudflare.com/generate_204"
+        controller.delayTestTimeoutMilliseconds = 25000
+        #expect(controller.delayTestTimeoutMilliseconds == 10000)
+
+        let measurement = try await controller.measure(group: "Choice", node: "A")
+        #expect(measurement.durationMilliseconds == 42)
+        #expect(driver.lastDelayRequest?.url == "https://cp.cloudflare.com/generate_204")
+        #expect(driver.lastDelayRequest?.timeoutMilliseconds == 10000)
     }
 }

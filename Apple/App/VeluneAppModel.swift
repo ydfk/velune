@@ -33,6 +33,7 @@ enum AutoSubscriptionCheckReason: Sendable {
     var pendingQuickDeferredURL: URL?
     var pendingQuickDeferredName: String?
     var subscriptionPolicies: [UUID: SubscriptionUpdatePolicy] = [:]
+    var appPreferences: AppPreferences = AppPreferencesStore.load()
     var coreSettings: CoreSettings = CoreSettingsStore.load()
     var coreSettingsDirtyForActiveSession = false
     var runningLibraryState = RunningProfileLibraryState.unchanged
@@ -113,6 +114,7 @@ enum AutoSubscriptionCheckReason: Sendable {
             await self?.tunnel.refresh()
         }
         #endif
+        syncAppPreferencesToRuntime()
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -162,6 +164,7 @@ enum AutoSubscriptionCheckReason: Sendable {
 
     @ObservationIgnored var library: ProfileLibrary?
     @ObservationIgnored private var preparationService: PreparedConfigurationService?
+    @ObservationIgnored private var appSupportDirectory: URL?
     @ObservationIgnored private var sharedContainer: URL?
     @ObservationIgnored private var routingContainer: URL?
     @ObservationIgnored private var loaded = false
@@ -225,6 +228,7 @@ enum AutoSubscriptionCheckReason: Sendable {
             #if os(macOS)
             Self.migrateLegacySandboxSupportIfNeeded(to: support)
             #endif
+            appSupportDirectory = support
             #if DEBUG && targetEnvironment(simulator)
             if let value = ProcessInfo.processInfo.environment["VELUNE_UI_TEST_ROOT"], let id = UUID(uuidString: value) {
                 support = support.appendingPathComponent("UITests").appendingPathComponent(id.uuidString)
@@ -308,6 +312,16 @@ enum AutoSubscriptionCheckReason: Sendable {
         #if os(macOS)
         await macDriver.inspectStartupState()
         startMacPeriodicAutoUpdateLoop()
+        if appPreferences.autoConnectOnLaunch,
+           !isSyntheticNodeSession,
+           !tunnel.canDisconnect,
+           macDriver.pendingRecoveryLease == nil,
+           selected != nil,
+           canToggleTunnel {
+            Task { @MainActor [weak self] in
+                await self?.connect()
+            }
+        }
         #endif
         #if os(iOS)
         iosUpdater.checkIfDue()
@@ -467,6 +481,7 @@ enum AutoSubscriptionCheckReason: Sendable {
     func updateCoreSettings(_ next: CoreSettings) async {
         var normalized = next
         normalized.keepAliveIntervalSeconds = next.clampedKeepAliveIntervalSeconds
+        normalized.keepAliveIdleSeconds = next.clampedKeepAliveIdleSeconds
         guard normalized != coreSettings else { return }
         coreSettings = normalized
         CoreSettingsStore.save(normalized)
@@ -474,6 +489,37 @@ enum AutoSubscriptionCheckReason: Sendable {
             coreSettingsDirtyForActiveSession = true
         }
         await refreshSelectedReadiness()
+    }
+
+    func updateAppPreferences(_ next: AppPreferences) {
+        let normalized = AppPreferences(
+            appearance: next.appearance,
+            delayTestURL: next.delayTestURL,
+            delayTestTimeoutMs: next.delayTestTimeoutMs,
+            autoConnectOnLaunch: next.autoConnectOnLaunch,
+            showMenuBarSpeed: next.showMenuBarSpeed,
+            useSystemProxyBypass: next.useSystemProxyBypass,
+            systemProxyBypassDomains: next.systemProxyBypassDomains
+        )
+        guard normalized != appPreferences else { return }
+        appPreferences = normalized
+        AppPreferencesStore.save(normalized)
+        syncAppPreferencesToRuntime()
+    }
+
+    func resetAppPreferences() {
+        AppPreferencesStore.reset()
+        appPreferences = .default
+        syncAppPreferencesToRuntime()
+    }
+
+    func syncAppPreferencesToRuntime() {
+        nodes.delayTestURL = appPreferences.normalizedDelayTestURL
+        nodes.delayTestTimeoutMilliseconds = appPreferences.clampedDelayTestTimeoutMs
+        #if os(macOS)
+        macDriver.useProxyBypass = appPreferences.useSystemProxyBypass
+        macDriver.proxyBypassDomains = appPreferences.normalizedBypassDomains
+        #endif
     }
 
     func resetCoreSettings() async {
@@ -1034,6 +1080,64 @@ enum AutoSubscriptionCheckReason: Sendable {
         }
         return .unavailable("尚未生成运行配置，请先连接或完成配置资源准备后再查看。")
     }
+
+    #if os(macOS)
+    /// 将当前运行配置导出为与内部快照物理隔离的只读锁定副本，并在访达中打开所在目录高亮选中。
+    /// 返回 nil 表示成功，返回字符串为面向用户的错误提示。
+    func revealReadOnlyRuntimeConfigInFinder(for profileID: UUID) async -> String? {
+        let result = await loadRuntimeYAML(for: profileID)
+        let yamlText: String
+        let titleText: String
+        switch result {
+        case .loaded(let text, let title, _):
+            yamlText = text
+            titleText = title
+        case .unavailable(let message):
+            return message
+        }
+        guard let baseDir = appSupportDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("Velune") else {
+            return "无法定位应用数据目录。"
+        }
+        let previewDir = baseDir.appendingPathComponent("runtime-preview", isDirectory: true)
+        let fileURL = previewDir.appendingPathComponent("current-runtime-config.yaml")
+        let header = """
+        # 微澜 Velune 只读运行配置副本（\(titleText)，仅用于查看，请勿修改）
+        # 说明：本文件已设为只读并加锁；内核实际执行受校验保护的内部快照，改动本文件不会影响运行。
+
+        """
+        let payload = Data((header + yamlText).utf8)
+        do {
+            let fm = FileManager.default
+            try fm.createDirectory(at: previewDir, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: fileURL.path) {
+                try? fm.setAttributes([.immutable: false], ofItemAtPath: fileURL.path)
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+            }
+            try payload.write(to: fileURL, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: fileURL.path)
+            // 尽力设置 macOS 用户不可变标记（uchg），访达显示锁定图标且编辑器无法直接覆盖保存。
+            try? fm.setAttributes([.immutable: true], ofItemAtPath: fileURL.path)
+            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+            return nil
+        } catch {
+            return "导出只读运行配置副本失败，请检查磁盘权限后重试。"
+        }
+    }
+
+    func openAppDataDirectoryInFinder() {
+        guard let baseDir = appSupportDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("Velune") else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(baseDir)
+    }
+
+    func openSystemNetworkSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+    #endif
 
     func updateSubscriptionURL(_ profileID: UUID, urlString: String) async -> Bool {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -62,4 +62,21 @@ precondition(req.contains("identifier \"dev.velune.proxy\"") && req.contains("ce
 let fallbackReq = ProxyIPC.requirement("dev.velune.proxy", teamIdentifier: nil)
 precondition(fallbackReq.contains("certificate leaf[subject.OU] = \"\(ProxyIPC.fallbackTeamIdentifier)\""))
 
-print("系统代理生效、冲突、保守恢复、端口校验与 IPC 编解码通过")
+// 绕过列表写入、恢复与外部修改保留校验
+let bypassOriginal: [String: Any] = ["HTTPEnable": 0, "ExceptionsList": ["corp.internal"], "ExcludeSimpleHostnames": 0]
+let desiredBypass = ["127.0.0.1", "localhost", "*.local", "<local>"]
+let bypassLease = try ProxyLease(service: "test", port: 55002, existing: bypassOriginal, bypassDomains: desiredBypass)
+let bypassApplied = bypassLease.enabled(bypassOriginal)
+precondition(bypassApplied["ExceptionsList"] as? [String] == desiredBypass)
+precondition(bypassApplied["ExcludeSimpleHostnames"] as? Int == 1)
+let bypassRestored = bypassLease.restoring(bypassApplied)
+precondition(bypassRestored["ExceptionsList"] as? [String] == ["corp.internal"])
+precondition(bypassRestored["ExcludeSimpleHostnames"] as? Int == 0)
+
+var userEditedBypass = bypassApplied
+userEditedBypass["ExceptionsList"] = ["custom.override"]
+let keptEditedBypass = bypassLease.restoring(userEditedBypass)
+precondition(keptEditedBypass["ExceptionsList"] as? [String] == ["custom.override"])
+precondition(keptEditedBypass["ExcludeSimpleHostnames"] as? Int == 1)
+
+print("系统代理生效、冲突、保守恢复、绕过列表、端口校验与 IPC 编解码通过")

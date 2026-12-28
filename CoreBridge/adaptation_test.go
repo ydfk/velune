@@ -137,6 +137,7 @@ rules:
 		"keep-alive-idle: 600",
 		"global-client-fingerprint: chrome",
 		"find-process-mode: \"off\"",
+		"geodata-loader: memconservative",
 		"enhanced-mode: fake-ip",
 		"fake-ip-range: 198.18.0.1/16",
 		"use-hosts: true",
@@ -188,6 +189,7 @@ rules:
 		"globalClientFingerprint":"safari",
 		"findProcessMode":"strict",
 		"geodataMode":"follow",
+		"geodataLoader":"standard",
 		"dnsOverrideEnabled":true,
 		"dnsEnhancedMode":"fakeIP",
 		"fakeIPRange":"198.18.0.1/16",
@@ -223,6 +225,7 @@ rules:
 		"keep-alive-idle: 300",
 		"global-client-fingerprint: safari",
 		"find-process-mode: strict",
+		"geodata-loader: standard",
 		"enhanced-mode: fake-ip",
 		"use-hosts: false",
 		"use-system-hosts: false",
@@ -250,10 +253,19 @@ rules:
 		t.Fatalf("编译 mac-local-proxy 失败: %v", err)
 	}
 	macText := string(macCompiled)
-	if strings.Contains(macText, "fake-ip-range:") || strings.Contains(macText, "sniffer:") {
-		t.Fatalf("mac-local-proxy 不应强行注入隧道 Fake-IP/Sniffer:\n%s", macText)
+	if strings.Contains(macText, "fake-ip-range:") {
+		t.Fatalf("mac-local-proxy 不应强行注入隧道 Fake-IP:\n%s", macText)
 	}
-	if !strings.Contains(macText, "ipv6: false") || !strings.Contains(macText, "log-level: warning") || !strings.Contains(macText, "global-client-fingerprint: chrome") {
-		t.Fatalf("mac-local-proxy 默认核心设置应覆写 ipv6 / log-level / fingerprint:\n%s", macText)
+	if !strings.Contains(macText, "ipv6: false") || !strings.Contains(macText, "log-level: warning") || !strings.Contains(macText, "global-client-fingerprint: chrome") || !strings.Contains(macText, "sniffer:") {
+		t.Fatalf("mac-local-proxy 默认核心设置应覆写 ipv6 / log-level / fingerprint / sniffer:\n%s", macText)
+	}
+
+	macFollowCompiled, _, err := CompileResourceConfigurationWithOptions(minimal, t.TempDir(), TargetMacLocalProxy, followOpts)
+	if err != nil {
+		t.Fatalf("编译 mac-local-proxy (follow) 失败: %v", err)
+	}
+	macFollowText := string(macFollowCompiled)
+	if strings.Contains(macFollowText, "fake-ip-range:") || strings.Contains(macFollowText, "sniffer:") {
+		t.Fatalf("mac-local-proxy follow 模式不应强行注入 Fake-IP/Sniffer:\n%s", macFollowText)
 	}
 }

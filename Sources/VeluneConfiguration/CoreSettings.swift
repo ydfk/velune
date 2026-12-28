@@ -123,6 +123,23 @@ public enum CoreGeodataModeOverride: String, Codable, CaseIterable, Sendable, Id
     }
 }
 
+/// Geo 数据库加载器覆写选项。
+public enum CoreGeodataLoaderOverride: String, Codable, CaseIterable, Sendable, Identifiable {
+    case memconservative
+    case standard
+    case follow
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .memconservative: return "省内存模式（默认）"
+        case .standard: return "标准高速模式（macOS 推荐）"
+        case .follow: return "跟随配置"
+        }
+    }
+}
+
 /// DNS 缓存算法覆写选项。
 public enum CoreDNSCacheAlgorithmOverride: String, Codable, CaseIterable, Sendable, Identifiable {
     case arc
@@ -173,6 +190,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
     public var globalClientFingerprint: CoreClientFingerprintOverride
     public var findProcessMode: CoreFindProcessModeOverride
     public var geodataMode: CoreGeodataModeOverride
+    public var geodataLoader: CoreGeodataLoaderOverride
 
     // MARK: DNS 覆写
     public var dnsOverrideEnabled: Bool
@@ -208,6 +226,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
         globalClientFingerprint: CoreClientFingerprintOverride = .chrome,
         findProcessMode: CoreFindProcessModeOverride = .off,
         geodataMode: CoreGeodataModeOverride = .follow,
+        geodataLoader: CoreGeodataLoaderOverride = .memconservative,
         dnsOverrideEnabled: Bool = true,
         dnsEnhancedMode: CoreDNSModeOverride = .fakeIP,
         fakeIPRange: String = CoreSettings.defaultFakeIPRange,
@@ -238,6 +257,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
         self.globalClientFingerprint = globalClientFingerprint
         self.findProcessMode = findProcessMode
         self.geodataMode = geodataMode
+        self.geodataLoader = geodataLoader
         self.dnsOverrideEnabled = dnsOverrideEnabled
         self.dnsEnhancedMode = dnsEnhancedMode
         let trimmedRange = fakeIPRange.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -274,6 +294,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
             globalClientFingerprint: try container.decodeIfPresent(CoreClientFingerprintOverride.self, forKey: .globalClientFingerprint) ?? d.globalClientFingerprint,
             findProcessMode: try container.decodeIfPresent(CoreFindProcessModeOverride.self, forKey: .findProcessMode) ?? d.findProcessMode,
             geodataMode: try container.decodeIfPresent(CoreGeodataModeOverride.self, forKey: .geodataMode) ?? d.geodataMode,
+            geodataLoader: try container.decodeIfPresent(CoreGeodataLoaderOverride.self, forKey: .geodataLoader) ?? d.geodataLoader,
             dnsOverrideEnabled: try container.decodeIfPresent(Bool.self, forKey: .dnsOverrideEnabled) ?? d.dnsOverrideEnabled,
             dnsEnhancedMode: try container.decodeIfPresent(CoreDNSModeOverride.self, forKey: .dnsEnhancedMode) ?? d.dnsEnhancedMode,
             fakeIPRange: try container.decodeIfPresent(String.self, forKey: .fakeIPRange) ?? d.fakeIPRange,
@@ -346,6 +367,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
             "fp=\(globalClientFingerprint.rawValue)",
             "findProcess=\(findProcessMode.rawValue)",
             "geodataMode=\(geodataMode.rawValue)",
+            "geodataLoader=\(geodataLoader.rawValue)",
             "dnsOverride=\(dnsOverrideEnabled)",
             "dnsMode=\(dnsEnhancedMode.rawValue)",
             "fakeIPRange=\(normalizedFakeIPRange)",
@@ -382,6 +404,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
             let globalClientFingerprint: String
             let findProcessMode: String
             let geodataMode: String
+            let geodataLoader: String
             let dnsOverrideEnabled: Bool
             let dnsEnhancedMode: String
             let fakeIPRange: String
@@ -413,6 +436,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
             globalClientFingerprint: globalClientFingerprint.rawValue,
             findProcessMode: findProcessMode.rawValue,
             geodataMode: geodataMode.rawValue,
+            geodataLoader: geodataLoader.rawValue,
             dnsOverrideEnabled: dnsOverrideEnabled,
             dnsEnhancedMode: dnsEnhancedMode.rawValue,
             fakeIPRange: normalizedFakeIPRange,

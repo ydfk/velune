@@ -43,7 +43,7 @@ private final class ProxySettings {
         return SCNetworkProtocolGetConfiguration(config) as? [String: Any] ?? [:]
     }
 
-    private func readLeaseRecord() -> (service: String, port: Int, previous: [String: Any])? {
+    private func readLeaseRecord() -> (service: String, port: Int, previous: [String: Any], bypassDomains: [String]?)? {
         guard FileManager.default.fileExists(atPath: backup.path),
               let payload = try? Data(contentsOf: backup),
               let record = try? PropertyListSerialization.propertyList(from: payload, format: nil) as? [String: Any],
@@ -52,7 +52,8 @@ private final class ProxySettings {
               let previous = record["previous"] as? [String: Any] else {
             return nil
         }
-        return (id, port, previous)
+        let bypass = (record["bypassDomains"] as? [String]).flatMap { $0.isEmpty ? nil : $0 }
+        return (id, port, previous, bypass)
     }
 
     /// 只读检查活动网络、代理冲突与遗留租约，绝不申请写授权或弹系统弹窗。
@@ -139,7 +140,7 @@ private final class ProxySettings {
         return SCNetworkProtocolGetConfiguration(readConfig) as? [String: Any] ?? next
     }
 
-    func enable(port: Int, attemptID: String) throws -> ProxyOperationReply {
+    func enable(port: Int, attemptID: String, bypassDomains: [String]? = nil) throws -> ProxyOperationReply {
         // 先安全恢复可能存在的遗留租约。
         if FileManager.default.fileExists(atPath: backup.path) {
             _ = try restore(expectedPort: 0)
@@ -147,21 +148,25 @@ private final class ProxySettings {
         guard let id = primaryServiceID() else {
             throw SettingsFailure(.noNetwork, stage: "primaryService")
         }
+        let normalizedBypass = bypassDomains.flatMap { $0.isEmpty ? nil : $0 }
         do {
             let readback = try change(id) { existing in
                 // 事务内二次核对冲突，防止检查与写入之间发生变化。
                 let lease: ProxyLease
                 do {
-                    lease = try ProxyLease(service: id, port: port, existing: existing)
+                    lease = try ProxyLease(service: id, port: port, existing: existing, bypassDomains: normalizedBypass)
                 } catch let result as ProxyResult {
                     throw SettingsFailure(result, stage: "preflightConflict")
                 }
-                let record: [String: Any] = [
+                var record: [String: Any] = [
                     "service": id,
                     "port": port,
                     "attemptID": attemptID,
                     "previous": lease.previous
                 ]
+                if let normalizedBypass {
+                    record["bypassDomains"] = normalizedBypass
+                }
                 let payload = try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
                 try FileManager.default.createDirectory(at: backup.deletingLastPathComponent(),
                                                         withIntermediateDirectories: true,
@@ -203,7 +208,7 @@ private final class ProxySettings {
             }
         }
         do {
-            let lease = try ProxyLease(restoringService: record.service, port: record.port, previous: record.previous)
+            let lease = try ProxyLease(restoringService: record.service, port: record.port, previous: record.previous, bypassDomains: record.bypassDomains)
             let readback = try change(record.service, lease.restoring)
             guard !ProxyLease.matchesAnyField(readback, port: record.port) else {
                 throw SettingsFailure(.restoreFailed, stage: "restoreVerify")
@@ -249,13 +254,18 @@ private final class Client: NSObject, VeluneProxyIPC {
     }
 
     func apply(_ port: Int, attemptID: String, reply: @escaping (Data?) -> Void) {
+        apply(port, attemptID: attemptID, bypassDomains: [], reply: reply)
+    }
+
+    func apply(_ port: Int, attemptID: String, bypassDomains: [String], reply: @escaping (Data?) -> Void) {
         agent.queue.async { [self] in
             guard !closed, agent.owner == nil else {
                 reply(try? JSONEncoder().encode(ProxyOperationReply(result: .conflict, stage: "ownerBusy")))
                 return
             }
             do {
-                let result = try agent.settings.enable(port: port, attemptID: attemptID)
+                let effectiveBypass = bypassDomains.isEmpty ? nil : bypassDomains
+                let result = try agent.settings.enable(port: port, attemptID: attemptID, bypassDomains: effectiveBypass)
                 agent.owner = id
                 reply(try? JSONEncoder().encode(result))
             } catch let failure as SettingsFailure {

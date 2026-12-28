@@ -5,6 +5,7 @@ import Security
 @objc(VeluneProxyIPC) protocol VeluneProxyIPC {
     func inspect(_ reply: @escaping (Data?) -> Void)
     func apply(_ port: Int, attemptID: String, reply: @escaping (Data?) -> Void)
+    func apply(_ port: Int, attemptID: String, bypassDomains: [String], reply: @escaping (Data?) -> Void)
     func restore(_ expectedPort: Int, reply: @escaping (Data?) -> Void)
 }
 
@@ -157,28 +158,36 @@ struct ProxyLease {
     let service: String
     let port: Int
     let previous: [String: Any]
+    let bypassDomains: [String]?
     static let protocols = ["HTTP", "HTTPS"]
     static let conflictKeys = ["HTTPEnable", "HTTPSEnable", "SOCKSEnable", "ProxyAutoConfigEnable", "ProxyAutoDiscoveryEnable"]
     static let keys = protocols.flatMap { [$0 + "Enable", $0 + "Proxy", $0 + "Port"] }
+    static let bypassKeys = ["ExceptionsList", "ExcludeSimpleHostnames"]
 
     static func detectedConflicts(in existing: [String: Any]) -> [String] {
         conflictKeys.filter { (existing[$0] as? NSNumber)?.boolValue == true }
     }
 
-    init(service: String, port: Int, existing: [String: Any]) throws {
+    init(service: String, port: Int, existing: [String: Any], bypassDomains: [String]? = nil) throws {
         guard Self.detectedConflicts(in: existing).isEmpty else { throw ProxyResult.conflict }
         guard !service.isEmpty, (1024...65535).contains(port) else { throw ProxyResult.writeFailed }
         self.service = service
         self.port = port
-        previous = existing.filter { Self.keys.contains($0.key) }
+        let normalizedBypass = bypassDomains.flatMap { $0.isEmpty ? nil : $0 }
+        self.bypassDomains = normalizedBypass
+        let allowedKeys = normalizedBypass != nil ? (Self.keys + Self.bypassKeys) : Self.keys
+        previous = existing.filter { allowedKeys.contains($0.key) }
     }
 
     /// 供恢复历史租约时使用（不做新冲突拒绝）。
-    init(restoringService service: String, port: Int, previous: [String: Any]) throws {
+    init(restoringService service: String, port: Int, previous: [String: Any], bypassDomains: [String]? = nil) throws {
         guard !service.isEmpty, (1024...65535).contains(port) else { throw ProxyResult.restoreFailed }
         self.service = service
         self.port = port
-        self.previous = previous.filter { Self.keys.contains($0.key) }
+        let normalizedBypass = bypassDomains.flatMap { $0.isEmpty ? nil : $0 }
+        self.bypassDomains = normalizedBypass
+        let allowedKeys = normalizedBypass != nil ? (Self.keys + Self.bypassKeys) : Self.keys
+        self.previous = previous.filter { allowedKeys.contains($0.key) }
     }
 
     static func isApplied(_ settings: [String: Any], port: Int) -> Bool {
@@ -203,6 +212,10 @@ struct ProxyLease {
             next[kind + "Proxy"] = "127.0.0.1"
             next[kind + "Port"] = port
         }
+        if let bypassDomains, !bypassDomains.isEmpty {
+            next["ExceptionsList"] = bypassDomains
+            next["ExcludeSimpleHostnames"] = 1
+        }
         return next
     }
 
@@ -215,6 +228,12 @@ struct ProxyLease {
                 let key = kind + suffix
                 next[key] = previous[key]
             }
+        }
+        if let bypassDomains, !bypassDomains.isEmpty,
+           let currentBypass = settings["ExceptionsList"] as? [String],
+           currentBypass == bypassDomains {
+            next["ExceptionsList"] = previous["ExceptionsList"]
+            next["ExcludeSimpleHostnames"] = previous["ExcludeSimpleHostnames"]
         }
         return next
     }

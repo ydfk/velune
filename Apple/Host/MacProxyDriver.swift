@@ -83,6 +83,9 @@ private final class DataReplyGate: @unchecked Sendable {
         didSet { UserDefaults.standard.set(allowLAN, forKey: "velune.mac.allowLAN") }
     }
 
+    var useProxyBypass: Bool = true
+    var proxyBypassDomains: [String] = []
+
     func applyPortSettings(port: Int, allowLAN: Bool) {
         let clamped = (port == 0 || (1024...65535).contains(port)) ? port : 7890
         self.configuredPort = clamped
@@ -516,13 +519,14 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     private func sendApply(_ link: NSXPCConnection, port: Int, attemptID: String) async -> ProxyOperationReply {
+        let effectiveBypass = useProxyBypass ? proxyBypassDomains : []
         let (data, xpcError) = await withCheckedContinuation { continuation in
             let gate = DataReplyGate(continuation)
             guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneProxyIPC else {
                 gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -2, userInfo: nil))
                 return
             }
-            remote.apply(port, attemptID: attemptID) { gate.finish($0) }
+            remote.apply(port, attemptID: attemptID, bypassDomains: effectiveBypass) { gate.finish($0) }
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
                 gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -3, userInfo: nil))
             }

@@ -14,6 +14,7 @@ struct CoreSettingsTests {
         #expect(defaults.globalClientFingerprint == .chrome)
         #expect(defaults.findProcessMode == .off)
         #expect(defaults.geodataMode == .follow)
+        #expect(defaults.geodataLoader == .memconservative)
         #expect(defaults.dnsOverrideEnabled == true)
         #expect(defaults.dnsEnhancedMode == .fakeIP)
         #expect(defaults.fakeIPRange == "198.18.0.1/16")
@@ -58,6 +59,7 @@ struct CoreSettingsTests {
         #expect(decoded.globalClientFingerprint == .chrome)
         #expect(decoded.dnsOverrideEnabled == true)
         #expect(decoded.keepAliveIdleSeconds == 600)
+        #expect(decoded.geodataLoader == .memconservative)
     }
 
     @Test func storePersistsClampsAndResets() {
@@ -77,6 +79,7 @@ struct CoreSettingsTests {
             globalClientFingerprint: .safari,
             findProcessMode: .strict,
             geodataMode: .mmdb,
+            geodataLoader: .standard,
             dnsOverrideEnabled: true,
             dnsEnhancedMode: .redirHost,
             fakeIPRange: "  ",
@@ -101,6 +104,7 @@ struct CoreSettingsTests {
         #expect(loaded.globalClientFingerprint == .safari)
         #expect(loaded.findProcessMode == .strict)
         #expect(loaded.geodataMode == .mmdb)
+        #expect(loaded.geodataLoader == .standard)
         #expect(loaded.keepAliveIntervalSeconds == 0)
         #expect(loaded.dnsEnhancedMode == .redirHost)
         #expect(loaded.overrideNameservers == true)

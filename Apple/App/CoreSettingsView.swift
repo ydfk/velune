@@ -39,6 +39,9 @@ struct CoreSettingsView: View {
                 }
             }
 
+            #if os(macOS)
+            MacProxyPortSettingsSection(model: model)
+            #endif
             generalNetworkSection
             dnsOverrideSection
             snifferSection
@@ -75,7 +78,22 @@ struct CoreSettingsView: View {
             Text("将恢复全部默认核心覆写（IPv6 禁用、日志 warning、Unified Delay 与 TCP 并发启用、强制 Fake-IP、全局指纹 Chrome、域名嗅探启用且不覆盖目标地址）。重新连接后生效。")
         }
         .sheet(item: $runtimeViewer) { payload in
+            #if os(macOS)
+            YAMLViewerSheet(
+                title: payload.title,
+                notice: payload.notice,
+                content: payload.content,
+                onRevealInFinder: (model.tunnel.activeIdentity?.profileID ?? model.selectedID).map { targetID in
+                    {
+                        if let error = await model.revealReadOnlyRuntimeConfigInFinder(for: targetID) {
+                            runtimeYAMLError = error
+                        }
+                    }
+                }
+            )
+            #else
             YAMLViewerSheet(title: payload.title, notice: payload.notice, content: payload.content)
+            #endif
         }
     }
 
@@ -132,13 +150,9 @@ struct CoreSettingsView: View {
                 ForEach(CoreGeodataModeOverride.allCases) { Text($0.title).tag($0) }
             }
 
-            #if os(macOS)
-            LabeledContent("本地混合代理端口") {
-                Text(model.macDriver.configuredPort == 0 ? "自动分配" : "\(model.macDriver.configuredPort)")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+            Picker("Geo 加载器", selection: binding(\.geodataLoader)) {
+                ForEach(CoreGeodataLoaderOverride.allCases) { Text($0.title).tag($0) }
             }
-            #endif
         } header: {
             Text("常规与网络")
         } footer: {
@@ -159,10 +173,10 @@ struct CoreSettingsView: View {
                 }
 
                 if model.coreSettings.dnsEnhancedMode == .fakeIP || model.coreSettings.dnsEnhancedMode == .autoFakeIP {
-                    HStack {
-                        Text("Fake-IP 网段")
-                        Spacer()
-                        TextField("198.18.0.1/16", text: $fakeIPRangeText)
+                    LabeledContent("Fake-IP 网段") {
+                        TextField("", text: $fakeIPRangeText, prompt: Text("198.18.0.1/16"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
                             .multilineTextAlignment(.trailing)
                             .font(.body.monospaced())
                             #if os(iOS)
@@ -218,7 +232,7 @@ struct CoreSettingsView: View {
         } header: {
             Text("DNS 覆写")
         } footer: {
-            Text("启用后将直接覆写运行配置中的 dns 字段；开启「覆盖上游 DNS 服务器」才会替换订阅原有的 nameserver。修改文本框后请点击「保存 DNS 文本项」。")
+            Text("TUN 模式下全部 DNS 覆写均生效；macOS 系统代理模式下若配置包含 dns 段或启用「覆盖上游 DNS 服务器」则同样生效。修改文本框后请点击「保存 DNS 文本项」。")
         }
     }
 
@@ -257,7 +271,7 @@ struct CoreSettingsView: View {
     // MARK: - 数据与运行配置
 
     private var dataAndConfigSection: some View {
-        Section("数据与运行配置") {
+        Section {
             NavigationLink {
                 GeoDatabaseSettingsView(model: model)
             } label: {
@@ -277,11 +291,26 @@ struct CoreSettingsView: View {
             }
             .disabled(loadingRuntimeYAML || (model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
 
+            #if os(macOS)
+            Button {
+                Task { await revealRuntimeYAML() }
+            } label: {
+                Label("打开只读配置目录（访达）", systemImage: "folder")
+            }
+            .disabled((model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
+            #endif
+
             if let runtimeYAMLError {
                 Text(runtimeYAMLError)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+        } header: {
+            Text("数据与运行配置")
+        } footer: {
+            #if os(macOS)
+            Text("「打开只读配置目录」会生成已加锁的只读 YAML 副本并在访达中选中，不会暴露或影响受校验保护的内部运行快照。")
+            #endif
         }
     }
 
@@ -391,4 +420,14 @@ struct CoreSettingsView: View {
             runtimeYAMLError = message
         }
     }
+
+    #if os(macOS)
+    private func revealRuntimeYAML() async {
+        guard let targetID = model.tunnel.activeIdentity?.profileID ?? model.selectedID else {
+            runtimeYAMLError = "请先选择一份配置。"
+            return
+        }
+        runtimeYAMLError = await model.revealReadOnlyRuntimeConfigInFinder(for: targetID)
+    }
+    #endif
 }

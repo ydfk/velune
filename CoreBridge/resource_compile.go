@@ -36,6 +36,7 @@ type CoreCompileOptions struct {
 	GlobalClientFingerprint    string   `json:"globalClientFingerprint"`
 	FindProcessMode            string   `json:"findProcessMode"`
 	GeodataMode                string   `json:"geodataMode"`
+	GeodataLoader              string   `json:"geodataLoader"`
 	DNSOverrideEnabled         bool     `json:"dnsOverrideEnabled"`
 	DNSEnhancedMode            string   `json:"dnsEnhancedMode"`
 	FakeIPRange                string   `json:"fakeIPRange"`
@@ -70,6 +71,7 @@ func DefaultCoreCompileOptions() CoreCompileOptions {
 		GlobalClientFingerprint:    "chrome",
 		FindProcessMode:            "off",
 		GeodataMode:                "follow",
+		GeodataLoader:              "memconservative",
 		DNSOverrideEnabled:         true,
 		DNSEnhancedMode:            "fakeIP",
 		FakeIPRange:                "198.18.0.1/16",
@@ -105,6 +107,7 @@ func NoOverrideCoreCompileOptions() CoreCompileOptions {
 		GlobalClientFingerprint:    "follow",
 		FindProcessMode:            "follow",
 		GeodataMode:                "follow",
+		GeodataLoader:              "follow",
 		DNSOverrideEnabled:         false,
 		DNSEnhancedMode:            "autoFakeIP",
 		FakeIPRange:                "198.18.0.1/16",
@@ -194,6 +197,7 @@ func ParseCoreCompileOptions(raw []byte) (CoreCompileOptions, error) {
 	parsed.GlobalClientFingerprint = normalizeEnum(parsed.GlobalClientFingerprint, defaults.GlobalClientFingerprint, "chrome", "safari", "firefox", "ios", "edge", "random", "none", "follow")
 	parsed.FindProcessMode = normalizeEnum(parsed.FindProcessMode, defaults.FindProcessMode, "off", "strict", "always", "follow")
 	parsed.GeodataMode = normalizeEnum(parsed.GeodataMode, defaults.GeodataMode, "follow", "mmdb", "dat")
+	parsed.GeodataLoader = normalizeEnum(parsed.GeodataLoader, defaults.GeodataLoader, "memconservative", "standard", "follow")
 	parsed.DNSEnhancedMode = normalizeEnum(parsed.DNSEnhancedMode, defaults.DNSEnhancedMode, "autoFakeIP", "fakeIP", "redirHost", "follow")
 	parsed.FakeIPRange = normalizeFakeIPRange(parsed.FakeIPRange)
 	parsed.DNSUseHosts = normalizeToggle(parsed.DNSUseHosts, defaults.DNSUseHosts)
@@ -563,6 +567,16 @@ func adaptForTarget(document map[string]any, raw *config.RawConfig, target strin
 	if opts.FindProcessMode != "follow" && opts.FindProcessMode != "" {
 		document["find-process-mode"] = opts.FindProcessMode
 	}
+	switch opts.GeodataLoader {
+	case "standard":
+		document["geodata-loader"] = "standard"
+	case "memconservative":
+		document["geodata-loader"] = "memconservative"
+	case "follow", "":
+		if resolved == TargetAppleTunnel && document[geoManifestKey] != nil {
+			document["geodata-loader"] = "memconservative"
+		}
+	}
 
 	if resolved == TargetAppleTunnel {
 		dns, _ := document["dns"].(map[string]any)
@@ -607,8 +621,8 @@ func adaptForTarget(document map[string]any, raw *config.RawConfig, target strin
 			}
 			report.DNSStrategy = "local-proxy-system-resolver"
 		}
-		// Mac 系统代理不强加 TUN 默认 sniffer；仅在源配置已声明或用户显式禁用时调整。
-		applySnifferOverride(document, opts, false)
+		// Mac 系统代理模式下当用户显式启用嗅探时注入默认 sniffer；跟随配置时不强加。
+		applySnifferOverride(document, opts, opts.Sniffer == "enabled")
 	}
 
 	totalSkipped := 0
@@ -1046,7 +1060,9 @@ func CompileResourceConfigurationWithOptions(content []byte, directory, target s
 	if marker != nil {
 		document[geoManifestKey] = marker
 		document["geo-auto-update"] = false
-		document["geodata-loader"] = "memconservative"
+		if strings.TrimSpace(asString(document["geodata-loader"])) == "" {
+			document["geodata-loader"] = "memconservative"
+		}
 		document["geox-url"] = map[string]string{"geoip": "", "geosite": "", "mmdb": "", "asn": ""}
 		resourceCount += len(marker.Files)
 		for _, f := range marker.Files {

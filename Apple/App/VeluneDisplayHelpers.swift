@@ -231,6 +231,7 @@ struct YAMLViewerSheet: View {
     let title: String
     let notice: String?
     let content: String
+    var onRevealInFinder: (() async -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
     @State private var wordWrap = true
@@ -283,6 +284,16 @@ struct YAMLViewerSheet: View {
                     Button("关闭") { dismiss() }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
+                    #if os(macOS)
+                    if let onRevealInFinder {
+                        Button {
+                            Task { await onRevealInFinder() }
+                        } label: {
+                            Label("打开目录", systemImage: "folder")
+                        }
+                        .help("导出只读锁定副本并在访达中打开所在目录")
+                    }
+                    #endif
                     Button {
                         wordWrap.toggle()
                     } label: {

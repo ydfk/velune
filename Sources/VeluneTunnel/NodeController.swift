@@ -15,6 +15,17 @@ import Observation
     public private(set) var failure: String?
     public private(set) var persistenceNotice: String?
     public var restorationNotice: String? { session?.restoration?.notice }
+    /// 自定义延迟测速地址；为 nil 时使用内核默认 HTTP 204 探针。
+    public var delayTestURL: String? = nil
+    /// 自定义延迟测速超时（毫秒），自动收敛到 500–10000 范围。
+    public var delayTestTimeoutMilliseconds: Int = 5000 {
+        didSet {
+            let clamped = min(max(delayTestTimeoutMilliseconds, 500), 10000)
+            if delayTestTimeoutMilliseconds != clamped {
+                delayTestTimeoutMilliseconds = clamped
+            }
+        }
+    }
 
     @ObservationIgnored private let driver: any CoreControlling
     @ObservationIgnored private var generation: UInt64 = 0
@@ -172,7 +183,10 @@ import Observation
     }
 
     public func measure(group: String, node: String) async throws -> ProxyMeasurement {
-        let request = CoreControlRequest(.delay, group: group, node: node, timeoutMilliseconds: 5000)
+        let clampedTimeout = min(max(delayTestTimeoutMilliseconds, 500), 10000)
+        let trimmedURL = delayTestURL?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requestURL = (trimmedURL?.isEmpty == false) ? trimmedURL : nil
+        let request = CoreControlRequest(.delay, group: group, node: node, url: requestURL, timeoutMilliseconds: clampedTimeout)
         var attempts = 0
         while true {
             do {

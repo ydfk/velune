@@ -7,15 +7,25 @@ import CloudKit
 
     var body: some Scene {
         #if os(macOS)
-        Window("微澜", id: "main") { rootView.frame(minWidth: 860, minHeight: 580) }.defaultSize(width: 1100, height: 740)
+        Window("微澜", id: "main") {
+            rootView
+                .frame(minWidth: 860, minHeight: 580)
+                .preferredColorScheme(preferredColorScheme)
+        }
+        .defaultSize(width: 1100, height: 740)
         MenuBarExtra {
             VeluneQuickMenu(model: model)
         } label: {
-            VeluneMenuBarIcon(tunnel: model.tunnel)
+            VeluneMenuBarIcon(
+                tunnel: model.tunnel,
+                trafficMonitor: model.trafficMonitor,
+                showSpeed: model.appPreferences.showMenuBarSpeed
+            )
         }
         Settings {
             NavigationStack { VeluneSettingsView(model: model) }
-                .frame(minWidth: 460, minHeight: 420)
+                .frame(minWidth: 520, minHeight: 480)
+                .preferredColorScheme(preferredColorScheme)
                 .task {
                     await model.load()
                     while !Task.isCancelled {
@@ -36,6 +46,16 @@ import CloudKit
         }
         #endif
     }
+
+    #if os(macOS)
+    private var preferredColorScheme: ColorScheme? {
+        switch model.appPreferences.appearance {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+    #endif
 
     private var rootView: some View {
         VeluneRootView(model: model)
@@ -58,13 +78,30 @@ import CloudKit
 }
 
 #if os(macOS)
-/// 独立的菜单栏图标视图：将对 tunnel.phase 的观察隔离在子视图内，避免触发整个 AppGraph / MainMenu 反复重算。
+/// 独立的菜单栏图标视图：将对 tunnel.phase 与流量速率的观察隔离在子视图内，避免触发整个 AppGraph / MainMenu 反复重算。
 private struct VeluneMenuBarIcon: View {
     let tunnel: TunnelController
+    let trafficMonitor: TrafficMonitor
+    let showSpeed: Bool
 
     var body: some View {
-        Image(systemName: tunnel.phase == .connected ? "dot.radiowaves.left.and.right" : "water.waves")
-            .accessibilityLabel("微澜")
+        HStack(spacing: 4) {
+            Image(systemName: tunnel.phase == .connected ? "dot.radiowaves.left.and.right" : "water.waves")
+                .accessibilityLabel("微澜")
+            if showSpeed && tunnel.phase == .connected {
+                Text("↓\(Self.compactRate(trafficMonitor.currentDownRate)) ↑\(Self.compactRate(trafficMonitor.currentUpRate))")
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+            }
+        }
+    }
+
+    private static func compactRate(_ bytesPerSecond: Int64) -> String {
+        if bytesPerSecond >= 1_048_576 {
+            return String(format: "%.1fM", Double(bytesPerSecond) / 1_048_576.0)
+        } else if bytesPerSecond >= 1024 {
+            return String(format: "%.0fK", Double(bytesPerSecond) / 1024.0)
+        }
+        return "\(max(0, bytesPerSecond))B"
     }
 }
 
@@ -126,6 +163,7 @@ private struct VeluneQuickMenu: View {
             set: { model.systemIntegration.setLaunchAtLogin($0) }
         ))
         Button("打开微澜") { show(.overview) }
+        Button("核心设置") { show(.coreSettings) }
         Button("检查更新…") { model.updater.checkForUpdates() }
             .disabled(!model.updater.canCheckForUpdates)
         SettingsLink { Text("设置…") }

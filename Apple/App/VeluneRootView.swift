@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum MainSection: String, CaseIterable, Identifiable {
-    case overview = "概览", nodes = "代理", profiles = "配置", connections = "连接", rules = "规则", logs = "日志", settings = "设置"
+    case overview = "概览", nodes = "代理", profiles = "配置", connections = "连接", rules = "规则", logs = "日志", coreSettings = "核心设置", settings = "设置"
     var id: Self { self }
     var symbol: String {
-        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .connections: "arrow.left.arrow.right"; case .rules: "list.bullet.rectangle"; case .logs: "text.alignleft"; case .settings: "gearshape" }
+        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .connections: "arrow.left.arrow.right"; case .rules: "list.bullet.rectangle"; case .logs: "text.alignleft"; case .coreSettings: "slider.horizontal.3"; case .settings: "gearshape" }
     }
 }
 
@@ -26,7 +26,8 @@ struct VeluneRootView: View {
                             Label(item.rawValue, systemImage: item.symbol).tag(item)
                         }
                     }
-                    Section {
+                    Section("系统") {
+                        Label(MainSection.coreSettings.rawValue, systemImage: MainSection.coreSettings.symbol).tag(MainSection.coreSettings)
                         Label("设置", systemImage: "gearshape").tag(MainSection.settings)
                     }
                 }
@@ -170,6 +171,7 @@ struct VeluneRootView: View {
         case .logs: LogView(driver: model.controlDriver, report: model.nodes.session, host: model.diagnosticState, cache: model.logHistory, recentAttempt: model.tunnel.lastAttempt)
         case .connections: ConnectionListView(controller: model.connections, simulationNotice: model.connectionSimulationNotice)
         case .profiles: ProfileListView(model: model)
+        case .coreSettings: CoreSettingsView(model: model)
         case .settings: VeluneSettingsView(model: model)
         }
     }
@@ -178,49 +180,10 @@ struct VeluneRootView: View {
 struct VeluneSettingsView: View {
     @Bindable var model: VeluneAppModel
     var body: some View {
+        #if os(macOS)
+        MacSettingsView(model: model)
+        #else
         Form {
-            #if os(macOS)
-            Section("日常偏好") {
-                MacAccessPicker(model: model)
-                if !MacProxyDriver.isTunnelExtensionEmbedded {
-                    Text("当前为独立分发版，使用系统代理模式；TUN 扩展仅包含于本机 Xcode 开发构建。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Toggle("开机自动启动", isOn: Binding(
-                    get: { model.systemIntegration.launchAtLoginEnabled },
-                    set: { model.systemIntegration.setLaunchAtLogin($0) }
-                ))
-                LabeledContent("代理助手状态", value: model.systemIntegration.proxyAgentStatusTitle)
-                HStack(spacing: 10) {
-                    Button("注册/启用代理助手") {
-                        Task { await model.systemIntegration.registerProxyAgent() }
-                    }
-                    Button("打开登录项与扩展") {
-                        model.systemIntegration.openLoginItemsSettings()
-                    }
-                }
-                if let notice = model.systemIntegration.lastNotice {
-                    Text(notice).font(.footnote).foregroundStyle(.orange)
-                }
-            }
-            Section("软件更新") {
-                Toggle("自动检查更新", isOn: Binding(
-                    get: { model.updater.automaticallyChecksForUpdates },
-                    set: { model.updater.setAutomaticChecks($0) }
-                ))
-                .disabled(!model.updater.isConfigured)
-                LabeledContent("当前版本", value: AppVersionInfo.displayVersion)
-                Button("检查更新…") {
-                    model.updater.checkForUpdates()
-                }
-                .disabled(!model.updater.canCheckForUpdates)
-                Text(model.updater.statusHint)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            MacProxyPortSettingsSection(model: model)
-            #endif
             Section("核心") {
                 NavigationLink {
                     CoreSettingsView(model: model)
@@ -252,7 +215,6 @@ struct VeluneSettingsView: View {
                 NavigationLink { LogView(driver: model.controlDriver, report: model.nodes.session, host: model.diagnosticState, cache: model.logHistory, recentAttempt: model.tunnel.lastAttempt) } label: {
                     Label("日志与诊断", systemImage: "text.alignleft")
                 }.accessibilityIdentifier("logs-link")
-                #if os(iOS)
                 if let footprint = model.tunnel.confirmedSession?.memoryFootprintBytes {
                     LabeledContent("扩展物理内存") {
                         Text(String(format: "%.1f / 50.0 MiB", Double(footprint) / 1_048_576.0))
@@ -264,12 +226,9 @@ struct VeluneSettingsView: View {
                     model.copyLifecycleJournal()
                 }
                 .accessibilityIdentifier("ios-copy-lifecycle-journal")
-                #endif
                 Button("复制脱敏诊断", systemImage: "doc.on.doc") { model.copySanitizedDiagnostics() }
             }
-            #if os(iOS)
             IOSSoftwareUpdateSection(model: model)
-            #endif
             Section("关于") {
                 LabeledContent("微澜 · Velune", value: AppVersionInfo.displayVersion)
                 LabeledContent("Mihomo 内核", value: AppVersionInfo.mihomoVersion)
@@ -277,8 +236,6 @@ struct VeluneSettingsView: View {
                 Link("查看内核源代码", destination: AppVersionInfo.coreSourceURL)
             }
         }.formStyle(.grouped).veluneTopBarTitle("设置")
-        #if os(macOS)
-        .onAppear { model.systemIntegration.refresh() }
         #endif
     }
 }
@@ -356,128 +313,6 @@ private struct IOSSoftwareUpdateSection: View {
 #endif
 
 #if os(macOS)
-private struct MacProxyPortSettingsSection: View {
-    @Bindable var model: VeluneAppModel
-    @State private var portText = ""
-    @State private var allowLAN = false
-    @State private var validationNotice: String?
-    @State private var savedNotice: String?
-    @State private var copiedCommand = false
-
-    private var parsedPort: Int? {
-        guard let value = Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)),
-              value == 0 || (1024...65535).contains(value) else { return nil }
-        return value
-    }
-
-    private var activeDisplayPort: Int {
-        if model.tunnel.canDisconnect, let runningPort = model.macDriver.port {
-            return runningPort
-        }
-        return model.macDriver.configuredPort == 0 ? 7890 : model.macDriver.configuredPort
-    }
-
-    private var shellCommand: String {
-        let port = activeDisplayPort
-        return "export https_proxy=http://127.0.0.1:\(port) http_proxy=http://127.0.0.1:\(port) all_proxy=socks5://127.0.0.1:\(port)"
-    }
-
-    private var hasChanges: Bool {
-        guard let parsedPort else { return false }
-        return parsedPort != model.macDriver.configuredPort || allowLAN != model.macDriver.allowLAN
-    }
-
-    var body: some View {
-        Section {
-            HStack {
-                Text("混合代理端口（HTTP / SOCKS5）")
-                Spacer()
-                TextField("7890", text: $portText)
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 92)
-                Button("默认 7890") {
-                    portText = "7890"
-                    validationNotice = nil
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-
-            Toggle("允许局域网连接", isOn: $allowLAN)
-
-            if let validationNotice {
-                Text(validationNotice).font(.caption).foregroundStyle(.red)
-            } else if let savedNotice {
-                Text(savedNotice).font(.caption).foregroundStyle(Color("VeluneAccent"))
-            }
-
-            HStack(spacing: 10) {
-                Button("保存端口设置") {
-                    save(reconnect: false)
-                }
-                .disabled(!hasChanges)
-
-                if model.tunnel.canDisconnect && model.macDriver.mode == .system && hasChanges {
-                    Button("保存并重新连接") {
-                        save(reconnect: true)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color("VeluneAccent"))
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("终端代理命令").font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Text(shellCommand)
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(copiedCommand ? "已复制" : "复制") {
-                        model.copyTextToPasteboard(shellCommand)
-                        copiedCommand = true
-                        Task {
-                            try? await Task.sleep(for: .seconds(1.5))
-                            copiedCommand = false
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-        } header: {
-            Text("代理端口")
-        } footer: {
-            Text("输入 1024–65535 的端口，填 0 表示启动时自动分配；同一端口同时支持 HTTP 与 SOCKS4/5。修改后需重新连接生效。")
-        }
-        .onAppear {
-            portText = String(model.macDriver.configuredPort)
-            allowLAN = model.macDriver.allowLAN
-        }
-    }
-
-    private func save(reconnect: Bool) {
-        guard let port = parsedPort else {
-            validationNotice = "请输入 1024–65535 之间的端口，或填 0 使用自动分配。"
-            savedNotice = nil
-            return
-        }
-        validationNotice = nil
-        model.macDriver.applyPortSettings(port: port, allowLAN: allowLAN)
-        if reconnect {
-            savedNotice = "已保存，正在重新连接…"
-            Task {
-                await model.tunnel.disconnect()
-                await model.connect()
-            }
-        } else {
-            savedNotice = model.tunnel.canDisconnect ? "已保存，重新连接后生效。" : "端口设置已保存。"
-        }
-    }
-}
-
 private struct MacSidebarStatusBar: View {
     @Bindable var model: VeluneAppModel
 

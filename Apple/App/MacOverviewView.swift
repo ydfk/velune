@@ -39,7 +39,18 @@ struct MacOverviewView: View {
             }
         }
         .sheet(item: $runtimeViewer) { payload in
-            YAMLViewerSheet(title: payload.title, notice: payload.notice, content: payload.content)
+            YAMLViewerSheet(
+                title: payload.title,
+                notice: payload.notice,
+                content: payload.content,
+                onRevealInFinder: (model.tunnel.activeIdentity?.profileID ?? model.selectedID).map { targetID in
+                    {
+                        if let error = await model.revealReadOnlyRuntimeConfigInFinder(for: targetID) {
+                            runtimeYAMLError = error
+                        }
+                    }
+                }
+            )
         }
     }
 
@@ -106,14 +117,18 @@ struct MacOverviewView: View {
             heroControlBar
             alertBanners
 
-            LazyVGrid(columns: [GridItem(.flexible(minimum: 300), spacing: 16, alignment: .top),
-                                GridItem(.flexible(minimum: 300), spacing: 16, alignment: .top)],
-                      spacing: 16) {
-                routingCard
-                trafficCard
+            // 第 2 层：高频日常操作双列等高（配置与分流节点）
+            HStack(alignment: .top, spacing: 16) {
                 activeProfileCard
-                runtimeSummaryCard
+                routingCard
             }
+            .fixedSize(horizontal: false, vertical: true)
+
+            // 第 3 层：实时流量与网络活动通栏（避免高图表挤压相邻卡片）
+            trafficCard
+
+            // 第 4 层：运行配置与环境通栏摘要（核心设置独立于侧边栏菜单，此处不重复放置）
+            runtimeSummaryCard
 
             RunningLibraryNotice(state: model.runningLibraryState)
         }
@@ -332,9 +347,44 @@ struct MacOverviewView: View {
     }
 
     private var trafficCard: some View {
-        desktopCard(title: "流量统计", symbol: "chart.xyaxis.line", actionTitle: "查看连接") {
-            model.mainSection = .connections
-        } content: {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                Label("流量统计与网络活动", systemImage: "chart.xyaxis.line")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("活跃连接", systemImage: "arrow.left.arrow.right") { model.mainSection = .connections }
+                    .buttonStyle(.bordered).controlSize(.small)
+                Button {
+                    Task { await openRuntimeYAML() }
+                } label: {
+                    if loadingRuntimeYAML {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("运行配置", systemImage: "doc.text")
+                    }
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+                .disabled(loadingRuntimeYAML || (model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
+                if Self.runtimeRulesEntryEnabled {
+                    Button("运行规则", systemImage: "list.bullet.rectangle") { model.mainSection = .rules }
+                        .buttonStyle(.bordered).controlSize(.small)
+                }
+                Button("日志与诊断", systemImage: "text.alignleft") { model.mainSection = .logs }
+                    .buttonStyle(.bordered).controlSize(.small)
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 6), spacing: 10) {
+                statTile(title: "下载速率", value: model.tunnel.canDisconnect ? monitor.currentDownRate.formatted(.byteCount(style: .file)) + "/s" : "—")
+                statTile(title: "上传速率", value: model.tunnel.canDisconnect ? monitor.currentUpRate.formatted(.byteCount(style: .file)) + "/s" : "—")
+                statTile(title: "活跃连接", value: model.tunnel.canDisconnect ? monitor.activeConnections.formatted() : "—")
+                statTile(title: "累计下载", value: model.tunnel.canDisconnect ? monitor.totalDownload.formatted(.byteCount(style: .file)) : "—")
+                statTile(title: "累计上传", value: model.tunnel.canDisconnect ? monitor.totalUpload.formatted(.byteCount(style: .file)) : "—")
+                statTile(title: "内核内存", value: monitor.memoryBytes.map { Int64(clamping: $0).formatted(.byteCount(style: .memory)) } ?? "—")
+            }
+
+            Divider()
+
             if model.tunnel.canDisconnect && monitor.points.count >= 2 {
                 Chart {
                     ForEach(monitor.points) { point in
@@ -360,56 +410,30 @@ struct MacOverviewView: View {
                 .chartYAxisLabel("KB/s")
                 .chartXAxis(.hidden)
                 .chartLegend(position: .top, alignment: .trailing)
-                .frame(height: 112)
+                .frame(height: 124)
             } else {
                 Text(model.tunnel.canDisconnect ? "正在采集实时流量趋势…" : "连接代理后显示实时上下行流量趋势图。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 80, alignment: .center)
-            }
-
-            Divider()
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                statTile(title: "下载速率", value: model.tunnel.canDisconnect ? monitor.currentDownRate.formatted(.byteCount(style: .file)) + "/s" : "—")
-                statTile(title: "上传速率", value: model.tunnel.canDisconnect ? monitor.currentUpRate.formatted(.byteCount(style: .file)) + "/s" : "—")
-                statTile(title: "活跃连接", value: model.tunnel.canDisconnect ? monitor.activeConnections.formatted() : "—")
-                statTile(title: "累计下载", value: model.tunnel.canDisconnect ? monitor.totalDownload.formatted(.byteCount(style: .file)) : "—")
-                statTile(title: "累计上传", value: model.tunnel.canDisconnect ? monitor.totalUpload.formatted(.byteCount(style: .file)) : "—")
-                statTile(title: "内核内存", value: monitor.memoryBytes.map { Int64(clamping: $0).formatted(.byteCount(style: .memory)) } ?? "—")
+                    .frame(maxWidth: .infinity, minHeight: 88, alignment: .center)
             }
 
             if monitor.readFailed {
                 Text("暂时无法读取流量统计，正在重试。").font(.caption).foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 10) {
-                Button("活跃连接", systemImage: "arrow.left.arrow.right") { model.mainSection = .connections }
-                    .buttonStyle(.bordered).controlSize(.small)
-                Button {
-                    Task { await openRuntimeYAML() }
-                } label: {
-                    if loadingRuntimeYAML {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Label("运行配置", systemImage: "doc.text")
-                    }
-                }
-                .buttonStyle(.bordered).controlSize(.small)
-                .disabled(loadingRuntimeYAML || (model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
-                if Self.runtimeRulesEntryEnabled {
-                    Button("运行规则", systemImage: "list.bullet.rectangle") { model.mainSection = .rules }
-                        .buttonStyle(.bordered).controlSize(.small)
-                }
-                Button("日志与诊断", systemImage: "text.alignleft") { model.mainSection = .logs }
-                    .buttonStyle(.bordered).controlSize(.small)
-                Spacer()
             }
             if let runtimeYAMLError {
                 Text(runtimeYAMLError)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(.primary.opacity(0.08))
+                .allowsHitTesting(false)
         }
     }
 
@@ -490,62 +514,100 @@ struct MacOverviewView: View {
     }
 
     private var runtimeSummaryCard: some View {
-        desktopCard(title: "运行环境与适配", symbol: "info.circle", actionTitle: "设置") {
-            model.mainSection = .settings
-        } content: {
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                GridRow {
-                    Text("接入方式").foregroundStyle(.secondary)
-                    Text(model.macDriver.mode.rawValue)
-                }
-                if let report = model.selectedReadiness?.report {
-                    GridRow {
-                        Text("DNS 策略").foregroundStyle(.secondary)
-                        Text(report.dnsStrategy).lineLimit(1)
-                    }
-                    GridRow {
-                        Text("Geo / 资源").foregroundStyle(.secondary)
-                        Text("\(report.resourceCount) 项 · \(Int64(report.resourceTotalBytes).formatted(.byteCount(style: .file)))")
-                            .monospacedDigit()
-                    }
-                    if report.totalSkippedCount > 0 {
-                        GridRow {
-                            Text("跳过规则").foregroundStyle(.secondary)
-                            Text("\(report.totalSkippedCount) 条")
-                        }
-                    }
-                } else {
-                    GridRow {
-                        Text("内核版本").foregroundStyle(.secondary)
-                        Text("Mihomo 1.19.34")
-                    }
-                }
-                GridRow {
-                    Text("核心覆写").foregroundStyle(.secondary)
-                    Text(model.coreSettings.summaryText).lineLimit(1)
-                }
-                GridRow {
-                    Text("iCloud 同步").foregroundStyle(.secondary)
-                    Text(SyncSettingsCopy.title(model.sync.state.phase))
-                }
-            }
-            .font(.callout)
-            HStack(spacing: 10) {
-                NavigationLink {
-                    CoreSettingsView(model: model)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                Label("运行配置与环境", systemImage: "info.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    Task { await openRuntimeYAML() }
                 } label: {
-                    Label("核心设置", systemImage: "slider.horizontal.3")
+                    if loadingRuntimeYAML {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("查看运行配置", systemImage: "doc.text")
+                    }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityIdentifier("mac-overview-core-settings-link")
-                Spacer()
+                .disabled(loadingRuntimeYAML || (model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
+
+                Button {
+                    Task { await revealReadOnlyRuntimeConfig() }
+                } label: {
+                    Label("打开只读目录", systemImage: "folder")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled((model.tunnel.activeIdentity?.profileID ?? model.selectedID) == nil)
+
+                Button("应用设置") {
+                    model.mainSection = .settings
+                }
+                .font(.caption)
+                .buttonStyle(.borderless)
             }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)], alignment: .leading, spacing: 8) {
+                envRow(label: "应用版本", value: AppVersionInfo.displayVersion)
+                envRow(label: "内核版本", value: "Mihomo \(AppVersionInfo.mihomoVersion)")
+                envRow(label: "接入方式", value: model.macDriver.mode.rawValue)
+                envRow(
+                    label: "混合端口",
+                    value: {
+                        let portValue = model.tunnel.canDisconnect ? (model.macDriver.port ?? model.macDriver.configuredPort) : model.macDriver.configuredPort
+                        let portText = portValue == 0 ? "自动分配" : "\(portValue)"
+                        return "\(portText) · \(model.macDriver.allowLAN ? "允许局域网" : "仅本机回环")"
+                    }()
+                )
+                if let report = model.selectedReadiness?.report {
+                    envRow(label: "DNS 策略", value: report.dnsStrategy)
+                    envRow(label: "Geo / 资源", value: "\(report.resourceCount) 项 · \(Int64(report.resourceTotalBytes).formatted(.byteCount(style: .file)))")
+                    if report.totalSkippedCount > 0 {
+                        envRow(label: "跳过规则", value: "\(report.totalSkippedCount) 条")
+                    }
+                }
+                envRow(label: "iCloud 同步", value: SyncSettingsCopy.title(model.sync.state.phase))
+            }
+            .font(.callout)
+
             if let notice = model.selectedReadiness?.report?.compatibilityNotice {
                 Divider()
                 Text(notice).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
+            if let runtimeYAMLError {
+                Text(runtimeYAMLError).font(.caption).foregroundStyle(.secondary)
+            }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(.primary.opacity(0.08))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func envRow(label: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .foregroundStyle(.secondary)
+                .frame(width: 82, alignment: .leading)
+            Text(value)
+                .monospacedDigit()
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func revealReadOnlyRuntimeConfig() async {
+        guard let targetID = model.tunnel.activeIdentity?.profileID ?? model.selectedID else {
+            runtimeYAMLError = "请先选择一份配置。"
+            return
+        }
+        runtimeYAMLError = await model.revealReadOnlyRuntimeConfigInFinder(for: targetID)
     }
 
     private func rateBox(title: String, symbol: String, rate: Int64?) -> some View {
@@ -578,7 +640,7 @@ struct MacOverviewView: View {
             Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 158, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 158, maxHeight: .infinity, alignment: .topLeading)
         .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
