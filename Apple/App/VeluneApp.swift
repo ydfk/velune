@@ -169,9 +169,9 @@ private struct VeluneQuickMenu: View {
         SettingsLink { Text("设置…") }
         Button("退出微澜") {
             Task {
-                if model.macDriver.mode == .system && model.tunnel.canDisconnect {
+                if model.tunnel.canDisconnect {
                     await model.tunnel.disconnect()
-                    if model.macDriver.issue == .restoreFailed { show(.overview); return }
+                    if model.macDriver.mode == .system && model.macDriver.issue == .restoreFailed { show(.overview); return }
                 }
                 NSApp.terminate(nil)
             }

@@ -344,8 +344,12 @@ private struct MacSidebarStatusBar: View {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
                             Text(statusText).font(.caption.weight(.medium)).lineLimit(1)
-                            if model.tunnel.phase == .connected, model.macDriver.mode == .system, let port = model.macDriver.port {
-                                Text(":\(port)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            if model.tunnel.phase == .connected {
+                                if model.macDriver.mode == .system, let port = model.macDriver.port {
+                                    Text(":\(port)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                                } else if model.macDriver.mode == .tunnel, let device = model.macDriver.activeTunDeviceName {
+                                    Text(device).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                }
                             }
                         }
                         if let name = model.selected?.name {

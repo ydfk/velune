@@ -78,4 +78,5 @@ public enum ProfileLibraryError: Error, Equatable {
     case revisionConflict
     case corruptStore
     case credentialsUnavailable
+    case sourceCredentialsMissing
 }

@@ -192,7 +192,7 @@ public actor LibrarySyncManager: LibrarySyncManaging {
             if case .revisionConflict = error { return .stalePreview }
             switch error {
             case .invalidContent, .invalidName, .invalidSource: return .invalidData
-            case .credentialsUnavailable: return .keyUnavailable
+            case .credentialsUnavailable, .sourceCredentialsMissing: return .keyUnavailable
             default: return .storage
             }
         }

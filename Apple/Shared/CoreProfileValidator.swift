@@ -17,8 +17,14 @@ actor CoreProfileValidator: ProfileValidating, BackupProfileValidating {
     }
 
     func validate(_ content: Data) async throws {
-        let compiled = try await preparer.prepare(content)
-        await ImportPreparation.current?.record(source: content, compiled: compiled)
+        let settings = CoreSettingsStore.load()
+        let compiled = try await preparer.prepare(content, target: .appleTunnel, coreSettings: settings)
+        await ImportPreparation.current?.record(
+            source: content,
+            target: .appleTunnel,
+            coreSettingsDigest: settings.digest,
+            compiled: compiled
+        )
     }
 }
 
@@ -36,16 +42,25 @@ enum CoreProfileValidationError: Error, LocalizedError {
 
 // 校验发生在资料库提交之前。仅在同一次导入任务内交接，避免订阅资源重复下载或被其他配置复用。
 actor ImportPreparation {
+    struct Entry: Sendable {
+        let source: Data
+        let target: RuntimeTarget
+        let coreSettingsDigest: String
+        let compiled: PreparedConfiguration
+    }
+
     @TaskLocal static var current: ImportPreparation?
-    private var result: (Data, PreparedConfiguration)?
+    private var entry: Entry?
 
-    var hasResult: Bool { result != nil }
+    var hasResult: Bool { entry != nil }
 
-    func record(source: Data, compiled: PreparedConfiguration) { result = (source, compiled) }
+    func record(source: Data, target: RuntimeTarget, coreSettingsDigest: String, compiled: PreparedConfiguration) {
+        entry = Entry(source: source, target: target, coreSettingsDigest: coreSettingsDigest, compiled: compiled)
+    }
 
-    func take(matching source: Data) -> PreparedConfiguration? {
-        guard let result, source == result.0 else { return nil }
-        self.result = nil
-        return result.1
+    func take(matching source: Data) -> Entry? {
+        guard let entry, source == entry.source else { return nil }
+        self.entry = nil
+        return entry
     }
 }

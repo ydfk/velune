@@ -26,12 +26,12 @@ def check(bundle, platform, distribution="standard"):
         raise ValueError("test backup fixture must not ship in the production host")
     env = os.environ.copy()
     env.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
-    if platform == "macos" and distribution == "developer-id":
+    if platform == "macos":
         plugins_dir = contents / "PlugIns"
         if plugins_dir.exists() and list(plugins_dir.glob("*.appex")):
-            raise ValueError("developer-id macOS bundle must not embed restricted tunnel appex")
+            raise ValueError("macOS bundle must not embed legacy tunnel appex")
         if (contents / "Library/SystemExtensions").exists():
-            raise ValueError("unexpected system extension in developer-id bundle")
+            raise ValueError("unexpected system extension in macOS bundle")
         sparkle_framework = contents / "Frameworks/Sparkle.framework"
         if not sparkle_framework.exists():
             raise ValueError("missing embedded Sparkle.framework")
@@ -40,12 +40,16 @@ def check(bundle, platform, distribution="standard"):
         agent = read_plist(contents / "Library/LaunchAgents/dev.velune.proxy.plist")
         if agent.get("BundleProgram") != "Contents/MacOS/VeluneProxyAgent" or not (bundle / agent["BundleProgram"]).is_file():
             raise ValueError("missing local proxy agent")
+        daemon = read_plist(contents / "Library/LaunchDaemons/dev.velune.tun.plist")
+        if daemon.get("BundleProgram") != "Contents/MacOS/VeluneTunDaemon" or not (bundle / daemon["BundleProgram"]).is_file():
+            raise ValueError("missing privileged TUN daemon")
         worker_executable = contents / "MacOS/VeluneCoreWorker"
         if not worker_executable.is_file():
             raise ValueError("missing isolated core worker")
         worker_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(worker_executable)], env=env, text=True).strip().split()
         agent_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneProxyAgent")], env=env, text=True).strip().split()
-        if worker_arch != ["arm64"] or agent_arch != ["arm64"]:
+        daemon_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneTunDaemon")], env=env, text=True).strip().split()
+        if worker_arch != ["arm64"] or agent_arch != ["arm64"] or daemon_arch != ["arm64"]:
             raise ValueError("unexpected helper architecture")
         print(json.dumps({"platform": platform, "distribution": distribution, "host": main["CFBundleIdentifier"],
                           "sparkleFrameworkPath": str(sparkle_framework.relative_to(bundle)),
@@ -55,24 +59,11 @@ def check(bundle, platform, distribution="standard"):
                           "coreWorkerArchitectures": worker_arch,
                           "proxyAgentPath": "Contents/MacOS/VeluneProxyAgent",
                           "proxyAgentArchitectures": agent_arch,
+                          "tunDaemonPath": "Contents/MacOS/VeluneTunDaemon",
+                          "tunDaemonArchitectures": daemon_arch,
                           "backupDocumentType": "dev.velune.backup",
                           "testBackupFixtureAbsent": True}, indent=2))
         return
-    if platform == "macos":
-        matches = list((contents / "PlugIns").glob("*.appex"))
-        if len(matches) != 1 or (contents / "Library/SystemExtensions").exists():
-            raise ValueError("expected one user-context tunnel app extension")
-        extension = matches[0]
-        info = read_plist(extension / "Contents/Info.plist")
-        executable = extension / "Contents/MacOS" / info["CFBundleExecutable"]
-        if info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.networkextension.packet-tunnel":
-            raise ValueError("wrong macOS packet tunnel extension point")
-        agent = read_plist(contents / "Library/LaunchAgents/dev.velune.proxy.plist")
-        if agent.get("BundleProgram") != "Contents/MacOS/VeluneProxyAgent" or not (bundle / agent["BundleProgram"]).is_file():
-            raise ValueError("missing local proxy agent")
-        worker_executable = contents / "MacOS/VeluneCoreWorker"
-        if not worker_executable.is_file():
-            raise ValueError("missing isolated core worker")
     else:
         matches = list((contents / "PlugIns").glob("*.appex"))
         if len(matches) != 2:

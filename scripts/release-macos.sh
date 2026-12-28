@@ -70,6 +70,7 @@ DMG_NAME="Velune-${VERSION}-macOS-arm64.dmg"
 DMG_PATH="$UPDATE_DIR/$DMG_NAME"
 DEV_ID_ENTITLEMENTS="$ROOT/Config/Velune-macOS-DeveloperID.entitlements"
 CORE_WORKER_ENTITLEMENTS="$ROOT/Config/VeluneCoreWorker.entitlements"
+TUN_DAEMON_ENTITLEMENTS="$ROOT/Config/VeluneTunDaemon.entitlements"
 EXPECTED_FEED_URL="https://github.com/ydfk/velune/releases/download/macos-appcast/appcast.xml"
 
 rm -rf "$BUILD_DIR"
@@ -168,6 +169,7 @@ fi
 
 sign_runtime "$EXPORT_APP/Contents/MacOS/VeluneProxyAgent" --identifier dev.velune.proxy
 sign_runtime "$EXPORT_APP/Contents/MacOS/VeluneCoreWorker" --entitlements "$CORE_WORKER_ENTITLEMENTS"
+sign_runtime "$EXPORT_APP/Contents/MacOS/VeluneTunDaemon" --identifier dev.velune.tun --entitlements "$TUN_DAEMON_ENTITLEMENTS"
 sign_runtime "$EXPORT_APP" --entitlements "$DEV_ID_ENTITLEMENTS"
 
 verify_signature() {
@@ -188,6 +190,7 @@ codesign --verify --deep --strict --verbose=2 "$EXPORT_APP"
 verify_signature "$EXPORT_APP" "Velune.app"
 verify_signature "$EXPORT_APP/Contents/MacOS/VeluneProxyAgent" "VeluneProxyAgent"
 verify_signature "$EXPORT_APP/Contents/MacOS/VeluneCoreWorker" "VeluneCoreWorker"
+verify_signature "$EXPORT_APP/Contents/MacOS/VeluneTunDaemon" "VeluneTunDaemon"
 verify_signature "$SPARKLE_FW" "Sparkle.framework"
 SPARKLE_VER_DIR="$SPARKLE_FW/Versions/Current"
 [[ -d "$SPARKLE_VER_DIR" ]] || SPARKLE_VER_DIR="$SPARKLE_FW/Versions/B"

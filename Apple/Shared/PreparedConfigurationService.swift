@@ -200,8 +200,8 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         let previous: PreparedProfile?
         do { previous = try await prepared(record, source: source, context: context, target: target) }
         catch { previous = nil }
-        if !force, let previous {
-            let age = now().timeIntervalSince(previous.preparedAt)
+        var previousIsCompatibleRuntimeHit = false
+        if let previous {
             let matchesSettings = await cache.loadRuntimeBuild(
                 profileID: record.id,
                 sourceRevisionID: record.revisionID,
@@ -212,9 +212,12 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
                 now: now(),
                 maxFreshAge: 3600
             )
-            if case .hit = matchesSettings, age >= 0 && age <= 3600 {
-                try await requireCurrent(record, ticket: ticket, context: context)
-                return PreparationOutcome(profile: previous)
+            if case .hit(let build) = matchesSettings {
+                previousIsCompatibleRuntimeHit = true
+                if !force, !build.isStale {
+                    try await requireCurrent(record, ticket: ticket, context: context)
+                    return PreparationOutcome(profile: previous)
+                }
             }
         }
         do {
@@ -222,10 +225,29 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
             guard stored?.revisionID == context.state.matchingRevisionID else { throw ProfileResourceFailure.attachmentChanged }
             let files = try LocalResourceRequirement.matching(stored?.resources ?? [], requirements: context.requirements, requireComplete: true)
             let compiled: PreparedConfiguration
-            if !force, files.isEmpty, target == .appleTunnel, activeSettings == .default, let verified = await ImportPreparation.current?.take(matching: source) {
-                compiled = verified
+            if !force, files.isEmpty, let verified = await ImportPreparation.current?.take(matching: source) {
+                await preparer.seedCachedHTTPPayloads(verified.compiled.rawHTTPPayloads)
+                if verified.target == target, verified.coreSettingsDigest == activeSettings.digest {
+                    compiled = verified.compiled
+                } else {
+                    compiled = try await preparer.prepare(
+                        source,
+                        localResources: files,
+                        target: target,
+                        coreSettings: activeSettings,
+                        preferCachedHTTPResources: true,
+                        progress: progress
+                    )
+                }
             } else {
-                compiled = try await preparer.prepare(source, localResources: files, target: target, coreSettings: activeSettings, progress: progress)
+                compiled = try await preparer.prepare(
+                    source,
+                    localResources: files,
+                    target: target,
+                    coreSettings: activeSettings,
+                    preferCachedHTTPResources: !force,
+                    progress: progress
+                )
             }
             try await requireCurrent(record, ticket: ticket, context: context)
             // 目录构建独立执行，失败只影响离线预览，不阻挡运行版本发布。
@@ -252,7 +274,11 @@ actor PreparedConfigurationService: ProfilePreparationProviding, ProfileResource
         } catch is CancellationError { throw CancellationError() }
         catch {
             try await requireCurrent(record, ticket: ticket, context: context)
-            if !force, let previous { return PreparationOutcome(profile: previous, usingPreviousAfterFailure: true) }
+            // 仅当旧快照在当前 target / adapterVersion / coreSettingsDigest 下仍可直接加载时才允许容错回退，
+            // 避免返回不兼容的旧快照而在连接阶段二次抛出误导性的 versionMismatch。
+            if !force, previousIsCompatibleRuntimeHit, let previous {
+                return PreparationOutcome(profile: previous, usingPreviousAfterFailure: true)
+            }
             throw error
         }
     }

@@ -5,12 +5,20 @@ struct PreparedConfiguration: Sendable {
     let resources: [SnapshotResource]
     let target: RuntimeTarget
     let adaptationReport: AdaptationReport?
+    let rawHTTPPayloads: [String: Data]
 
-    init(yaml: Data, resources: [SnapshotResource], target: RuntimeTarget = .appleTunnel, adaptationReport: AdaptationReport? = nil) {
+    init(
+        yaml: Data,
+        resources: [SnapshotResource],
+        target: RuntimeTarget = .appleTunnel,
+        adaptationReport: AdaptationReport? = nil,
+        rawHTTPPayloads: [String: Data] = [:]
+    ) {
         self.yaml = yaml
         self.resources = resources
         self.target = target
         self.adaptationReport = adaptationReport
+        self.rawHTTPPayloads = rawHTTPPayloads
     }
 
     static func compatibilityNotice(_ yaml: Data, report: AdaptationReport? = nil) -> String? {
@@ -76,6 +84,11 @@ private struct FetchCacheKey: Hashable {
         canonicalHeaders = request.headers.keys.sorted().map { key in
             key.lowercased() + "=" + (request.headers[key] ?? []).joined(separator: ",")
         }.joined(separator: "&")
+    }
+
+    // 仅以单向哈希命名本地缓存文件，绝不落盘原始 URL、查询令牌或请求头。
+    var diskCacheFilename: String {
+        SnapshotReader.digest(Data("velune-http-provider-v1\0\(type)\0\(source)\0\(canonicalHeaders)".utf8)) + ".bin"
     }
 }
 
@@ -341,12 +354,63 @@ actor CoreConfigurationPreparer {
         return try await executor.buildNodeCatalog(yaml: yaml, resources: resources, workspace: workspace)
     }
 
+    private static let maximumHTTPCacheBytes = 96 * 1024 * 1024
+
+    private var httpCacheDirectory: URL {
+        directory.appendingPathComponent("http-cache", isDirectory: true)
+    }
+
+    /// 将同一导入/更新周期内已下载的原始 HTTP provider 资源写入本地磁盘缓存，避免跨 target 切换时重复联网拉取。
+    func seedCachedHTTPPayloads(_ payloads: [String: Data]) {
+        guard !payloads.isEmpty else { return }
+        for (filename, data) in payloads where !data.isEmpty && data.count <= SnapshotResources.maximumFileSize {
+            storeCachedHTTPResource(filename: filename, data: data)
+        }
+        trimHTTPCacheIfNeeded()
+    }
+
     func prepare(
         _ content: Data,
         localResources: [String: Data] = [:],
         target: RuntimeTarget = .appleTunnel,
         coreSettings: CoreSettings = CoreSettingsStore.load(),
+        preferCachedHTTPResources: Bool = false,
         progress: (@Sendable (PreparationProgress) -> Void)? = nil
+    ) async throws -> PreparedConfiguration {
+        do {
+            return try await prepareAttempt(
+                content,
+                localResources: localResources,
+                target: target,
+                coreSettings: coreSettings,
+                preferCachedHTTPResources: preferCachedHTTPResources,
+                progress: progress
+            )
+        } catch let error as UsedDiskHTTPCacheCompilationFailure {
+            // 若复用磁盘缓存后编译校验失败，自动清理相关缓存键并回退联网拉取一次进行自愈。
+            removeCachedHTTPResources(filenames: error.cachedFilenames)
+            return try await prepareAttempt(
+                content,
+                localResources: localResources,
+                target: target,
+                coreSettings: coreSettings,
+                preferCachedHTTPResources: false,
+                progress: progress
+            )
+        }
+    }
+
+    private struct UsedDiskHTTPCacheCompilationFailure: Error {
+        let cachedFilenames: Set<String>
+    }
+
+    private func prepareAttempt(
+        _ content: Data,
+        localResources: [String: Data],
+        target: RuntimeTarget,
+        coreSettings: CoreSettings,
+        preferCachedHTTPResources: Bool,
+        progress: (@Sendable (PreparationProgress) -> Void)?
     ) async throws -> PreparedConfiguration {
         guard !content.isEmpty, content.count <= SnapshotReader.maximumSize else { throw CoreProfileValidationError.invalidConfiguration }
         try Task.checkCancellation()
@@ -361,6 +425,9 @@ actor CoreConfigurationPreparer {
         var resources: [SnapshotResource] = []
         var downloaded: [String: CoreResourcePlan.Request] = [:]
         var fetchedPayloadCache: [FetchCacheKey: Data] = [:]
+        var rawHTTPPayloads: [String: Data] = [:]
+        var usedDiskCachedFilenames = Set<String>()
+        var wroteNewHTTPCache = false
         var total = 0
         let preferLocalGeo = !UserDefaults.standard.bool(forKey: "velune.geo.preferSubscriptionURL")
         let canUpgradeGeoIPToMMDB: Bool
@@ -392,21 +459,35 @@ actor CoreConfigurationPreparer {
                 var representative: [FetchCacheKey: CoreResourcePlan.Request] = [:]
                 for req in pending where req.type == "http" {
                     let key = FetchCacheKey(req)
+                    if fetchedPayloadCache[key] == nil,
+                       preferCachedHTTPResources,
+                       req.kind != "geodata",
+                       let cached = loadCachedHTTPResource(filename: key.diskCacheFilename, maximumSize: req.maximumSize) {
+                        fetchedPayloadCache[key] = cached
+                        rawHTTPPayloads[key.diskCacheFilename] = cached
+                        usedDiskCachedFilenames.insert(key.diskCacheFilename)
+                    }
                     if fetchedPayloadCache[key] == nil, seenKeys.insert(key).inserted {
                         uniqueKeys.append(key)
                         representative[key] = req
                     }
                 }
                 let totalToFetch = pending.count
-                progress?(.downloading(completed: 0, total: totalToFetch))
+                let preCachedCount = pending.filter { $0.type == "http" && fetchedPayloadCache[FetchCacheKey($0)] != nil }.count
+                progress?(.downloading(completed: min(totalToFetch, preCachedCount), total: totalToFetch))
 
                 // 滑动窗口并发（最多 4 并发），一个完成立即补充下一个，不被慢资源阻塞整批。
                 if !uniqueKeys.isEmpty {
                     let fetched = try await fetchWithWindow(keys: uniqueKeys, representative: representative, concurrency: 4) { done in
-                        progress?(.downloading(completed: min(totalToFetch, done), total: totalToFetch))
+                        progress?(.downloading(completed: min(totalToFetch, preCachedCount + done), total: totalToFetch))
                     }
                     for (key, data) in fetched {
                         fetchedPayloadCache[key] = data
+                        if representative[key]?.kind != "geodata" {
+                            rawHTTPPayloads[key.diskCacheFilename] = data
+                            storeCachedHTTPResource(filename: key.diskCacheFilename, data: data)
+                            wroteNewHTTPCache = true
+                        }
                     }
                 }
 
@@ -437,19 +518,32 @@ actor CoreConfigurationPreparer {
             }
             if phase == 0 {
                 try Task.checkCancellation()
-                let late = try Self.decodePlan(await executor.planResourcesWithInputs(content: content, workspace: workspace))
+                let late: CoreResourcePlan
+                do {
+                    late = try Self.decodePlan(await executor.planResourcesWithInputs(content: content, workspace: workspace))
+                } catch where !usedDiskCachedFilenames.isEmpty && !(error is CancellationError) {
+                    throw UsedDiskHTTPCacheCompilationFailure(cachedFilenames: usedDiskCachedFilenames)
+                }
                 guard late.resources.allSatisfy({ $0.kind == "geodata" }) else { throw ResourcePreparationError.invalidResource }
                 requests = late.resources
             }
         }
+        if wroteNewHTTPCache {
+            trimHTTPCacheIfNeeded()
+        }
         try Task.checkCancellation()
         progress?(.compiling)
-        let compiled = try await executor.compileResources(
-            content: content,
-            workspace: workspace,
-            target: target,
-            optionsJSON: coreSettings.compilerOptionsJSON
-        )
+        let compiled: (yaml: Data, report: AdaptationReport?)
+        do {
+            compiled = try await executor.compileResources(
+                content: content,
+                workspace: workspace,
+                target: target,
+                optionsJSON: coreSettings.compilerOptionsJSON
+            )
+        } catch where !usedDiskCachedFilenames.isEmpty && !(error is CancellationError) {
+            throw UsedDiskHTTPCacheCompilationFailure(cachedFilenames: usedDiskCachedFilenames)
+        }
         try Task.checkCancellation()
         // 编译期可能将大型 YAML/Text 规则集原地预编译为紧凑 .mrs 文件，重新同步落盘字节以保证清单哈希一致。
         var syncedResources: [SnapshotResource] = []
@@ -477,7 +571,86 @@ actor CoreConfigurationPreparer {
             resourceCount: resources.count,
             resourceTotalBytes: total
         )
-        return PreparedConfiguration(yaml: compiled.yaml, resources: resources, target: target, adaptationReport: enrichedReport)
+        return PreparedConfiguration(
+            yaml: compiled.yaml,
+            resources: resources,
+            target: target,
+            adaptationReport: enrichedReport,
+            rawHTTPPayloads: rawHTTPPayloads
+        )
+    }
+
+    private func loadCachedHTTPResource(filename: String, maximumSize: Int) -> Data? {
+        let fileURL = httpCacheDirectory.appendingPathComponent(filename)
+        guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              values.isSymbolicLink != true,
+              let size = values.fileSize,
+              size > 0,
+              size <= maximumSize,
+              let data = try? Data(contentsOf: fileURL),
+              !data.isEmpty,
+              data.count <= maximumSize else {
+            return nil
+        }
+        return data
+    }
+
+    private func storeCachedHTTPResource(filename: String, data: Data) {
+        let fm = FileManager.default
+        let cacheDir = httpCacheDirectory
+        do {
+            if !fm.fileExists(atPath: cacheDir.path) {
+                try fm.createDirectory(at: cacheDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                var excluded = cacheDir
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try? excluded.setResourceValues(values)
+            }
+            let destination = cacheDir.appendingPathComponent(filename)
+            #if os(iOS) || os(tvOS)
+            try data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            #else
+            try data.write(to: destination, options: .atomic)
+            #endif
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+        } catch {
+            // 磁盘缓存写入失败不影响主编译流程。
+        }
+    }
+
+    private func removeCachedHTTPResources(filenames: Set<String>) {
+        let fm = FileManager.default
+        for filename in filenames {
+            try? fm.removeItem(at: httpCacheDirectory.appendingPathComponent(filename))
+        }
+    }
+
+    private func trimHTTPCacheIfNeeded() {
+        let fm = FileManager.default
+        let cacheDir = httpCacheDirectory
+        guard let urls = try? fm.contentsOfDirectory(
+            at: cacheDir,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        var entries: [(url: URL, size: Int, modifiedAt: Date)] = []
+        var totalBytes = 0
+        for url in urls where url.pathExtension == "bin" {
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]),
+                  values.isRegularFile == true,
+                  let size = values.fileSize else { continue }
+            totalBytes += size
+            entries.append((url, size, values.contentModificationDate ?? .distantPast))
+        }
+        guard totalBytes > Self.maximumHTTPCacheBytes else { return }
+        entries.sort { $0.modifiedAt < $1.modifiedAt }
+        for entry in entries where totalBytes > Self.maximumHTTPCacheBytes {
+            if (try? fm.removeItem(at: entry.url)) != nil {
+                totalBytes -= entry.size
+            }
+        }
     }
 
     private func fetchWithWindow(

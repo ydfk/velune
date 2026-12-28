@@ -54,6 +54,12 @@ func resultCode(err error) C.int32_t {
 		return 6
 	case errors.Is(err, bridge.ErrPortInUse):
 		return 9
+	case errors.Is(err, bridge.ErrPermissionDenied):
+		return 10
+	case errors.Is(err, bridge.ErrNativeTunFailed):
+		return 11
+	case errors.Is(err, bridge.ErrNativeTunUnsupported):
+		return 12
 	default:
 		return 1
 	}
@@ -140,6 +146,76 @@ func VeluneLocalProxyStartWithOptions(content *C.char, length C.int32_t, directo
 		return resultCode(err)
 	}
 	*port = C.int32_t(number)
+	return registerRuntime(current, output)
+}
+
+//export VeluneNativeTunStart
+func VeluneNativeTunStart(
+	content *C.char,
+	length C.int32_t,
+	directory *C.char,
+	optionsJSON *C.char,
+	optionsLength C.int32_t,
+	output *C.uint64_t,
+	deviceOut *C.char,
+	deviceCapacity C.int32_t,
+	boundPortOut *C.int32_t,
+	errorOut *C.char,
+	errorCapacity C.int32_t,
+) (status C.int32_t) {
+	if content == nil || length < 1 || length > bridge.MaxConfigurationSize || directory == nil || output == nil {
+		return 1
+	}
+	*output = 0
+	if boundPortOut != nil {
+		*boundPortOut = 0
+	}
+	if deviceOut != nil && deviceCapacity > 0 {
+		*deviceOut = 0
+	}
+	if errorOut != nil && errorCapacity > 0 {
+		*errorOut = 0
+	}
+	writeCStr := func(dst *C.char, capacity C.int32_t, text string) {
+		if dst == nil || capacity < 2 || text == "" {
+			return
+		}
+		limit := int(capacity) - 1
+		if len(text) > limit {
+			text = text[:limit]
+		}
+		buf := unsafe.Slice((*byte)(unsafe.Pointer(dst)), int(capacity))
+		n := copy(buf, text)
+		buf[n] = 0
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			writeCStr(errorOut, errorCapacity, fmt.Sprintf("panic:%T", recovered))
+			status = 11
+		}
+	}()
+	var rawOpts []byte
+	if optionsJSON != nil && optionsLength > 0 && optionsLength <= 16384 {
+		rawOpts = C.GoBytes(unsafe.Pointer(optionsJSON), C.int(optionsLength))
+	}
+	opts, err := bridge.ParseNativeTunOptionsForBridge(rawOpts)
+	if err != nil {
+		writeCStr(errorOut, errorCapacity, err.Error())
+		return resultCode(err)
+	}
+	current, deviceName, boundPort, err := bridge.StartNativeTun(
+		C.GoBytes(unsafe.Pointer(content), C.int(length)),
+		C.GoString(directory),
+		opts,
+	)
+	if err != nil {
+		writeCStr(errorOut, errorCapacity, err.Error())
+		return resultCode(err)
+	}
+	writeCStr(deviceOut, deviceCapacity, deviceName)
+	if boundPortOut != nil {
+		*boundPortOut = C.int32_t(boundPort)
+	}
 	return registerRuntime(current, output)
 }
 

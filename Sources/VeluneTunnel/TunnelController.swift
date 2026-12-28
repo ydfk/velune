@@ -191,8 +191,11 @@ public extension TunnelDriving {
             let cancelled = error is CancellationError || desiredRequest != token
             let initialError = (error as? TunnelControlError) ?? (startIssued ? .startFailed : .preparationFailed)
             if !cancelled {
-                let captured = captureFailureDetail(fallbackKind: initialError,
-                                                    stage: startIssued ? .extensionLaunch : (preparedIdentity == nil ? .resolveVersion : .authorization))
+                let captured = captureFailureDetail(
+                    fallbackKind: initialError,
+                    stage: startIssued ? .extensionLaunch : (preparedIdentity == nil ? .resolveVersion : .authorization),
+                    underlyingError: error
+                )
                 if attemptFirstFailure == nil {
                     attemptFirstFailure = captured
                 }
@@ -425,10 +428,13 @@ public extension TunnelDriving {
         ))
     }
 
-    private func captureFailureDetail(fallbackKind: TunnelControlError, stage: AttemptStage) -> TunnelFailureDetail {
+    private func captureFailureDetail(fallbackKind: TunnelControlError, stage: AttemptStage, underlyingError: (any Error)? = nil) -> TunnelFailureDetail {
         if let driverDetail = driver.lastFailureDetail {
             return driverDetail
         }
+        let nsError = underlyingError.map { $0 as NSError }
+        let errorDomain = nsError?.domain
+        let errorCode = nsError?.code
         let recovery: FailureRecoveryAction
         let message: String
         switch fallbackKind {
@@ -452,12 +458,23 @@ public extension TunnelDriving {
             message = "无法联系隧道扩展或本地代理，请断开后重试。"
         case .preparationFailed:
             recovery = .retryResources
-            message = "当前配置尚未准备好，请先完成配置准备后重试。"
+            if let nsError, nsError.domain == NSCocoaErrorDomain || nsError.domain == NSPOSIXErrorDomain {
+                message = "准备运行配置失败（\(nsError.domain) \(nsError.code)），请重试或重新准备资源。"
+            } else {
+                message = "当前配置尚未准备好，请先完成配置准备后重试。"
+            }
         case .startFailed:
             recovery = .retryConnect
             message = "连接未能启动，请检查系统授权与网络后重试。"
         }
-        return TunnelFailureDetail(kind: fallbackKind.code, stage: stage, recoveryAction: recovery, userMessage: message)
+        return TunnelFailureDetail(
+            kind: fallbackKind.code,
+            stage: stage,
+            errorDomain: errorDomain,
+            errorCode: errorCode,
+            recoveryAction: recovery,
+            userMessage: message
+        )
     }
 
     private func finalizeAttempt(

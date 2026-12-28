@@ -41,6 +41,7 @@ struct CoreSettingsView: View {
 
             #if os(macOS)
             MacProxyPortSettingsSection(model: model)
+            macTunSettingsSection
             #endif
             generalNetworkSection
             dnsOverrideSection
@@ -422,6 +423,52 @@ struct CoreSettingsView: View {
     }
 
     #if os(macOS)
+    private var macTunSettingsSection: some View {
+        Section {
+            Picker("TUN 协议栈", selection: prefBinding(\.tunStack)) {
+                ForEach(MacTunStack.allCases) { stack in
+                    Text(stack.title).tag(stack)
+                }
+            }
+
+            Picker("MTU", selection: prefBinding(\.tunMTU)) {
+                ForEach(AppPreferences.tunMTUPresets, id: \.self) { value in
+                    Text("\(value)").tag(value)
+                }
+            }
+
+            Toggle("严格路由（防 DNS / 流量泄漏）", isOn: prefBinding(\.tunStrictRoute))
+            Toggle("TUN 模式下同时开启本地混合端口", isOn: prefBinding(\.tunEnableMixedPort))
+
+            LabeledContent("TUN 服务状态", value: model.systemIntegration.tunDaemonStatusTitle)
+            HStack(spacing: 10) {
+                Button("注册/启用 TUN 服务") {
+                    Task { await model.systemIntegration.registerTunDaemon() }
+                }
+                Button("打开登录项与扩展") {
+                    model.systemIntegration.openLoginItemsSettings()
+                }
+            }
+        } header: {
+            Text("TUN 虚拟网卡")
+        } footer: {
+            Text("通过微澜内置的后台守护服务直接创建 macOS utun 虚拟网卡接管系统流量。修改参数后重新连接生效。")
+        }
+        .onAppear { model.systemIntegration.refresh() }
+    }
+
+    private func prefBinding<Value: Equatable>(_ keyPath: WritableKeyPath<AppPreferences, Value>) -> Binding<Value> {
+        Binding(
+            get: { model.appPreferences[keyPath: keyPath] },
+            set: { newValue in
+                var updated = model.appPreferences
+                guard updated[keyPath: keyPath] != newValue else { return }
+                updated[keyPath: keyPath] = newValue
+                model.updateAppPreferences(updated)
+            }
+        )
+    }
+
     private func revealRuntimeYAML() async {
         guard let targetID = model.tunnel.activeIdentity?.profileID ?? model.selectedID else {
             runtimeYAMLError = "请先选择一份配置。"

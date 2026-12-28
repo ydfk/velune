@@ -69,6 +69,32 @@ def core_worker(add, refs, products, targets):
     return [embed_phase], dependency
 
 
+def tun_daemon(add, refs, products, targets):
+    name = "VeluneTunDaemon"
+    source = "Apple/TunDaemon/main.swift"
+    config = "Config/dev.velune.tun.plist"
+    entitlements = "Config/VeluneTunDaemon.entitlements"
+    refs.append(add(source, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{source}"; sourceTree = SOURCE_ROOT;'))
+    refs.append(add(config, f'isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "{config}"; sourceTree = SOURCE_ROOT;'))
+    refs.append(add(entitlements, f'isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "{entitlements}"; sourceTree = SOURCE_ROOT;'))
+    product = add(name+"product", f'isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = {name}; sourceTree = BUILT_PRODUCTS_DIR;')
+    products.append(product)
+    builds = [add(name+path, f'isa = PBXBuildFile; fileRef = {uid(path)};') for path in [source, "Apple/Host/MacTunIPC.swift", "Apple/Host/MacProxyIPC.swift"]]
+    phase = add(name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({",".join(builds)}); runOnlyForDeploymentPostprocessing = 0;')
+    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneTunDaemon; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.tun; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneTunDaemon.entitlements"; OTHER_CODE_SIGN_FLAGS = "--identifier dev.velune.tun"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneProbe.a -lresolv -framework Security -framework CoreFoundation"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
+    configs = [add(name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {settings} }}; name = {mode};') for mode in ("Debug", "Release")]
+    config_list = add(name+"configs", f'isa = XCConfigurationList; buildConfigurations = ({",".join(configs)}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+    target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phase}); buildRules = (); dependencies = (); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.tool";')
+    targets.append(target)
+    dependency = add(name+"dependency", f'isa = PBXTargetDependency; target = {target};')
+    phases = []
+    for ref, folder, dest in [(product, 6, ""), (uid(config), 1, "Contents/Library/LaunchDaemons")]:
+        settings_clause = ' settings = { ATTRIBUTES = (CodeSignOnCopy,); };' if folder == 6 else ''
+        file = add(name+"copy"+ref, f'isa = PBXBuildFile; fileRef = {ref};{settings_clause}')
+        phases.append(add(name+"embed"+ref, f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({file}); name = "Embed TUN Daemon {folder}"; dstSubfolderSpec = {folder}; dstPath = "{dest}"; runOnlyForDeploymentPostprocessing = 0;'))
+    return phases, dependency
+
+
 def ios_widget(add, refs, products, targets, asset_ref):
     name = "Velune-iOS-Widget"
     plist = "Config/Widget-iOS.plist"
@@ -134,7 +160,6 @@ def generate():
         ("Velune-iOS-Probe", "iphoneos", "ios", "app", APP_SOURCES),
         ("Velune-Mac-Probe", "macosx", "macos", "app", APP_SOURCES),
         ("Velune-iOS-Tunnel", "iphoneos", "ios", "appex", TUNNEL_SOURCES),
-        ("Velune-Mac-Tunnel", "macosx", "macos", "appex", TUNNEL_SOURCES),
         ("Velune-iOS", "iphoneos", "ios", "app", HOST_SOURCES),
         ("Velune-Mac", "macosx", "macos", "app", HOST_SOURCES),
     ]
@@ -189,9 +214,6 @@ def generate():
             icon_build = add(name+"iconBuild", f'isa = PBXBuildFile; fileRef = {icon_ref};')
             asset_build = add(name+"assetsBuild", f'isa = PBXBuildFile; fileRef = {asset_ref};')
             phases.append(add(name+"resources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({asset_build},{icon_build}); runOnlyForDeploymentPostprocessing = 0;'))
-            extension = "Velune-iOS-Tunnel" if platform == "ios" else "Velune-Mac-Tunnel"
-            copy_file = add(name+"embedFile", f'isa = PBXBuildFile; fileRef = {uid(extension+"product")}; settings = {{ ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy); }};')
-            destination = 'dstSubfolderSpec = 13; dstPath = "";'
             if platform == "macos":
                 sparkle_build = add(name+"sparkleFramework", f'isa = PBXBuildFile; productRef = {uid("sparkleProductDep")};')
                 phases.append(add(name+"frameworks", f'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({sparkle_build}); runOnlyForDeploymentPostprocessing = 0;'))
@@ -202,12 +224,17 @@ def generate():
                 worker_phases, worker_dep = core_worker(add, refs, products, targets)
                 phases.extend(worker_phases)
                 dependencies.append(worker_dep)
+                daemon_phases, daemon_dep = tun_daemon(add, refs, products, targets)
+                phases.extend(daemon_phases)
+                dependencies.append(daemon_dep)
             if platform == "ios":
+                extension = "Velune-iOS-Tunnel"
+                copy_file = add(name+"embedFile", f'isa = PBXBuildFile; fileRef = {uid(extension+"product")}; settings = {{ ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy); }};')
                 widget_phase, widget_dependency = ios_widget(add, refs, products, targets, asset_ref)
                 phases.append(widget_phase)
                 dependencies.append(widget_dependency)
-            phases.append(add(name+"embed", f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({copy_file}); name = "Embed Tunnel Extension"; {destination} runOnlyForDeploymentPostprocessing = 0;'))
-            dependencies.append(add(name+"dependency", f'isa = PBXTargetDependency; target = {uid(extension)};'))
+                phases.append(add(name+"embed", f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({copy_file}); name = "Embed Tunnel Extension"; dstSubfolderSpec = 13; dstPath = ""; runOnlyForDeploymentPostprocessing = 0;'))
+                dependencies.append(add(name+"dependency", f'isa = PBXTargetDependency; target = {uid(extension)};'))
             geo_files = ["GeoIP.dat", "GeoIP.dat.sha256", "GeoSite.dat", "GeoSite.dat.sha256", "Country.mmdb", "Country.mmdb.sha256", "ASN.mmdb", "ASN.mmdb.sha256"]
             geo_inputs = [f'"$(SRCROOT)/artifacts/geo-baseline/{f}"' for f in geo_files if (ROOT / "artifacts" / "geo-baseline" / f).is_file()]
             geo_outputs = [f'"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GeoBaseline/{f}"' for f in geo_files if (ROOT / "artifacts" / "geo-baseline" / f).is_file()]

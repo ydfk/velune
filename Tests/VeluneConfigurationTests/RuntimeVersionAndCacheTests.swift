@@ -341,6 +341,32 @@ struct RuntimeVersionAndCacheTests {
         #expect(notice?.contains("规则资源") == true)
         #expect(await library.takeDeferredNotice(for: record.id) == nil)
     }
+
+    @Test func swiftAndGoCoreBridgeAdapterAndCoreVersionsStayInSync() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let goSourceURL = repoRoot.appendingPathComponent("CoreBridge/resource_compile.go")
+        let goSource = try String(contentsOf: goSourceURL, encoding: .utf8)
+
+        let adapterMatch = goSource.range(of: #"CurrentAdapterVer\s*=\s*(\d+)"#, options: .regularExpression)
+        #expect(adapterMatch != nil)
+        if let adapterMatch {
+            let digits = goSource[adapterMatch].filter(\.isNumber)
+            #expect(Int(digits) == AdaptationReport.currentAdapterVersion)
+        }
+
+        let coreMatch = goSource.range(of: #"CurrentCoreVer\s*=\s*"([^"]+)""#, options: .regularExpression)
+        #expect(coreMatch != nil)
+        if let coreMatch {
+            let parts = goSource[coreMatch].split(separator: "\"")
+            #expect(parts.count >= 2)
+            if parts.count >= 2 {
+                #expect(String(parts[1]) == AdaptationReport.currentCoreVersion)
+            }
+        }
+    }
 }
 
 private actor CountingSubscriptionFetcher: SubscriptionFetching {

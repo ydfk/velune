@@ -6,18 +6,16 @@ public enum TunnelIdentifiers {
     public static let appGroup = "group.dev.velune.shared"
 
     #if os(macOS)
-    /// 获取 macOS 运行时共享目录；Developer ID 独立分发包不含 App Group 权限时自动回退至 Application Support。
+    /// 获取 macOS 运行时共享目录。
+    /// 统一版 macOS 通过 XPC + FileHandle 与代理助手/TUN 守护进程通信，不依赖 App Group 容器，避免无 Provisioning Profile 时的 TCC 拒绝。
     public static func macRuntimeContainerURL(fileManager: FileManager = .default) -> URL? {
-        if let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
-            return container
-        }
         guard let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        let fallback = support.appendingPathComponent("Velune/shared", isDirectory: true)
+        let runtimeDir = support.appendingPathComponent("Velune/shared", isDirectory: true)
         do {
-            try fileManager.createDirectory(at: fallback, withIntermediateDirectories: true)
-            return fallback
+            try fileManager.createDirectory(at: runtimeDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            return runtimeDir
         } catch {
             return nil
         }

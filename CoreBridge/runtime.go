@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/gofrs/uuid/v5"
 	L "github.com/metacubex/mihomo/log"
+	"io"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -34,6 +35,7 @@ var ErrNotRunning = errors.New("runtime is not running")
 
 type Runtime struct {
 	proxy          *localProxy
+	nativeTun      io.Closer
 	logs           *logJournal
 	flow           *PacketFlow
 	stack          tun.Stack
@@ -249,9 +251,12 @@ func (r *Runtime) Stop() error {
 	tunnel.OnSuspend()
 	r.packetSession.Cancel()
 	var err error
+	if r.nativeTun != nil {
+		err = r.nativeTun.Close()
+	}
 	if r.proxy != nil {
 		r.proxy.close()
-	} else {
+	} else if r.nativeTun == nil {
 		r.flow.Close()
 		err = r.stack.Close()
 	}
@@ -404,6 +409,10 @@ func TrimMemory(aggressive bool) {
 	}
 	goruntime.GC()
 	debug.FreeOSMemory()
+}
+
+func contextWithParent(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithCancel(parent)
 }
 
 // ReleaseIdleMemory 主动清理空闲缓存并把物理内存页归还给系统。

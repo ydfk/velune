@@ -44,7 +44,8 @@ public struct SkippedRuleSummary: Codable, Equatable, Sendable {
 
 /// 脱敏后的双目标配置适配摘要，不包含节点地址、凭据、订阅链接或规则内容。
 public struct AdaptationReport: Codable, Equatable, Sendable {
-    public static let currentAdapterVersion = 5
+    // 必须与 CoreBridge/resource_compile.go 中的 CurrentAdapterVer / CurrentCoreVer 严格保持一致（由单元测试校验）。
+    public static let currentAdapterVersion = 6
     public static let currentCoreVersion = "1.19.34"
 
     public let schemaVersion: Int

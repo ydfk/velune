@@ -261,8 +261,14 @@ enum AutoSubscriptionCheckReason: Sendable {
                                                      geoBaseline: geoBaseline)
             nodeURIConverter = try CoreNodeURIConverter(directory: support.appendingPathComponent("node-uri-conversion"),
                                                         executor: coreExecutor)
+            let libraryDir = support.appendingPathComponent("library", isDirectory: true)
+            #if os(macOS)
+            let profileSecrets = KeychainProfileSecrets(fallbackDirectory: libraryDir)
+            #else
+            let profileSecrets = KeychainProfileSecrets()
+            #endif
             library = try ProfileLibrary(
-                root: support.appendingPathComponent("library"), secrets: KeychainProfileSecrets(),
+                root: libraryDir, secrets: profileSecrets,
                 fetcher: subscriptionFetcher, validator: validator
             )
             scheduleStore = SubscriptionUpdateScheduleStore(root: support.appendingPathComponent("library"))
@@ -401,7 +407,7 @@ enum AutoSubscriptionCheckReason: Sendable {
         #if os(macOS)
         return SubscriptionDownloader(localProxyPort: { [weak self] in
             await MainActor.run { [weak self] in
-                guard let self, self.tunnel.canDisconnect, let port = self.macDriver.port, (1...65535).contains(port) else {
+                guard let self, self.tunnel.canDisconnect, let port = self.macDriver.activeMixedPort, (1...65535).contains(port) else {
                     return nil
                 }
                 return port
@@ -519,6 +525,14 @@ enum AutoSubscriptionCheckReason: Sendable {
         #if os(macOS)
         macDriver.useProxyBypass = appPreferences.useSystemProxyBypass
         macDriver.proxyBypassDomains = appPreferences.normalizedBypassDomains
+        macDriver.tunOptions = TunStartOptions(
+            stack: appPreferences.tunStack.rawValue,
+            mtu: appPreferences.clampedTunMTU,
+            strictRoute: appPreferences.tunStrictRoute,
+            enableMixedPort: appPreferences.tunEnableMixedPort,
+            mixedPort: macDriver.configuredPort,
+            allowLAN: macDriver.allowLAN
+        )
         #endif
     }
 
@@ -845,7 +859,7 @@ enum AutoSubscriptionCheckReason: Sendable {
 
     var activeFailureDetail: TunnelFailureDetail? {
         #if os(macOS)
-        if let detail = macDriver.detail { return detail }
+        if let detail = macDriver.lastFailureDetail { return detail }
         #endif
         return tunnel.failureDetail
     }
@@ -853,7 +867,12 @@ enum AutoSubscriptionCheckReason: Sendable {
     var tunnelFailureMessage: String? {
         #if os(macOS)
         if let notice = macDriver.networkChangedNotice { return notice }
-        if let issue = macDriver.issue { return issue.message }
+        if macDriver.mode == .tunnel {
+            if let detail = macDriver.tunDriver.detail { return detail.userMessage }
+            if let issue = macDriver.tunDriver.issue { return issue.message }
+        } else {
+            if let issue = macDriver.issue { return issue.message }
+        }
         #endif
         if let detail = tunnel.failureDetail { return detail.userMessage }
         guard let failure = tunnel.failure, failure != .unsupportedEnvironment else { return nil }
@@ -890,7 +909,41 @@ enum AutoSubscriptionCheckReason: Sendable {
         }
     }
 
+    #if os(macOS)
+    /// 在当前页面直接注册并启用 macOS TUN 后台服务；就绪后可按需自动继续连接。
+    func prepareAndActivateTunService(connectWhenReady: Bool = true) async {
+        systemIntegration.refresh()
+        if systemIntegration.tunDaemonStatus != .enabled {
+            await systemIntegration.registerTunDaemon()
+            systemIntegration.refresh()
+        }
+        if systemIntegration.tunDaemonStatus == .enabled {
+            macDriver.tunDriver.clearPendingApprovalRetry()
+            if connectWhenReady, !tunnel.canDisconnect, selected != nil {
+                await connect()
+            }
+        } else if systemIntegration.tunDaemonStatus == .requiresApproval {
+            macDriver.tunDriver.armPendingApprovalRetry()
+        }
+    }
+    #endif
+
     func connect() async {
+        #if os(macOS)
+        if macDriver.mode == .tunnel {
+            systemIntegration.refresh()
+            if systemIntegration.tunDaemonStatus != .enabled {
+                await systemIntegration.registerTunDaemon()
+                systemIntegration.refresh()
+                if systemIntegration.tunDaemonStatus != .enabled {
+                    if systemIntegration.tunDaemonStatus == .requiresApproval {
+                        macDriver.tunDriver.armPendingApprovalRetry()
+                    }
+                    return
+                }
+            }
+        }
+        #endif
         startupRevision = nil
         activeAttemptSnapshotID = nil
         pendingStaleRefreshProfileID = nil
@@ -1311,12 +1364,26 @@ enum AppErrorText {
             case .remoteReadOnly: return "请先复制为本地配置，再进行编辑。"
             case .deferredValidationUnavailable: return "当前校验器不支持稍后准备资源，请使用默认导入检查。"
             case .credentialsUnavailable: return "无法访问本机钥匙串，请检查系统解锁与签名状态。"
+            case .sourceCredentialsMissing: return "找不到该订阅的原始链接（可能保存在旧版开发签名钥匙串中）。请在「配置」页点击「编辑订阅链接」重新粘贴一次订阅地址即可恢复更新。"
             case .notFound: return "这份配置已被删除。"
             default: return "无法保存配置，请检查文件或稍后重试。"
             }
         }
+        if let cacheError = error as? PreparationCacheError {
+            switch cacheError {
+            case .missing: return "尚未生成运行配置缓存，请先准备配置资源。"
+            case .versionMismatch: return "运行配置缓存版本已过期，请重新准备配置。"
+            case .corrupted, .invalidEntry: return "运行配置缓存损坏，请重新准备配置。"
+            case .exceedsLimit: return "运行配置缓存超过容量限制，请精简资源后重试。"
+            case .busy: return "配置缓存正忙，请稍后重试。"
+            }
+        }
+        if let snapshotError = error as? SnapshotError {
+            return "运行快照读写失败（\(snapshotError)），请重新连接或重试。"
+        }
         #if os(macOS)
         if let issue = error as? ProxyResult { return issue.message }
+        if let issue = error as? TunDaemonResult { return issue.message }
         #endif
         if let error = error as? TunnelControlError {
             switch error {
@@ -1332,6 +1399,10 @@ enum AppErrorText {
         }
         if let error = error as? AppSetupError {
             return error == .noProfile ? "请先导入并选择一份配置。" : "共享容器不可用，请检查 App Group 签名能力。"
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain || nsError.domain == NSPOSIXErrorDomain {
+            return "操作未完成（\(nsError.domain) \(nsError.code)），请稍后重试。"
         }
         return "操作未完成，请稍后重试。"
     }

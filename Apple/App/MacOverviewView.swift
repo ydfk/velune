@@ -10,6 +10,7 @@ struct MacOverviewView: View {
     @State private var runtimeViewer: YAMLPreviewPayload?
     @State private var loadingRuntimeYAML = false
     @State private var runtimeYAMLError: String?
+    @State private var activatingTunService = false
 
     /// 按当前需求暂时屏蔽「运行规则」快捷入口，保留规则模块代码便于后续恢复。
     private static let runtimeRulesEntryEnabled = false
@@ -38,6 +39,8 @@ struct MacOverviewView: View {
                 await model.nodes.reload()
             }
         }
+        .onAppear { model.systemIntegration.refresh() }
+        .onChange(of: model.macDriver.mode) { _, _ in model.systemIntegration.refresh() }
         .sheet(item: $runtimeViewer) { payload in
             YAMLViewerSheet(
                 title: payload.title,
@@ -188,8 +191,105 @@ struct MacOverviewView: View {
         }
     }
 
+    private var shouldShowTunSetupBanner: Bool {
+        model.macDriver.mode == .tunnel && !model.tunnel.canDisconnect && model.systemIntegration.tunDaemonStatus != .enabled
+    }
+
+    private var isRunningFromApplications: Bool {
+        let path = Bundle.main.bundleURL.standardizedFileURL.path
+        let userApps = (NSHomeDirectory() as NSString).appendingPathComponent("Applications") + "/"
+        return path.hasPrefix("/Applications/") || path.hasPrefix(userApps)
+    }
+
     @ViewBuilder
     private var alertBanners: some View {
+        if shouldShowTunSetupBanner {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: model.systemIntegration.tunDaemonStatus == .requiresApproval ? "lock.shield.fill" : "wrench.and.screwdriver.fill")
+                        .foregroundStyle(Color("VeluneAccent"))
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        if model.systemIntegration.tunDaemonStatus == .requiresApproval {
+                            Text("还需一步：在系统设置中开启「微澜」后台服务")
+                                .font(.callout.weight(.semibold))
+                            Text("1. 点击下方「打开「登录项与扩展」」  →  2. 打开「微澜」后台运行开关，返回本页后将自动连接 TUN。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if !isRunningFromApplications {
+                            Text("请先将微澜移入「应用程序」再启用 TUN 模式")
+                                .font(.callout.weight(.semibold))
+                            Text("macOS 要求后台 TUN 服务必须从 /Applications/Velune.app 启动注册。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("启用 TUN 模式需先安装并启动微澜后台服务（首次仅需一次）")
+                                .font(.callout.weight(.semibold))
+                            Text("点击下方按钮将自动注册后台服务并在就绪后连接 TUN；若系统要求确认，请按本页提示一步完成。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let notice = model.systemIntegration.lastNotice {
+                            Text(notice)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                HStack(spacing: 10) {
+                    if model.systemIntegration.tunDaemonStatus == .requiresApproval {
+                        Button("打开「登录项与扩展」") {
+                            model.macDriver.showApproval()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color("VeluneAccent"))
+                        Button("我已开启，立即连接") {
+                            Task {
+                                activatingTunService = true
+                                defer { activatingTunService = false }
+                                await model.prepareAndActivateTunService(connectWhenReady: true)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(activatingTunService)
+                    } else {
+                        Button {
+                            Task {
+                                activatingTunService = true
+                                defer { activatingTunService = false }
+                                await model.prepareAndActivateTunService(connectWhenReady: true)
+                            }
+                        } label: {
+                            if activatingTunService {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small)
+                                    Text("正在安装…")
+                                }
+                            } else {
+                                Text("一键安装并启动 TUN 服务")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color("VeluneAccent"))
+                        .disabled(activatingTunService || !isRunningFromApplications)
+                        Button("打开「登录项与扩展」") {
+                            model.systemIntegration.openLoginItemsSettings()
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            .padding(14)
+            .background(Color("VeluneAccent").opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color("VeluneAccent").opacity(0.28))
+                    .allowsHitTesting(false)
+            }
+        }
+
         if let pending = model.macDriver.pendingRecoveryLease, pending.pendingLeasePort != nil, !model.tunnel.canDisconnect {
             HStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -231,7 +331,8 @@ struct MacOverviewView: View {
             }
         }
 
-        if let message = model.tunnelFailureMessage {
+        if let message = model.tunnelFailureMessage,
+           !(shouldShowTunSetupBanner && model.activeFailureDetail?.kind == "approvalRequired") {
             let detail = model.activeFailureDetail
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
@@ -556,7 +657,7 @@ struct MacOverviewView: View {
                 envRow(
                     label: "混合端口",
                     value: {
-                        let portValue = model.tunnel.canDisconnect ? (model.macDriver.port ?? model.macDriver.configuredPort) : model.macDriver.configuredPort
+                        let portValue = model.tunnel.canDisconnect ? (model.macDriver.activeMixedPort ?? model.macDriver.configuredPort) : model.macDriver.configuredPort
                         let portText = portValue == 0 ? "自动分配" : "\(portValue)"
                         return "\(portText) · \(model.macDriver.allowLAN ? "允许局域网" : "仅本机回环")"
                     }()
@@ -720,8 +821,17 @@ struct MacOverviewView: View {
 
     private var statusSubtitle: String? {
         if let notice = model.pendingBackgroundUpdateNotice { return notice }
-        if model.tunnel.phase == .connected, model.macDriver.mode == .system, let port = model.macDriver.port {
-            return "本机回环监听 127.0.0.1:\(port)"
+        if model.tunnel.phase == .connected {
+            if model.macDriver.mode == .system, let port = model.macDriver.port {
+                return "本机回环监听 127.0.0.1:\(port)"
+            }
+            if model.macDriver.mode == .tunnel {
+                let device = model.macDriver.activeTunDeviceName ?? "utun"
+                if let port = model.macDriver.activeMixedPort {
+                    return "虚拟网卡 \(device) · 混合端口 127.0.0.1:\(port)"
+                }
+                return "虚拟网卡 \(device) 已接管系统路由"
+            }
         }
         if !model.tunnel.canDisconnect, let readiness = model.selectedReadiness {
             switch readiness.state {

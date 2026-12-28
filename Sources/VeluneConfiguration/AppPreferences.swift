@@ -17,6 +17,23 @@ public enum AppAppearanceMode: String, Codable, CaseIterable, Sendable, Identifi
     }
 }
 
+/// macOS 原生 TUN 协议栈类型（对应 Mihomo sing_tun Stack）。
+public enum MacTunStack: String, Codable, CaseIterable, Sendable, Identifiable {
+    case mixed
+    case system
+    case gvisor
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .mixed: return "Mixed（推荐）"
+        case .system: return "System"
+        case .gvisor: return "gVisor"
+        }
+    }
+}
+
 /// 应用级通用偏好设置（外观、延迟测试、macOS 启动行为、菜单栏与系统代理绕过列表）。
 /// 仅保存界面与行为偏好，不含订阅地址、节点凭据或密钥。
 public struct AppPreferences: Codable, Equatable, Sendable {
@@ -32,6 +49,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     ]
 
     public static let delayTestTimeoutPresets: [Int] = [2000, 3000, 5000, 8000, 10000]
+    public static let tunMTUPresets: [Int] = [9000, 4064, 1500, 1400]
 
     /// 对齐 Clash Verge Rev 的 macOS 默认系统代理绕过列表。
     public static let defaultSystemProxyBypassDomains: [String] = [
@@ -53,6 +71,10 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var showMenuBarSpeed: Bool
     public var useSystemProxyBypass: Bool
     public var systemProxyBypassDomains: [String]
+    public var tunStack: MacTunStack
+    public var tunMTU: Int
+    public var tunStrictRoute: Bool
+    public var tunEnableMixedPort: Bool
 
     public init(
         appearance: AppAppearanceMode = .system,
@@ -61,7 +83,11 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         autoConnectOnLaunch: Bool = false,
         showMenuBarSpeed: Bool = false,
         useSystemProxyBypass: Bool = true,
-        systemProxyBypassDomains: [String] = AppPreferences.defaultSystemProxyBypassDomains
+        systemProxyBypassDomains: [String] = AppPreferences.defaultSystemProxyBypassDomains,
+        tunStack: MacTunStack = .mixed,
+        tunMTU: Int = 9000,
+        tunStrictRoute: Bool = true,
+        tunEnableMixedPort: Bool = true
     ) {
         self.appearance = appearance
         self.delayTestURL = Self.normalizeDelayTestURL(delayTestURL) ?? Self.defaultDelayTestURL
@@ -70,6 +96,10 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         self.showMenuBarSpeed = showMenuBarSpeed
         self.useSystemProxyBypass = useSystemProxyBypass
         self.systemProxyBypassDomains = Self.normalizeBypassDomains(systemProxyBypassDomains)
+        self.tunStack = tunStack
+        self.tunMTU = Self.clampMTU(tunMTU)
+        self.tunStrictRoute = tunStrictRoute
+        self.tunEnableMixedPort = tunEnableMixedPort
     }
 
     public init(from decoder: any Decoder) throws {
@@ -82,8 +112,20 @@ public struct AppPreferences: Codable, Equatable, Sendable {
             autoConnectOnLaunch: try container.decodeIfPresent(Bool.self, forKey: .autoConnectOnLaunch) ?? d.autoConnectOnLaunch,
             showMenuBarSpeed: try container.decodeIfPresent(Bool.self, forKey: .showMenuBarSpeed) ?? d.showMenuBarSpeed,
             useSystemProxyBypass: try container.decodeIfPresent(Bool.self, forKey: .useSystemProxyBypass) ?? d.useSystemProxyBypass,
-            systemProxyBypassDomains: try container.decodeIfPresent([String].self, forKey: .systemProxyBypassDomains) ?? d.systemProxyBypassDomains
+            systemProxyBypassDomains: try container.decodeIfPresent([String].self, forKey: .systemProxyBypassDomains) ?? d.systemProxyBypassDomains,
+            tunStack: try container.decodeIfPresent(MacTunStack.self, forKey: .tunStack) ?? d.tunStack,
+            tunMTU: try container.decodeIfPresent(Int.self, forKey: .tunMTU) ?? d.tunMTU,
+            tunStrictRoute: try container.decodeIfPresent(Bool.self, forKey: .tunStrictRoute) ?? d.tunStrictRoute,
+            tunEnableMixedPort: try container.decodeIfPresent(Bool.self, forKey: .tunEnableMixedPort) ?? d.tunEnableMixedPort
         )
+    }
+
+    public var clampedTunMTU: Int {
+        Self.clampMTU(tunMTU)
+    }
+
+    public static func clampMTU(_ mtu: Int) -> Int {
+        min(max(mtu, 1280), 9000)
     }
 
     public var clampedDelayTestTimeoutMs: Int {
@@ -161,7 +203,11 @@ public enum AppPreferencesStore {
             autoConnectOnLaunch: preferences.autoConnectOnLaunch,
             showMenuBarSpeed: preferences.showMenuBarSpeed,
             useSystemProxyBypass: preferences.useSystemProxyBypass,
-            systemProxyBypassDomains: preferences.systemProxyBypassDomains
+            systemProxyBypassDomains: preferences.systemProxyBypassDomains,
+            tunStack: preferences.tunStack,
+            tunMTU: preferences.tunMTU,
+            tunStrictRoute: preferences.tunStrictRoute,
+            tunEnableMixedPort: preferences.tunEnableMixedPort
         )
         if let encoded = try? JSONEncoder().encode(normalized) {
             defaults.set(encoded, forKey: storageKey)

@@ -14,6 +14,10 @@ struct AppPreferencesTests {
         #expect(defaults.systemProxyBypassDomains.contains("localhost"))
         #expect(defaults.systemProxyBypassDomains.contains("192.168.0.0/16"))
         #expect(defaults.systemProxyBypassDomains.contains("<local>"))
+        #expect(defaults.tunStack == .mixed)
+        #expect(defaults.tunMTU == 9000)
+        #expect(defaults.tunStrictRoute == true)
+        #expect(defaults.tunEnableMixedPort == true)
     }
 
     @Test func validatesDelayURLAndClampsTimeout() {
@@ -45,6 +49,8 @@ struct AppPreferencesTests {
         #expect(decoded.showMenuBarSpeed == true)
         #expect(decoded.delayTestURL == AppPreferences.defaultDelayTestURL)
         #expect(decoded.useSystemProxyBypass == true)
+        #expect(decoded.tunStack == .mixed)
+        #expect(decoded.tunMTU == 9000)
 
         let custom = AppPreferences(
             appearance: .light,
@@ -53,7 +59,11 @@ struct AppPreferencesTests {
             autoConnectOnLaunch: true,
             showMenuBarSpeed: true,
             useSystemProxyBypass: false,
-            systemProxyBypassDomains: ["localhost", "localhost", "*.lan"]
+            systemProxyBypassDomains: ["localhost", "localhost", "*.lan"],
+            tunStack: .gvisor,
+            tunMTU: 100,
+            tunStrictRoute: false,
+            tunEnableMixedPort: false
         )
         AppPreferencesStore.save(custom, to: defaults)
         let loaded = AppPreferencesStore.load(from: defaults)
@@ -64,6 +74,10 @@ struct AppPreferencesTests {
         #expect(loaded.showMenuBarSpeed == true)
         #expect(loaded.useSystemProxyBypass == false)
         #expect(loaded.systemProxyBypassDomains == ["localhost", "*.lan"])
+        #expect(loaded.tunStack == .gvisor)
+        #expect(loaded.tunMTU == 1280)
+        #expect(loaded.tunStrictRoute == false)
+        #expect(loaded.tunEnableMixedPort == false)
 
         AppPreferencesStore.reset(in: defaults)
         #expect(AppPreferencesStore.load(from: defaults) == .default)

@@ -19,6 +19,8 @@ def digest(path):
 
 def main():
     target, sdk = sys.argv[1:3]
+    raw_tags = sys.argv[3] if len(sys.argv) > 3 else ("no_easytier,with_gvisor" if target == "macos" else "no_easytier,with_low_memory")
+    tags = [item.strip() for item in raw_tags.split(",") if item.strip()]
     directory = ROOT/"artifacts/core"/target
     library = directory/"libVeluneProbe.a"
     sources = {
@@ -31,7 +33,7 @@ def main():
     patches = sorted((ROOT/"patches/mihomo").glob("*.patch"))
     manifest = {
         "schemaVersion": 1, "target": target, "architecture": "arm64",
-        "minimumOS": "26.0", "tags": ["no_easytier", "with_low_memory"],
+        "minimumOS": "26.0", "tags": tags,
         "upstream": {
             "module": "github.com/metacubex/mihomo", "version": "v1.19.34",
             "commit": "0455d0d28c4526937380505153e65a843d8612e8",

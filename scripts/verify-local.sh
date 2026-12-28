@@ -7,7 +7,8 @@ fi
 cd "$ROOT"
 python3 scripts/test-swift.py
 python3 scripts/verify-backup-vector.py
-scripts/core-go.sh test -race -tags no_easytier,with_low_memory ./...
+scripts/core-go.sh test -race -tags no_easytier,with_gvisor ./...
+scripts/core-go.sh vet -tags no_easytier,with_gvisor ./...
 scripts/core-go.sh vet -tags no_easytier,with_low_memory ./...
 python3 scripts/generate-prototype-project.py
 for TARGET in macos ios-simulator ios; do
@@ -16,7 +17,7 @@ done
 for SCHEME in Velune-iOS-Probe Velune-iOS-Tunnel Velune-iOS; do
   xcodebuild -quiet -project VelunePrototype.xcodeproj -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/verification-ios CODE_SIGNING_ALLOWED=NO build
 done
-for SCHEME in Velune-Mac-Probe Velune-Mac-Tunnel Velune-Mac; do
+for SCHEME in Velune-Mac-Probe Velune-Mac; do
   xcodebuild -quiet -project VelunePrototype.xcodeproj -scheme "$SCHEME" -configuration Debug -derivedDataPath .build/verification-mac CODE_SIGNING_ALLOWED=NO build
 done
 python3 scripts/verify-app-bundle.py ios .build/verification-ios/Build/Products/Debug-iphonesimulator/Velune.app

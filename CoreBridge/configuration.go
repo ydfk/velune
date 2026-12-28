@@ -282,7 +282,9 @@ func prepareConfigurationTraced(content []byte, directory, outboundInterface str
 	raw.NTP.Enable = false
 	raw.GeoAutoUpdate = false
 	raw.Profile.StoreSelected, raw.Profile.StoreFakeIP = false, false
-	raw.FindProcessMode = process.FindProcessOff
+	if lowMemoryIOS {
+		raw.FindProcessMode = process.FindProcessOff
+	}
 	raw.Interface = outboundInterface
 	raw.LogLevel = log.SILENT
 	if raw.DNS.Listen != "" {

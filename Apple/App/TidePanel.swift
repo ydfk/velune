@@ -180,8 +180,13 @@ struct TidePanel: View {
         if let notice = model.pendingBackgroundUpdateNotice { return notice }
         if let progress = model.preparationProgress { return progress.title }
         #if os(macOS)
-        if model.tunnel.phase == .connected, model.macDriver.mode == .system, let port = model.macDriver.port {
-            return "本机回环 127.0.0.1:\(port)"
+        if model.tunnel.phase == .connected {
+            if model.macDriver.mode == .system, let port = model.macDriver.port {
+                return "本机回环 127.0.0.1:\(port)"
+            }
+            if model.macDriver.mode == .tunnel, let device = model.macDriver.activeTunDeviceName {
+                return "虚拟网卡 \(device)"
+            }
         }
         #endif
         if !model.tunnel.canDisconnect, let readiness = model.selectedReadiness {

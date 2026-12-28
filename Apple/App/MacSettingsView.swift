@@ -54,8 +54,8 @@ struct MacSettingsView: View {
     private var systemSection: some View {
         Section {
             MacAccessPicker(model: model)
-            if !MacProxyDriver.isTunnelExtensionEmbedded {
-                Text("当前为独立分发版，使用系统代理模式；TUN 扩展仅包含于本机 Xcode 开发构建。")
+            if !MacProxyDriver.isTunDaemonEmbedded {
+                Text("当前应用包缺少 TUN 后台服务组件，仅可使用系统代理模式。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -98,10 +98,14 @@ struct MacSettingsView: View {
                 .padding(.vertical, 2)
             }
 
-            LabeledContent("代理助手状态", value: model.systemIntegration.proxyAgentStatusTitle)
+            LabeledContent("代理助手状态（系统代理）", value: model.systemIntegration.proxyAgentStatusTitle)
+            LabeledContent("TUN 服务状态（虚拟网卡）", value: model.systemIntegration.tunDaemonStatusTitle)
             HStack(spacing: 10) {
-                Button("注册/启用代理助手") {
+                Button("注册代理助手") {
                     Task { await model.systemIntegration.registerProxyAgent() }
+                }
+                Button("注册 TUN 服务") {
+                    Task { await model.systemIntegration.registerTunDaemon() }
                 }
                 Button("打开登录项与扩展") {
                     model.systemIntegration.openLoginItemsSettings()
@@ -388,7 +392,7 @@ struct MacProxyPortSettingsSection: View {
     }
 
     private var activeDisplayPort: Int {
-        if model.tunnel.canDisconnect, let runningPort = model.macDriver.port {
+        if model.tunnel.canDisconnect, let runningPort = model.macDriver.activeMixedPort {
             return runningPort
         }
         return model.macDriver.configuredPort == 0 ? 7890 : model.macDriver.configuredPort
@@ -519,6 +523,7 @@ struct MacProxyPortSettingsSection: View {
         }
         validationNotice = nil
         model.macDriver.applyPortSettings(port: port, allowLAN: allowLAN)
+        model.syncAppPreferencesToRuntime()
         if reconnect {
             savedNotice = "已保存，正在重新连接…"
             Task {

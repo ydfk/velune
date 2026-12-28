@@ -32,7 +32,7 @@ private final class DataReplyGate: @unchecked Sendable {
 }
 
 @MainActor @Observable final class MacProxyDriver: TunnelDriving, CoreControlling {
-    private let vpn = SystemTunnelDriver()
+    let tunDriver = MacTunDriver()
     private let service = SMAppService.agent(plistName: "dev.velune.proxy.plist")
     private var connection: NSXPCConnection?
     private var routing: DeviceRoutingRuntime?
@@ -46,21 +46,23 @@ private final class DataReplyGate: @unchecked Sendable {
     private(set) var port: Int?
     private(set) var networkChangedNotice: String?
     private(set) var pendingRecoveryLease: ProxyInspectionReport?
-    var onNetworkReset: (@MainActor () async -> Void)?
+    var onNetworkReset: (@MainActor () async -> Void)? {
+        didSet {
+            tunDriver.onUnexpectedDisconnect = onNetworkReset
+        }
+    }
 
-    /// 检查当前应用包内是否嵌入了 Packet Tunnel 扩展；Developer ID 独立分发版仅提供系统代理模式。
-    static var isTunnelExtensionEmbedded: Bool {
-        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
-        let tunnelURL = plugInsURL.appendingPathComponent("Velune-Mac-Tunnel.appex", isDirectory: true)
-        return FileManager.default.fileExists(atPath: tunnelURL.path)
+    /// 检查当前应用包内是否嵌入了特权 TUN 守护进程；统一版 macOS 同时支持系统代理与原生 utun TUN。
+    static var isTunDaemonEmbedded: Bool {
+        MacTunDriver.isEmbedded
     }
 
     var mode: MacAccessMode = {
-        guard MacProxyDriver.isTunnelExtensionEmbedded else { return .system }
+        guard MacProxyDriver.isTunDaemonEmbedded else { return .system }
         return UserDefaults.standard.bool(forKey: "velune.useTunnel") ? .tunnel : .system
     }() {
         didSet {
-            if !Self.isTunnelExtensionEmbedded && mode == .tunnel {
+            if !Self.isTunDaemonEmbedded && mode == .tunnel {
                 mode = .system
                 return
             }
@@ -69,6 +71,16 @@ private final class DataReplyGate: @unchecked Sendable {
             detail = nil
             networkChangedNotice = nil
         }
+    }
+
+    var tunOptions = TunStartOptions()
+
+    var activeTunDeviceName: String? {
+        mode == .tunnel ? tunDriver.activeDeviceName : nil
+    }
+
+    var activeMixedPort: Int? {
+        mode == .tunnel ? tunDriver.activeMixedPort : port
     }
 
     var configuredPort: Int = {
@@ -97,19 +109,19 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     var lastFailureDetail: TunnelFailureDetail? {
-        mode == .tunnel ? vpn.lastFailureDetail : detail
+        mode == .tunnel ? tunDriver.lastFailureDetail : detail
     }
 
     func attemptStageTimings(for attemptID: UUID) -> [StageTiming] {
-        mode == .tunnel ? vpn.attemptStageTimings(for: attemptID) : (timingsByAttempt[attemptID] ?? [])
+        mode == .tunnel ? tunDriver.attemptStageTimings(for: attemptID) : (timingsByAttempt[attemptID] ?? [])
     }
 
     func lastReportedStage(for identity: TunnelIdentity, attemptID: UUID?) -> AttemptStage? {
-        mode == .tunnel ? vpn.lastReportedStage(for: identity, attemptID: attemptID) : detail?.stage
+        mode == .tunnel ? tunDriver.lastReportedStage(for: identity, attemptID: attemptID) : detail?.stage
     }
 
     func currentStatus() async throws -> SystemTunnelStatus {
-        if mode == .tunnel { return try await vpn.currentStatus() }
+        if mode == .tunnel { return tunDriver.currentStatus() }
         return session == nil ? .disconnected : .connected
     }
 
@@ -129,6 +141,9 @@ private final class DataReplyGate: @unchecked Sendable {
 
     /// 检查从系统设置返回后，原待批准请求是否已可自动继续一次。
     func consumeApprovedRetryFlag() -> Bool {
+        if mode == .tunnel {
+            return tunDriver.consumeApprovedRetryFlag()
+        }
         guard pendingApprovalAttemptID != nil, service.status == .enabled else { return false }
         pendingApprovalAttemptID = nil
         return true
@@ -136,6 +151,7 @@ private final class DataReplyGate: @unchecked Sendable {
 
     func clearPendingApprovalRetry() {
         pendingApprovalAttemptID = nil
+        tunDriver.clearPendingApprovalRetry()
     }
 
     /// 用户点击「恢复系统代理」时显式恢复上次遗留的租约。
@@ -219,7 +235,7 @@ private final class DataReplyGate: @unchecked Sendable {
         issue = nil
         detail = nil
         networkChangedNotice = nil
-        if mode == .tunnel { return try await vpn.configure() }
+        if mode == .tunnel { return try await tunDriver.configure() }
 
         try await registerAgentIfNeeded()
 
@@ -265,7 +281,7 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     func start(_ identity: TunnelIdentity, attemptID: UUID) async throws {
-        if mode == .tunnel { return try await vpn.start(identity, attemptID: attemptID) }
+        if mode == .tunnel { return try await tunDriver.start(identity, attemptID: attemptID, options: tunOptions) }
         timingsByAttempt[attemptID] = []
         let attempt = UUID()
         generation = attempt
@@ -381,7 +397,7 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     func stop() async {
-        if mode == .tunnel { return await vpn.stop() }
+        if mode == .tunnel { return await tunDriver.stop() }
         stopNetworkServiceObserver()
         if let activePort = port {
             let link = connection ?? makeConnection()
@@ -404,7 +420,7 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     func report() async throws -> ProviderReport {
-        if mode == .tunnel { return try await vpn.report() }
+        if mode == .tunnel { return try await tunDriver.report() }
         guard let session else { throw TunnelControlError.providerUnreachable }
         guard let port, isApplied(port) else {
             if issue != .restoreFailed {
@@ -417,7 +433,7 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
-        if mode == .tunnel { return try await vpn.control(request, session: session) }
+        if mode == .tunnel { return try await tunDriver.control(request, session: session) }
         guard let routing, self.session == session else { throw CoreControlFailure.notRunning }
         let reply = try await Task.detached { try routing.control(request) }.value
         guard self.session == session else { throw CoreControlFailure.notRunning }
@@ -425,6 +441,10 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     func showApproval(attemptID: UUID? = nil) {
+        if mode == .tunnel {
+            tunDriver.showApproval(attemptID: attemptID)
+            return
+        }
         pendingApprovalAttemptID = attemptID
         SMAppService.openSystemSettingsLoginItems()
     }

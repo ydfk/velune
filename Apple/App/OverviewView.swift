@@ -383,7 +383,7 @@ struct MacAccessPicker: View {
     @Bindable var model: VeluneAppModel
 
     var body: some View {
-        let availableModes: [MacAccessMode] = MacProxyDriver.isTunnelExtensionEmbedded ? MacAccessMode.allCases : [.system]
+        let availableModes: [MacAccessMode] = MacProxyDriver.isTunDaemonEmbedded ? MacAccessMode.allCases : [.system]
         Picker("接入方式", selection: Binding(get: { model.macDriver.mode }, set: { value in
             guard !model.tunnel.canDisconnect else { return }
             model.macDriver.mode = value
