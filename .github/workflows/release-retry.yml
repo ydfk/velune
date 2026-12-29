@@ -1,0 +1,96 @@
+name: release-retry
+
+on:
+  workflow_run:
+    workflows:
+      - "release-macos"
+      - "release-ios"
+    types:
+      - completed
+
+permissions:
+  actions: write
+
+concurrency:
+  group: release-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry-if-runner-unavailable:
+    name: Auto-retry runner capacity cancellation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'cancelled'
+    steps:
+      - name: Inspect jobs and retry with staggered backoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "检查工作流: ${WORKFLOW_NAME} (run_id=${RUN_ID}, attempt=${RUN_ATTEMPT})"
+
+          # 最多自动重试 3 次（含首次共 4 次尝试），避免无限循环。
+          if (( RUN_ATTEMPT >= 4 )); then
+            echo "已达到最大自动重试次数 (attempt=${RUN_ATTEMPT})，停止自动重试。"
+            exit 0
+          fi
+
+          jobs_json="$(gh api "/repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+
+          should_retry="$(
+            python3 - "$jobs_json" <<'PY'
+          import json
+          import sys
+
+          data = json.loads(sys.argv[1])
+          jobs = data.get("jobs", [])
+
+          has_step_failure = False
+          has_unstarted_cancelled_job = False
+
+          for job in jobs:
+              steps = job.get("steps") or []
+              conclusion = job.get("conclusion") or ""
+              for step in steps:
+                  if step.get("conclusion") == "failure":
+                      has_step_failure = True
+              if conclusion in ("cancelled", "failure") and len(steps) == 0:
+                  has_unstarted_cancelled_job = True
+
+          # 仅在没有任何真实步骤失败且存在未启动即被取消的 Job（Runner 排队超时）时自动重试。
+          if has_unstarted_cancelled_job and not has_step_failure:
+              print("yes")
+          else:
+              print("no")
+          PY
+          )"
+
+          if [[ "$should_retry" != "yes" ]]; then
+            echo "失败原因为实际构建/校验步骤报错或非 Runner 排队超时，跳过自动重试。"
+            exit 0
+          fi
+
+          case "$RUN_ATTEMPT" in
+            1) delay=300 ;;
+            2) delay=480 ;;
+            *) delay=600 ;;
+          esac
+
+          # 双端同时推送标签时错峰重试，避免再次同时争抢 macOS arm64 Runner。
+          if [[ "$WORKFLOW_NAME" == "release-ios" ]]; then
+            delay=$((delay + 90))
+          fi
+
+          echo "检测到 macOS Runner 排队超时取消，将在 ${delay} 秒后自动重跑失败 Job..."
+          sleep "$delay"
+
+          gh api --method POST "/repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"
+          echo "已成功触发 rerun-failed-jobs (run_id=${RUN_ID})。"

@@ -79,7 +79,42 @@ gh secret set APPLE_NOTARY_API_KEY_P8 -R ydfk/velune < /path/to/AuthKey_XXXXXXXX
 
 - **独立分发版（GitHub Release DMG）**：
   - 使用 `Config/Velune-macOS-DeveloperID.entitlements`，启用 Hardened Runtime 与 Apple 公证，无需额外的 Developer ID Provisioning Profile。
-  - 根据 Apple TN3134，macOS 上的传统 Packet Tunnel `.appex` 不允许用于 Developer ID 独立分发，因此 `scripts/release-macos.sh` 会移除 `Velune-Mac-Tunnel.appex`，仅提供**系统代理模式**（`VeluneProxyAgent` + `VeluneCoreWorker`）。
+  - 根据 Apple TN3134，macOS 上的传统 Packet Tunnel `.appex` 不允许用于 Developer ID 独立分发，因此 `scripts/release-macos.sh` 会移除 `Velune-Mac-Tunnel.appex`，统一通过内置的 `VeluneTunDaemon`（`SMAppService.daemon`）与系统代理助手同时提供 **TUN 虚拟网卡** 与 **系统代理** 双模式。
   - 在无 App Group / Data Protection Keychain 权限时，运行时自动回退至 `~/Library/Application Support/Velune/shared` 与标准 macOS 登录钥匙串。
 - **本机 Xcode 开发构建**：
-  - 保留 `Config/Velune-macOS.entitlements` 与 `Velune-Mac-Tunnel.appex`，完整支持系统代理与 TUN 双模式。
+  - 同样通过 `VeluneTunDaemon` / `VeluneProxyAgent` 提供双模式能力，便于本地调试。
+
+## 6. 应对 GitHub macOS Runner 拥堵的容错方案
+
+GitHub 托管的 macOS arm64 Runner 在高峰期可能因容量紧张导致排队 15 分钟后被平台取消（未执行任何步骤）。项目内置两层容错：
+
+### 6.1 云端队列超时自动错峰重跑
+
+- 工作流文件：[`.github/workflows/release-retry.yml`](../.github/workflows/release-retry.yml)（运行在 `ubuntu-latest`，秒级启动）。
+- 当 `release-macos` 或 `release-ios` 出现**无步骤报错、且存在未启动即被取消的 Job** 时，自动按 `5m → 8m → 10m` 阶梯退避（`release-ios` 额外错峰 `+90s`）调用 `rerun-failed-jobs`，最多自动重试 3 次。
+- 若属于真实编译、签名或公证报错，不会盲目重跑。
+
+### 6.2 本地一键构建并直推 GitHub Release（应急/快速发版）
+
+当云端持续拥堵或需要立即发版时，可直接在 Apple Silicon Mac 上运行 [`scripts/publish-local-release.sh`](../scripts/publish-local-release.sh)（不改动本机 Keychain 搜索列表，不执行 `sudo xcode-select`，并自动备份/还原现有 `Config/Local.xcconfig`）：
+
+```bash
+# 1. 本地打包并发布 iOS 未签名 IPA（零签名依赖）
+./scripts/publish-local-release.sh ios ios-v0.1.1
+
+# 2. 仅本地干跑打包校验（不上传 GitHub Release）
+./scripts/publish-local-release.sh ios ios-v0.1.1 --dry-run
+
+# 3. 本地打包、公证、生成 appcast 并发布 macOS Release（同步更新 macos-appcast）
+./scripts/publish-local-release.sh macos macos-v0.1.1
+```
+
+macOS 本地发版可自动探测登录钥匙串中的 `Developer ID Application` 证书与 Team ID，其余敏感参数推荐保存在本机私密文件 `~/.config/velune/release.env`（不入库，权限 `chmod 600`）：
+
+```bash
+APPLE_NOTARY_API_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8
+APPLE_NOTARY_KEY_ID=replace-with-your-notary-key-id
+APPLE_NOTARY_ISSUER_ID=replace-with-your-notary-issuer-id
+SPARKLE_PUBLIC_ED_KEY=replace-with-your-sparkle-public-key
+SPARKLE_PRIVATE_KEY=replace-with-your-sparkle-private-key
+```
