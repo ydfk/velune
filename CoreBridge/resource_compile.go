@@ -931,6 +931,7 @@ func defaultTunnelSniffer() map[string]any {
 		"force-dns-mapping":    true,
 		"parse-pure-ip":        true,
 		"override-destination": false,
+		"skip-domain":          []string{"Mijia Cloud", "+.push.apple.com"},
 		"sniff": map[string]any{
 			"HTTP": map[string]any{
 				"ports": []any{80, "8080-8880"},

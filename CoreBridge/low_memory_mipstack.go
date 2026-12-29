@@ -26,7 +26,7 @@ func packetStackConfig(lowMemory bool) mipstack.Config {
 		return mipstack.Config{
 			Promiscuous:       true,
 			MTU:               DefaultTunnelMTU,
-			MaxTCPConnections: 256,
+			MaxTCPConnections: 1024,
 			TCP: mipstack.TCPSocketDefaults{
 				ReceiveBuffer:        16 * 1024,
 				MaximumReceiveBuffer: 64 * 1024,
@@ -40,7 +40,7 @@ func packetStackConfig(lowMemory bool) mipstack.Config {
 					Interval: 15 * time.Second,
 					Count:    4,
 				},
-				IdleTimeout: 3 * time.Minute,
+				IdleTimeout: 10 * time.Minute,
 				UserTimeout: 45 * time.Second,
 			},
 			UDP: mipstack.UDPSocketDefaults{
@@ -74,7 +74,7 @@ func packetStackConfig(lowMemory bool) mipstack.Config {
 	}
 }
 
-const iosMaxGoroutinesForNewFlow = 500
+const iosMaxGoroutinesForNewFlow = 1500
 
 // lowMemoryMipstack 直接基于 mipstack 公开 API 实现 tun.Stack，不修改 sing-tun 或 mipstack 上游。
 type lowMemoryMipstack struct {
@@ -99,6 +99,14 @@ func (s *lowMemoryMipstack) TCPDrops() int64 {
 	return s.tcpDrops.Load()
 }
 
+func (s *lowMemoryMipstack) StackName() string {
+	return "mipstack"
+}
+
+func (s *lowMemoryMipstack) Handler() tun.Handler {
+	return s.handler
+}
+
 func newLowMemoryMipstack(options tun.StackOptions, flow *PacketFlow) tun.Stack {
 	return newLowMemoryMipstackWithMode(options, flow, runtime.GOOS == "ios")
 }
@@ -114,7 +122,7 @@ func newLowMemoryMipstackWithMode(options tun.StackOptions, flow *PacketFlow, lo
 	var tcpSlots chan struct{}
 	maxGoroutines := 0
 	if lowMemory {
-		tcpSlots = make(chan struct{}, 256)
+		tcpSlots = make(chan struct{}, 512)
 		maxGoroutines = iosMaxGoroutinesForNewFlow
 	}
 	return &lowMemoryMipstack{

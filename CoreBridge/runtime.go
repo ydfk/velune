@@ -52,8 +52,8 @@ type Runtime struct {
 	controlJobs    sync.WaitGroup
 	uploadBase     int64
 	downloadBase   int64
-	dnsDrops       atomic.Int64
-	udpDrops       atomic.Int64
+	dnsDrops       *atomic.Int64
+	udpDrops       *atomic.Int64
 }
 
 func ValidateConfiguration(content []byte, directory string) ([]string, error) {
@@ -138,8 +138,8 @@ func startCoreWithOptionsTraced(content []byte, directory, outboundInterface str
 	var proxy *localProxy
 	var flow *PacketFlow
 	var stack tun.Stack
-	var dnsDrops atomic.Int64
-	var udpDrops atomic.Int64
+	dnsDrops := new(atomic.Int64)
+	udpDrops := new(atomic.Int64)
 	if local {
 		proxy, err = bindLocalProxy(localPort, allowLAN)
 		if err != nil {
@@ -153,7 +153,7 @@ func startCoreWithOptionsTraced(content []byte, directory, outboundInterface str
 		if err != nil {
 			return nil, err
 		}
-		stack, err = newPacketStack(flow, packetSession, cfg.General.IPv6, &dnsDrops, &udpDrops)
+		stack, err = newPacketStack(flow, packetSession, cfg.General.IPv6, dnsDrops, udpDrops)
 		if err != nil {
 			flow.Close()
 			return nil, err
@@ -191,20 +191,15 @@ func startCoreWithOptionsTraced(content []byte, directory, outboundInterface str
 		if cfg.DNS.IPv6 {
 			dnsIPv6Flag = 1
 		}
-		emitTrace(trace, fmt.Sprintf("runtime_profile ipv6=%d dnsMode=%s dnsIPv6=%d sniffer=%d sniffOvr=%d",
-			ipv6Flag, cfg.DNS.EnhancedMode.String(), dnsIPv6Flag, sniffEnabled, sniffOverride))
+		stackName := "unknown"
+		if diag, ok := stack.(packetStackDiagnostics); ok {
+			stackName = diag.StackName()
+		}
+		emitTrace(trace, fmt.Sprintf("runtime_profile stack=%s ipv6=%d dnsMode=%s dnsIPv6=%d sniffer=%d sniffOvr=%d",
+			stackName, ipv6Flag, cfg.DNS.EnhancedMode.String(), dnsIPv6Flag, sniffEnabled, sniffOverride))
 	}
 	controlContext, controlCancel := context.WithCancel(packetSession.Context())
-	runtime := &Runtime{proxy: proxy, geo: scope, logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 12), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes, groupOrder: groupOrder, outboundName: outboundInterface}
-	runtime.dnsDrops.Store(dnsDrops.Load())
-	runtime.udpDrops.Store(udpDrops.Load())
-	// 将 stack 内的 dnsDrops/udpDrops 指针重定向到 runtime 自身以持续接收运行期丢包计数。
-	if handler, ok := runtime.stack.(*lowMemoryMipstack); ok {
-		if sessionHandler, ok := handler.handler.(*packetSessionStackHandler); ok {
-			sessionHandler.dnsDrops = &runtime.dnsDrops
-			sessionHandler.udpDrops = &runtime.udpDrops
-		}
-	}
+	runtime := &Runtime{proxy: proxy, geo: scope, logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 12), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes, groupOrder: groupOrder, outboundName: outboundInterface, dnsDrops: dnsDrops, udpDrops: udpDrops}
 	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
 	journal.append(L.INFO, "runtimeReady", "none")
 	activeRuntime = runtime
@@ -302,19 +297,23 @@ func (r *Runtime) NetworkDiagnosticSummary() string {
 			parts = append(parts, summary)
 		}
 	}
-	if dd := r.dnsDrops.Load(); dd > 0 {
-		parts = append(parts, fmt.Sprintf("dd=%d", dd))
+	if r.dnsDrops != nil {
+		if dd := r.dnsDrops.Load(); dd > 0 {
+			parts = append(parts, fmt.Sprintf("dd=%d", dd))
+		}
 	}
-	if ud := r.udpDrops.Load(); ud > 0 {
-		parts = append(parts, fmt.Sprintf("ud=%d", ud))
+	if r.udpDrops != nil {
+		if ud := r.udpDrops.Load(); ud > 0 {
+			parts = append(parts, fmt.Sprintf("ud=%d", ud))
+		}
 	}
 	if r.flow != nil {
 		if od := r.flow.OutgoingDrops(); od > 0 {
 			parts = append(parts, fmt.Sprintf("od=%d", od))
 		}
 	}
-	if stack, ok := r.stack.(*lowMemoryMipstack); ok {
-		if td := stack.TCPDrops(); td > 0 {
+	if diag, ok := r.stack.(packetStackDiagnostics); ok {
+		if td := diag.TCPDrops(); td > 0 {
 			parts = append(parts, fmt.Sprintf("td=%d", td))
 		}
 	}
@@ -326,12 +325,29 @@ func (r *Runtime) NetworkDiagnosticSummary() string {
 	return strings.Join(parts, " ")
 }
 
-// GoroutineSpikeSummary 使用固定栈缓冲采样当前协程栈顶业务函数短名，仅包含符号名与计数（完全脱敏）。
+// GoroutineSpikeSummary 采样当前协程栈顶业务函数短名，仅包含符号名与计数（完全脱敏）。
 func GoroutineSpikeSummary() string {
 	var mem goruntime.MemStats
 	goruntime.ReadMemStats(&mem)
-	var records [512]goruntime.StackRecord
-	total, _ := goruntime.GoroutineProfile(records[:])
+	records := make([]goruntime.StackRecord, 512)
+	total, ok := goruntime.GoroutineProfile(records)
+	if !ok && total > len(records) {
+		retrySize := total + 64
+		if retrySize > 2048 {
+			retrySize = 2048
+		}
+		if retrySize > len(records) {
+			records = make([]goruntime.StackRecord, retrySize)
+			total, ok = goruntime.GoroutineProfile(records)
+		}
+	}
+	if !ok {
+		summary := fmt.Sprintf("st=%.1fM gr=%d top=overflow", float64(mem.StackInuse)/1048576.0, total)
+		if len(summary) > 120 {
+			summary = summary[:120]
+		}
+		return summary
+	}
 	sampleCount := total
 	if sampleCount > len(records) {
 		sampleCount = len(records)
@@ -366,12 +382,7 @@ func GoroutineSpikeSummary() string {
 	if len(topParts) > 0 {
 		topText = strings.Join(topParts, ",")
 	}
-	var summary string
-	if total > len(records) {
-		summary = fmt.Sprintf("st=%.1fM samp=%d top=%s", float64(mem.StackInuse)/1048576.0, len(records), topText)
-	} else {
-		summary = fmt.Sprintf("st=%.1fM top=%s", float64(mem.StackInuse)/1048576.0, topText)
-	}
+	summary := fmt.Sprintf("st=%.1fM top=%s", float64(mem.StackInuse)/1048576.0, topText)
 	if len(summary) > 120 {
 		summary = summary[:120]
 	}

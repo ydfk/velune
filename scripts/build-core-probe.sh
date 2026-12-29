@@ -5,8 +5,8 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 TARGET="${1:-macos}"
 case "$TARGET" in
   macos) SDK=macosx; GO_TARGET=darwin; MINIMUM=-mmacosx-version-min=26.0; CLANG_TARGET=arm64-apple-macos26.0; GO_TAGS="no_easytier,with_gvisor" ;;
-  ios) SDK=iphoneos; GO_TARGET=ios; MINIMUM=-miphoneos-version-min=26.0; CLANG_TARGET=arm64-apple-ios26.0; GO_TAGS="no_easytier,with_low_memory" ;;
-  ios-simulator) SDK=iphonesimulator; GO_TARGET=ios; MINIMUM=-mios-simulator-version-min=26.0; CLANG_TARGET=arm64-apple-ios26.0-simulator; GO_TAGS="no_easytier,with_low_memory" ;;
+  ios) SDK=iphoneos; GO_TARGET=ios; MINIMUM=-miphoneos-version-min=26.0; CLANG_TARGET=arm64-apple-ios26.0; GO_TAGS="no_easytier,with_low_memory,with_gvisor" ;;
+  ios-simulator) SDK=iphonesimulator; GO_TARGET=ios; MINIMUM=-mios-simulator-version-min=26.0; CLANG_TARGET=arm64-apple-ios26.0-simulator; GO_TAGS="no_easytier,with_low_memory,with_gvisor" ;;
   *) echo "Usage: $0 [macos|ios|ios-simulator]" >&2; exit 2 ;;
 esac
 SDKROOT="$(xcrun --sdk "$SDK" --show-sdk-path)"

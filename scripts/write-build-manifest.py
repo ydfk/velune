@@ -19,7 +19,7 @@ def digest(path):
 
 def main():
     target, sdk = sys.argv[1:3]
-    raw_tags = sys.argv[3] if len(sys.argv) > 3 else ("no_easytier,with_gvisor" if target == "macos" else "no_easytier,with_low_memory")
+    raw_tags = sys.argv[3] if len(sys.argv) > 3 else ("no_easytier,with_gvisor" if target == "macos" else "no_easytier,with_low_memory,with_gvisor")
     tags = [item.strip() for item in raw_tags.split(",") if item.strip()]
     directory = ROOT/"artifacts/core"/target
     library = directory/"libVeluneProbe.a"

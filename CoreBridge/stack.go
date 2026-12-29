@@ -15,6 +15,12 @@ import (
 	tun "github.com/metacubex/sing-tun"
 )
 
+// packetStackDiagnostics 提供跨协议栈统一的脱敏诊断接口。
+type packetStackDiagnostics interface {
+	TCPDrops() int64
+	StackName() string
+}
+
 // NewPacketStack 只装配公开接口；配置加载、系统路由与出口循环防护另行验证。
 // 返回对象尚未启动，由所有者串行调用 Start、Close 并关闭 PacketFlow。
 func NewPacketStack(flow *PacketFlow) (tun.Stack, error) {
@@ -51,8 +57,8 @@ func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession, ipv6Enabled
 		dnsSlotLimit := 128
 		maxGoroutines := 0
 		if lowMemory {
-			// iOS 上收敛 DNS 并发槽位（配合 Mihomo singleflight 去重），避免 batchExchange 按上游数成倍放大协程。
-			dnsSlotLimit = 32
+			// iOS 上提高 DNS 并发槽位至 64，减少图文/多域名突发时的 DNS 丢包。
+			dnsSlotLimit = 64
 			maxGoroutines = iosMaxGoroutinesForNewFlow
 		}
 		ownedHandler = &packetSessionStackHandler{
@@ -65,7 +71,7 @@ func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession, ipv6Enabled
 			udpDrops:        udpDrops,
 		}
 	}
-	return newLowMemoryMipstack(tun.StackOptions{
+	return newPreferredPacketStack(tun.StackOptions{
 		Context:     stackContext,
 		Tun:         flow,
 		TunOptions:  tun.Options{MTU: DefaultTunnelMTU, Inet4Address: inet4Addresses, Inet6Address: inet6Addresses},

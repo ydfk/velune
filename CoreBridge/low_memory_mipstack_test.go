@@ -33,7 +33,7 @@ func TestLowMemoryStackConfigLimitsBuffersAndMTU(t *testing.T) {
 	if iosCfg.MTU != DefaultTunnelMTU {
 		t.Fatalf("unexpected iOS MTU: %d", iosCfg.MTU)
 	}
-	if iosCfg.MaxTCPConnections != 256 {
+	if iosCfg.MaxTCPConnections != 1024 {
 		t.Fatalf("unexpected iOS MaxTCPConnections: %d", iosCfg.MaxTCPConnections)
 	}
 	if iosCfg.TCP.ReceiveBuffer != 16*1024 || iosCfg.TCP.MaximumReceiveBuffer != 64*1024 {
@@ -48,7 +48,7 @@ func TestLowMemoryStackConfigLimitsBuffersAndMTU(t *testing.T) {
 	if iosCfg.UDP.ReceiveBuffer != 64*1024 {
 		t.Fatalf("unexpected iOS UDP receive buffer: %d", iosCfg.UDP.ReceiveBuffer)
 	}
-	if iosCfg.TCP.IdleTimeout != 3*time.Minute || iosCfg.TCP.UserTimeout != 45*time.Second {
+	if iosCfg.TCP.IdleTimeout != 10*time.Minute || iosCfg.TCP.UserTimeout != 45*time.Second {
 		t.Fatalf("expected tightened TCP timeouts on iOS, got idle=%v user=%v", iosCfg.TCP.IdleTimeout, iosCfg.TCP.UserTimeout)
 	}
 
@@ -416,11 +416,11 @@ func TestRuntimeIPv6FlagAndAnyPort53DNSHijack(t *testing.T) {
 	if rt.IPv6Enabled() {
 		t.Fatal("expected IPv6Enabled() == false when ipv6 is false")
 	}
-	stack, ok := rt.stack.(*lowMemoryMipstack)
+	stackWithHandler, ok := rt.stack.(interface{ Handler() tun.Handler })
 	if !ok {
-		t.Fatal("expected lowMemoryMipstack")
+		t.Fatalf("expected packet stack exposing Handler(), got %T", rt.stack)
 	}
-	sessionHandler, ok := stack.handler.(*packetSessionStackHandler)
+	sessionHandler, ok := stackWithHandler.Handler().(*packetSessionStackHandler)
 	if !ok {
 		t.Fatal("expected packetSessionStackHandler")
 	}
@@ -460,8 +460,8 @@ func TestApplyLowMemoryIOSTuningDisablesTCPConcurrent(t *testing.T) {
 
 func TestLowMemoryMipstackTCPSlotCapacity(t *testing.T) {
 	iosStack := newLowMemoryMipstackWithMode(tun.StackOptions{}, nil, true).(*lowMemoryMipstack)
-	if iosStack.tcpSlots == nil || cap(iosStack.tcpSlots) != 256 {
-		t.Fatalf("expected iOS tcpSlots capacity 256, got %v (cap=%d)", iosStack.tcpSlots != nil, cap(iosStack.tcpSlots))
+	if iosStack.tcpSlots == nil || cap(iosStack.tcpSlots) != 512 {
+		t.Fatalf("expected iOS tcpSlots capacity 512, got %v (cap=%d)", iosStack.tcpSlots != nil, cap(iosStack.tcpSlots))
 	}
 	macStack := newLowMemoryMipstackWithMode(tun.StackOptions{}, nil, false).(*lowMemoryMipstack)
 	if macStack.tcpSlots != nil {
