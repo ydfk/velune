@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -132,6 +133,39 @@ func TestPacketSessionDNSConcurrencyLimitDropsAndReleasesInput(t *testing.T) {
 	handler.NewPacket(context.Background(), netip.AddrPort{}, input, M.Metadata{Destination: M.SocksaddrFromNetIP(destination)}, func(N.PacketConn) N.PacketWriter { initialized = true; return nil })
 	if initialized || input.Len() != 0 {
 		t.Fatal("over-capacity DNS retained an input or created a writer")
+	}
+	if err := runtime.Stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPacketSessionDropsNewUDPWhenGoroutineBudgetExceeded(t *testing.T) {
+	runtime, err := StartRuntime(staticConfiguration(), t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { runtime.Stop() })
+	var drops atomic.Int64
+	handler := &packetSessionStackHandler{
+		session:         runtime.packetSession,
+		dnsSlots:        make(chan struct{}, 32),
+		lowMemory:       true,
+		maxGoroutines:   1,
+		udpDrops:        &drops,
+		ListenerHandler: &sing_tun.ListenerHandler{DnsAddrPorts: []netip.AddrPort{netip.MustParseAddrPort("198.18.0.2:53")}},
+	}
+	input := buf.NewSize(32)
+	if _, err := input.WriteString("udp payload"); err != nil {
+		t.Fatal(err)
+	}
+	initialized := false
+	destination := netip.MustParseAddrPort("198.18.0.99:443")
+	handler.NewPacket(context.Background(), netip.MustParseAddrPort("198.18.0.1:12345"), input, M.Metadata{Destination: M.SocksaddrFromNetIP(destination)}, func(N.PacketConn) N.PacketWriter { initialized = true; return nil })
+	if initialized || input.Len() != 0 {
+		t.Fatal("goroutine-limited UDP retained an input or created a writer")
+	}
+	if drops.Load() != 1 {
+		t.Fatalf("expected udpDrops=1, got %d", drops.Load())
 	}
 	if err := runtime.Stop(); err != nil {
 		t.Fatal(err)

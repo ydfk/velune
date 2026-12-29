@@ -130,6 +130,20 @@ func asPositiveInt(value any) (int, bool) {
 	}
 }
 
+// applyLowMemoryIOSTuning 收敛 iOS 扩展运行期的并发放大项，避免突发短连接触发 50 MiB Jetsam 杀进程。
+func applyLowMemoryIOSTuning(raw *config.RawConfig) []string {
+	var changes []string
+	raw.FindProcessMode = process.FindProcessOff
+	// Mihomo 的 parallelDialContext 在首个 IP 成功后不会取消其余竞速协程，
+	// 突发期会把短连接数放大 4~16 倍并撑爆 Go 非堆协程栈内存。
+	if raw.TCPConcurrent {
+		raw.TCPConcurrent = false
+		changes = append(changes, "tcp-concurrent: disabled on iOS low-memory tunnel")
+	}
+	tuneHealthChecksForLowMemory(raw)
+	return changes
+}
+
 // tuneHealthChecksForLowMemory 在 iOS 隧道运行态收敛自动测速频率并错峰，避免启动时触发海量并发握手。
 func tuneHealthChecksForLowMemory(raw *config.RawConfig) {
 	for idx, mapping := range raw.ProxyGroup {
@@ -283,7 +297,7 @@ func prepareConfigurationTraced(content []byte, directory, outboundInterface str
 	raw.GeoAutoUpdate = false
 	raw.Profile.StoreSelected, raw.Profile.StoreFakeIP = false, false
 	if lowMemoryIOS {
-		raw.FindProcessMode = process.FindProcessOff
+		changes = append(changes, applyLowMemoryIOSTuning(raw)...)
 	}
 	raw.Interface = outboundInterface
 	raw.LogLevel = log.SILENT
@@ -316,9 +330,6 @@ func prepareConfigurationTraced(content []byte, directory, outboundInterface str
 		if ca.AddCertificate(certificate) != nil {
 			return nil, scope, nil, nil, ErrConfiguration
 		}
-	}
-	if lowMemoryIOS {
-		tuneHealthChecksForLowMemory(raw)
 	}
 	declaredGroupOrder := extractDeclaredGroupNames(raw)
 	parseCoreStart := time.Now()

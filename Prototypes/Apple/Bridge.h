@@ -17,6 +17,7 @@ int32_t VeluneRuntimePullBatch(uint64_t handle, char *buffer, int32_t capacity, 
 int32_t VeluneRuntimeDNSReady(uint64_t handle);
 int32_t VeluneRuntimeIPv6Enabled(uint64_t handle);
 int32_t VeluneRuntimeNetworkDiag(uint64_t handle, char *buffer, int32_t capacity);
+int32_t VeluneRuntimeGoroutineSummary(uint64_t handle, char *buffer, int32_t capacity);
 int32_t VeluneRuntimeMemoryStats(uint64_t handle, uint64_t *heapAlloc, uint64_t *heapInuse, uint64_t *heapUnreleased, int32_t *goroutines, int32_t *activeConnections);
 int32_t VeluneRuntimeSetInterface(uint64_t handle, const char *outbound);
 int32_t VeluneRuntimeSetSuspended(uint64_t handle, int32_t suspended);

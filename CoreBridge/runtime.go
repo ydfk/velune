@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"runtime/debug"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,7 @@ type Runtime struct {
 	uploadBase     int64
 	downloadBase   int64
 	dnsDrops       atomic.Int64
+	udpDrops       atomic.Int64
 }
 
 func ValidateConfiguration(content []byte, directory string) ([]string, error) {
@@ -137,6 +139,7 @@ func startCoreWithOptionsTraced(content []byte, directory, outboundInterface str
 	var flow *PacketFlow
 	var stack tun.Stack
 	var dnsDrops atomic.Int64
+	var udpDrops atomic.Int64
 	if local {
 		proxy, err = bindLocalProxy(localPort, allowLAN)
 		if err != nil {
@@ -150,7 +153,7 @@ func startCoreWithOptionsTraced(content []byte, directory, outboundInterface str
 		if err != nil {
 			return nil, err
 		}
-		stack, err = newPacketStack(flow, packetSession, cfg.General.IPv6, &dnsDrops)
+		stack, err = newPacketStack(flow, packetSession, cfg.General.IPv6, &dnsDrops, &udpDrops)
 		if err != nil {
 			flow.Close()
 			return nil, err
@@ -194,10 +197,12 @@ func startCoreWithOptionsTraced(content []byte, directory, outboundInterface str
 	controlContext, controlCancel := context.WithCancel(packetSession.Context())
 	runtime := &Runtime{proxy: proxy, geo: scope, logs: journal, controlContext: controlContext, controlCancel: controlCancel, controlSlots: make(chan struct{}, 12), flow: flow, stack: stack, packetSession: packetSession, configuration: cfg, changes: changes, groupOrder: groupOrder, outboundName: outboundInterface}
 	runtime.dnsDrops.Store(dnsDrops.Load())
-	// 将 stack 内的 dnsDrops 指针重定向到 runtime 自身以持续接收运行期丢包计数。
+	runtime.udpDrops.Store(udpDrops.Load())
+	// 将 stack 内的 dnsDrops/udpDrops 指针重定向到 runtime 自身以持续接收运行期丢包计数。
 	if handler, ok := runtime.stack.(*lowMemoryMipstack); ok {
 		if sessionHandler, ok := handler.handler.(*packetSessionStackHandler); ok {
 			sessionHandler.dnsDrops = &runtime.dnsDrops
+			sessionHandler.udpDrops = &runtime.udpDrops
 		}
 	}
 	runtime.uploadBase, runtime.downloadBase = statistic.DefaultManager.Total()
@@ -300,12 +305,149 @@ func (r *Runtime) NetworkDiagnosticSummary() string {
 	if dd := r.dnsDrops.Load(); dd > 0 {
 		parts = append(parts, fmt.Sprintf("dd=%d", dd))
 	}
+	if ud := r.udpDrops.Load(); ud > 0 {
+		parts = append(parts, fmt.Sprintf("ud=%d", ud))
+	}
 	if r.flow != nil {
 		if od := r.flow.OutgoingDrops(); od > 0 {
 			parts = append(parts, fmt.Sprintf("od=%d", od))
 		}
 	}
+	if stack, ok := r.stack.(*lowMemoryMipstack); ok {
+		if td := stack.TCPDrops(); td > 0 {
+			parts = append(parts, fmt.Sprintf("td=%d", td))
+		}
+	}
+	var mem goruntime.MemStats
+	goruntime.ReadMemStats(&mem)
+	if mem.StackInuse >= 4<<20 {
+		parts = append(parts, fmt.Sprintf("st=%.1fM", float64(mem.StackInuse)/1048576.0))
+	}
 	return strings.Join(parts, " ")
+}
+
+// GoroutineSpikeSummary 使用固定栈缓冲采样当前协程栈顶业务函数短名，仅包含符号名与计数（完全脱敏）。
+func GoroutineSpikeSummary() string {
+	var mem goruntime.MemStats
+	goruntime.ReadMemStats(&mem)
+	var records [512]goruntime.StackRecord
+	total, _ := goruntime.GoroutineProfile(records[:])
+	sampleCount := total
+	if sampleCount > len(records) {
+		sampleCount = len(records)
+	}
+	counts := make(map[string]int, 32)
+	for i := range sampleCount {
+		name := summarizeGoroutineStack(records[i].Stack())
+		counts[name]++
+	}
+	type entry struct {
+		name  string
+		count int
+	}
+	items := make([]entry, 0, len(counts))
+	for name, count := range counts {
+		items = append(items, entry{name: name, count: count})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].count != items[j].count {
+			return items[i].count > items[j].count
+		}
+		return items[i].name < items[j].name
+	})
+	if len(items) > 3 {
+		items = items[:3]
+	}
+	topParts := make([]string, 0, len(items))
+	for _, item := range items {
+		topParts = append(topParts, fmt.Sprintf("%s:%d", item.name, item.count))
+	}
+	topText := "none"
+	if len(topParts) > 0 {
+		topText = strings.Join(topParts, ",")
+	}
+	var summary string
+	if total > len(records) {
+		summary = fmt.Sprintf("st=%.1fM samp=%d top=%s", float64(mem.StackInuse)/1048576.0, len(records), topText)
+	} else {
+		summary = fmt.Sprintf("st=%.1fM top=%s", float64(mem.StackInuse)/1048576.0, topText)
+	}
+	if len(summary) > 120 {
+		summary = summary[:120]
+	}
+	return summary
+}
+
+func summarizeGoroutineStack(stack []uintptr) string {
+	frames := goruntime.CallersFrames(stack)
+	fallback := ""
+	for {
+		frame, more := frames.Next()
+		fn := frame.Function
+		if fn != "" {
+			if fallback == "" && !strings.HasPrefix(fn, "runtime.") {
+				fallback = sanitizeFrameSymbol(fn)
+			}
+			if !shouldSkipGoroutineFrame(fn) {
+				return sanitizeFrameSymbol(fn)
+			}
+		}
+		if !more {
+			break
+		}
+	}
+	if fallback != "" {
+		return fallback
+	}
+	return "runtime"
+}
+
+func shouldSkipGoroutineFrame(fn string) bool {
+	for _, prefix := range []string{
+		"runtime.",
+		"internal/",
+		"syscall.",
+		"sync.",
+		"time.",
+		"reflect.",
+		"io.",
+		"bufio.",
+		"context.",
+		"net.(*netFD)",
+		"net.(*conn)",
+		"os.(*File)",
+	} {
+		if strings.HasPrefix(fn, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func sanitizeFrameSymbol(fn string) string {
+	trimmed := fn
+	for _, prefix := range []string{
+		"github.com/metacubex/mihomo/",
+		"github.com/metacubex/",
+		"velune.local/",
+	} {
+		trimmed = strings.TrimPrefix(trimmed, prefix)
+	}
+	if slash := strings.LastIndexByte(trimmed, '/'); slash >= 0 && slash+1 < len(trimmed) {
+		trimmed = trimmed[slash+1:]
+	}
+	var out strings.Builder
+	out.Grow(len(trimmed))
+	for i := 0; i < len(trimmed) && out.Len() < 28; i++ {
+		ch := trimmed[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' {
+			out.WriteByte(ch)
+		}
+	}
+	if out.Len() == 0 {
+		return "unknown"
+	}
+	return out.String()
 }
 
 // UpdateOutboundInterface 在物理网卡变更或同名接口重连（如锁屏唤醒、切换路由器/基站）后刷新内核出口与缓存。

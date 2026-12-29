@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	goruntime "runtime"
 	"sync/atomic"
 	"time"
 
@@ -18,9 +19,12 @@ import (
 
 type packetSessionStackHandler struct {
 	*sing_tun.ListenerHandler
-	session  *tunnel.PacketSession
-	dnsSlots chan struct{}
-	dnsDrops *atomic.Int64
+	session       *tunnel.PacketSession
+	dnsSlots      chan struct{}
+	dnsDrops      *atomic.Int64
+	lowMemory     bool
+	maxGoroutines int
+	udpDrops      *atomic.Int64
 }
 
 func (h *packetSessionStackHandler) PrepareConnection(network string, source, destination M.Socksaddr, route tun.DirectRouteContext, timeout time.Duration) (tun.DirectRouteDestination, error) {
@@ -49,6 +53,14 @@ func (h *packetSessionStackHandler) NewPacket(_ context.Context, key netip.AddrP
 		return
 	}
 	if !h.ShouldHijackDns(metadata.Destination.AddrPort()) {
+		if h.lowMemory && h.maxGoroutines > 0 && goruntime.NumGoroutine() >= h.maxGoroutines {
+			if h.udpDrops != nil {
+				h.udpDrops.Add(1)
+			}
+			buffer.Release()
+			done()
+			return
+		}
 		defer done()
 		h.ListenerHandler.NewPacket(ctx, key, buffer, metadata, initialize)
 		return

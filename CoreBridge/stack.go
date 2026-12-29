@@ -3,6 +3,7 @@ package corebridge
 import (
 	"context"
 	"net/netip"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -17,10 +18,10 @@ import (
 // NewPacketStack 只装配公开接口；配置加载、系统路由与出口循环防护另行验证。
 // 返回对象尚未启动，由所有者串行调用 Start、Close 并关闭 PacketFlow。
 func NewPacketStack(flow *PacketFlow) (tun.Stack, error) {
-	return newPacketStack(flow, nil, true, nil)
+	return newPacketStack(flow, nil, true, nil, nil)
 }
 
-func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession, ipv6Enabled bool, dnsDrops *atomic.Int64) (tun.Stack, error) {
+func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession, ipv6Enabled bool, dnsDrops, udpDrops *atomic.Int64) (tun.Stack, error) {
 	listener, err := sing.NewListenerHandler(sing.ListenerConfig{Tunnel: tunnel.Tunnel, Type: C.TUN})
 	if err != nil {
 		return nil, err
@@ -46,11 +47,22 @@ func newPacketStack(flow *PacketFlow, session *tunnel.PacketSession, ipv6Enabled
 	var ownedHandler tun.Handler = handler
 	if session != nil {
 		stackContext = session.Context()
+		lowMemory := runtime.GOOS == "ios"
+		dnsSlotLimit := 128
+		maxGoroutines := 0
+		if lowMemory {
+			// iOS 上收敛 DNS 并发槽位（配合 Mihomo singleflight 去重），避免 batchExchange 按上游数成倍放大协程。
+			dnsSlotLimit = 32
+			maxGoroutines = iosMaxGoroutinesForNewFlow
+		}
 		ownedHandler = &packetSessionStackHandler{
 			ListenerHandler: handler,
 			session:         session,
-			dnsSlots:        make(chan struct{}, 128),
+			dnsSlots:        make(chan struct{}, dnsSlotLimit),
 			dnsDrops:        dnsDrops,
+			lowMemory:       lowMemory,
+			maxGoroutines:   maxGoroutines,
+			udpDrops:        udpDrops,
 		}
 	}
 	return newLowMemoryMipstack(tun.StackOptions{

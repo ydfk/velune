@@ -170,11 +170,25 @@ final class PacketRuntime: RuntimeCoreControlling, @unchecked Sendable {
 
     var ipv6Enabled: Bool { VeluneRuntimeIPv6Enabled(handle) == 1 }
 
-    /// 读取脱敏的网络诊断计数（如 tcpW/udpW/dnsW/rej/to/rst/nr/tls/res/dd/od），全部为零时返回 nil。
+    /// 读取脱敏的网络诊断计数（如 tcpW/udpW/dnsW/rej/to/rst/nr/tls/res/dd/ud/td/od/st），全部为零时返回 nil。
     func networkDiagnosticSummary() -> String? {
         var buffer = [CChar](repeating: 0, count: 128)
         let capacity = Int32(buffer.count)
         let length = VeluneRuntimeNetworkDiag(handle, &buffer, capacity)
+        guard length > 0 else { return nil }
+        return buffer.withUnsafeBufferPointer { ptr in
+            guard let base = ptr.baseAddress else { return nil }
+            let raw = Data(bytes: base, count: min(Int(length), buffer.count - 1))
+            let text = String(decoding: raw, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
+    }
+
+    /// 采样当前 Go 协程栈顶业务函数短名与计数（完全脱敏，用于定位协程暴涨源头）。
+    func goroutineSummary() -> String? {
+        var buffer = [CChar](repeating: 0, count: 160)
+        let capacity = Int32(buffer.count)
+        let length = VeluneRuntimeGoroutineSummary(handle, &buffer, capacity)
         guard length > 0 else { return nil }
         return buffer.withUnsafeBufferPointer { ptr in
             guard let base = ptr.baseAddress else { return nil }

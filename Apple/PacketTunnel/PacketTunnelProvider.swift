@@ -39,6 +39,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     private var lastPathSatisfied = true
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     private var lastMemoryTrimUptime: TimeInterval = 0
+    private var lastGoroutineSpikeUptime: TimeInterval = 0
     private var heartbeatTimer: DispatchSourceTimer?
     private var sessionStartUptime: TimeInterval = 0
     private var lastHeartbeatPhysBytes: UInt64 = 0
@@ -466,6 +467,18 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                 }
                 self.recordJournalEvent("heartbeat", detail: hbDetail, in: container, runtime: runtime, pump: pump, precomputedPhys: currentPhys)
             }
+            let goroutines = runtime.memoryStats()?.goroutines ?? 0
+            if goroutines >= 400 {
+                let now = ProcessInfo.processInfo.systemUptime
+                let shouldProfile = self.monitorLock.withLock { () -> Bool in
+                    guard now - self.lastGoroutineSpikeUptime >= 10.0 else { return false }
+                    self.lastGoroutineSpikeUptime = now
+                    return true
+                }
+                if shouldProfile, let summary = runtime.goroutineSummary() {
+                    self.recordJournalEvent("gr_spike", detail: summary, in: container, runtime: runtime, pump: pump, precomputedPhys: currentPhys)
+                }
+            }
         }
         monitorLock.withLock { heartbeatTimer = timer }
         timer.resume()
@@ -500,7 +513,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             let after = TunnelLifecycle.currentMemoryFootprintBytes() ?? 0
             if let container {
                 let detail = String(format: "level=%@ before=%.1fM after=%.1fM", level, Double(before) / 1_048_576.0, Double(after) / 1_048_576.0)
-                self.recordJournalEvent("mem_pressure", detail: detail, in: container, runtime: self.lifecycle.activeRuntime(), pump: pump, precomputedPhys: after)
+                let activeRuntime = self.lifecycle.activeRuntime()
+                self.recordJournalEvent("mem_pressure", detail: detail, in: container, runtime: activeRuntime, pump: pump, precomputedPhys: after)
+                if let activeRuntime, let summary = activeRuntime.goroutineSummary() {
+                    self.recordJournalEvent("gr_spike", detail: summary, in: container, runtime: activeRuntime, pump: pump, precomputedPhys: after)
+                }
             }
         }
         monitorLock.withLock { memoryPressureSource = source }

@@ -33,23 +33,23 @@ func TestLowMemoryStackConfigLimitsBuffersAndMTU(t *testing.T) {
 	if iosCfg.MTU != DefaultTunnelMTU {
 		t.Fatalf("unexpected iOS MTU: %d", iosCfg.MTU)
 	}
-	if iosCfg.MaxTCPConnections != 512 {
+	if iosCfg.MaxTCPConnections != 256 {
 		t.Fatalf("unexpected iOS MaxTCPConnections: %d", iosCfg.MaxTCPConnections)
 	}
-	if iosCfg.TCP.ReceiveBuffer != 32*1024 || iosCfg.TCP.MaximumReceiveBuffer != 128*1024 {
+	if iosCfg.TCP.ReceiveBuffer != 16*1024 || iosCfg.TCP.MaximumReceiveBuffer != 64*1024 {
 		t.Fatalf("unexpected iOS TCP receive buffers: %d / %d", iosCfg.TCP.ReceiveBuffer, iosCfg.TCP.MaximumReceiveBuffer)
 	}
-	if iosCfg.TCP.SendBuffer != 32*1024 || iosCfg.TCP.MaximumSendBuffer != 128*1024 {
+	if iosCfg.TCP.SendBuffer != 16*1024 || iosCfg.TCP.MaximumSendBuffer != 64*1024 {
 		t.Fatalf("unexpected iOS TCP send buffers: %d / %d", iosCfg.TCP.SendBuffer, iosCfg.TCP.MaximumSendBuffer)
 	}
-	if iosCfg.TCP.AcceptQueue != 128 || iosCfg.TCP.SYNBacklog != 256 {
+	if iosCfg.TCP.AcceptQueue != 64 || iosCfg.TCP.SYNBacklog != 128 {
 		t.Fatalf("unexpected iOS TCP backlog: accept=%d syn=%d", iosCfg.TCP.AcceptQueue, iosCfg.TCP.SYNBacklog)
 	}
-	if iosCfg.UDP.ReceiveBuffer != 128*1024 {
+	if iosCfg.UDP.ReceiveBuffer != 64*1024 {
 		t.Fatalf("unexpected iOS UDP receive buffer: %d", iosCfg.UDP.ReceiveBuffer)
 	}
-	if iosCfg.TCP.IdleTimeout <= 0 || iosCfg.TCP.UserTimeout <= 0 {
-		t.Fatalf("expected positive TCP timeouts on iOS, got idle=%v user=%v", iosCfg.TCP.IdleTimeout, iosCfg.TCP.UserTimeout)
+	if iosCfg.TCP.IdleTimeout != 3*time.Minute || iosCfg.TCP.UserTimeout != 45*time.Second {
+		t.Fatalf("expected tightened TCP timeouts on iOS, got idle=%v user=%v", iosCfg.TCP.IdleTimeout, iosCfg.TCP.UserTimeout)
 	}
 
 	macCfg := packetStackConfig(false)
@@ -436,5 +436,63 @@ func TestRuntimeIPv6FlagAndAnyPort53DNSHijack(t *testing.T) {
 	// Mihomo 的 ShouldHijackDns 对 0.0.0.0:53（IsUnspecified）匹配所有 :53，验证非 53 端口绝不会被误劫持。
 	if sessionHandler.ShouldHijackDns(netip.MustParseAddrPort("223.5.5.5:443")) {
 		t.Fatal("did not expect non-53 port to be hijacked")
+	}
+}
+
+func TestApplyLowMemoryIOSTuningDisablesTCPConcurrent(t *testing.T) {
+	raw := config.DefaultRawConfig()
+	raw.TCPConcurrent = true
+	changes := applyLowMemoryIOSTuning(raw)
+	if raw.TCPConcurrent {
+		t.Fatal("expected applyLowMemoryIOSTuning to force TCPConcurrent=false")
+	}
+	found := false
+	for _, change := range changes {
+		if strings.Contains(change, "tcp-concurrent") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected change log mentioning tcp-concurrent, got %v", changes)
+	}
+}
+
+func TestLowMemoryMipstackTCPSlotCapacity(t *testing.T) {
+	iosStack := newLowMemoryMipstackWithMode(tun.StackOptions{}, nil, true).(*lowMemoryMipstack)
+	if iosStack.tcpSlots == nil || cap(iosStack.tcpSlots) != 256 {
+		t.Fatalf("expected iOS tcpSlots capacity 256, got %v (cap=%d)", iosStack.tcpSlots != nil, cap(iosStack.tcpSlots))
+	}
+	macStack := newLowMemoryMipstackWithMode(tun.StackOptions{}, nil, false).(*lowMemoryMipstack)
+	if macStack.tcpSlots != nil {
+		t.Fatal("expected macOS tcpSlots to be nil")
+	}
+}
+
+func TestLowMemoryMipstackGoroutineLimitConfigured(t *testing.T) {
+	iosStack := newLowMemoryMipstackWithMode(tun.StackOptions{}, nil, true).(*lowMemoryMipstack)
+	if iosStack.maxGoroutines != iosMaxGoroutinesForNewFlow {
+		t.Fatalf("expected iOS maxGoroutines=%d, got %d", iosMaxGoroutinesForNewFlow, iosStack.maxGoroutines)
+	}
+	macStack := newLowMemoryMipstackWithMode(tun.StackOptions{}, nil, false).(*lowMemoryMipstack)
+	if macStack.maxGoroutines != 0 {
+		t.Fatalf("expected macOS maxGoroutines=0, got %d", macStack.maxGoroutines)
+	}
+}
+
+func TestGoroutineSpikeSummaryFormatAndSafety(t *testing.T) {
+	summary := GoroutineSpikeSummary()
+	if summary == "" || len(summary) > 120 {
+		t.Fatalf("unexpected summary length: %q (%d)", summary, len(summary))
+	}
+	if !strings.Contains(summary, "st=") || !strings.Contains(summary, "top=") {
+		t.Fatalf("expected st= and top= fields in summary, got %q", summary)
+	}
+	for _, ch := range summary {
+		isValid := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+			ch == '_' || ch == '.' || ch == '=' || ch == ':' || ch == ',' || ch == ' '
+		if !isValid {
+			t.Fatalf("unexpected unsafe character %q in summary %q", ch, summary)
+		}
 	}
 }

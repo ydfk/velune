@@ -355,6 +355,26 @@ func VeluneRuntimeNetworkDiag(handle C.uint64_t, buffer *C.char, capacity C.int3
 	return C.int32_t(n)
 }
 
+//export VeluneRuntimeGoroutineSummary
+func VeluneRuntimeGoroutineSummary(handle C.uint64_t, buffer *C.char, capacity C.int32_t) C.int32_t {
+	rt := runtimeFor(handle)
+	if rt == nil || buffer == nil || capacity < 2 {
+		return 0
+	}
+	summary := bridge.GoroutineSpikeSummary()
+	if summary == "" {
+		return 0
+	}
+	maxCopy := int(capacity) - 1
+	if len(summary) > maxCopy {
+		summary = summary[:maxCopy]
+	}
+	dst := unsafe.Slice((*byte)(unsafe.Pointer(buffer)), int(capacity))
+	n := copy(dst, summary)
+	dst[n] = 0
+	return C.int32_t(n)
+}
+
 //export VeluneTrimMemory
 func VeluneTrimMemory(aggressive C.int32_t) {
 	bridge.TrimMemory(aggressive != 0)

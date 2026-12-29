@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mipstack"
@@ -25,26 +26,26 @@ func packetStackConfig(lowMemory bool) mipstack.Config {
 		return mipstack.Config{
 			Promiscuous:       true,
 			MTU:               DefaultTunnelMTU,
-			MaxTCPConnections: 512,
+			MaxTCPConnections: 256,
 			TCP: mipstack.TCPSocketDefaults{
-				ReceiveBuffer:        32 * 1024,
-				MaximumReceiveBuffer: 128 * 1024,
-				SendBuffer:           32 * 1024,
-				MaximumSendBuffer:    128 * 1024,
-				AcceptQueue:          128,
-				SYNBacklog:           256,
+				ReceiveBuffer:        16 * 1024,
+				MaximumReceiveBuffer: 64 * 1024,
+				SendBuffer:           16 * 1024,
+				MaximumSendBuffer:    64 * 1024,
+				AcceptQueue:          64,
+				SYNBacklog:           128,
 				KeepAlive:            true,
 				KeepAliveConfig: mipstack.KeepAliveConfig{
 					Idle:     30 * time.Second,
 					Interval: 15 * time.Second,
 					Count:    4,
 				},
-				IdleTimeout: 5 * time.Minute,
-				UserTimeout: 60 * time.Second,
+				IdleTimeout: 3 * time.Minute,
+				UserTimeout: 45 * time.Second,
 			},
 			UDP: mipstack.UDPSocketDefaults{
 				DatagramSocketDefaults: mipstack.DatagramSocketDefaults{
-					ReceiveBuffer: 128 * 1024,
+					ReceiveBuffer: 64 * 1024,
 				},
 			},
 		}
@@ -73,6 +74,8 @@ func packetStackConfig(lowMemory bool) mipstack.Config {
 	}
 }
 
+const iosMaxGoroutinesForNewFlow = 500
+
 // lowMemoryMipstack 直接基于 mipstack 公开 API 实现 tun.Stack，不修改 sing-tun 或 mipstack 上游。
 type lowMemoryMipstack struct {
 	ctx           context.Context
@@ -82,11 +85,18 @@ type lowMemoryMipstack struct {
 	broadcastAddr netip.Addr
 	icmpMapping   *tun.DirectRouteMapping
 	icmpSlots     chan struct{}
+	tcpSlots      chan struct{}
+	tcpDrops      atomic.Int64
+	maxGoroutines int
 	handler       tun.Handler
 	logger        logger.Logger
 	lowMemory     bool
 	stack         *mipstack.Stack
 	wg            sync.WaitGroup
+}
+
+func (s *lowMemoryMipstack) TCPDrops() int64 {
+	return s.tcpDrops.Load()
 }
 
 func newLowMemoryMipstack(options tun.StackOptions, flow *PacketFlow) tun.Stack {
@@ -101,6 +111,12 @@ func newLowMemoryMipstackWithMode(options tun.StackOptions, flow *PacketFlow, lo
 	if len(options.TunOptions.Inet6Address) > 0 {
 		inet6Address = options.TunOptions.Inet6Address[0].Addr()
 	}
+	var tcpSlots chan struct{}
+	maxGoroutines := 0
+	if lowMemory {
+		tcpSlots = make(chan struct{}, 256)
+		maxGoroutines = iosMaxGoroutinesForNewFlow
+	}
 	return &lowMemoryMipstack{
 		ctx:           options.Context,
 		flow:          flow,
@@ -109,6 +125,8 @@ func newLowMemoryMipstackWithMode(options tun.StackOptions, flow *PacketFlow, lo
 		broadcastAddr: tun.BroadcastAddr(options.TunOptions.Inet4Address),
 		icmpMapping:   tun.NewDirectRouteMapping(options.ICMPTimeout),
 		icmpSlots:     make(chan struct{}, 16),
+		tcpSlots:      tcpSlots,
+		maxGoroutines: maxGoroutines,
 		handler:       options.Handler,
 		logger:        options.Logger,
 		lowMemory:     lowMemory,
@@ -233,9 +251,28 @@ func (s *lowMemoryMipstack) writeLoop() {
 }
 
 func (s *lowMemoryMipstack) forwardTCP(request *mipstack.TCPForwarderRequest) {
+	// iOS 协程数触及硬熔断阈值时直接 Drop SYN，避免风暴期间突破 50 MiB Jetsam 上限。
+	if s.maxGoroutines > 0 && runtime.NumGoroutine() >= s.maxGoroutines {
+		s.tcpDrops.Add(1)
+		_ = request.Drop()
+		return
+	}
+	// iOS 突发连接洪峰时先占槽位做温和反压：使用 Drop 让系统协议栈稍后重传 SYN，避免直接 RST。
+	if s.tcpSlots != nil {
+		select {
+		case s.tcpSlots <- struct{}{}:
+		default:
+			s.tcpDrops.Add(1)
+			_ = request.Drop()
+			return
+		}
+	}
 	flow := request.Flow()
 	conn, err := request.Accept(s.ctx)
 	if err != nil {
+		if s.tcpSlots != nil {
+			<-s.tcpSlots
+		}
 		return
 	}
 	metadata := M.Metadata{
@@ -243,6 +280,11 @@ func (s *lowMemoryMipstack) forwardTCP(request *mipstack.TCPForwarderRequest) {
 		Destination: M.SocksaddrFromNetIP(flow.Destination),
 	}
 	go func() {
+		defer func() {
+			if s.tcpSlots != nil {
+				<-s.tcpSlots
+			}
+		}()
 		if err := s.handler.NewConnection(s.ctx, conn, metadata); err != nil {
 			_ = conn.SetLinger(0)
 			_ = conn.Close()
