@@ -96,17 +96,23 @@ GitHub 托管的 macOS arm64 Runner 在高峰期可能因容量紧张导致排�
 
 ### 6.2 本地一键构建并直推 GitHub Release（应急/快速发版）
 
-当云端持续拥堵或需要立即发版时，可直接在 Apple Silicon Mac 上运行 [`scripts/publish-local-release.sh`](../scripts/publish-local-release.sh)（不改动本机 Keychain 搜索列表，不执行 `sudo xcode-select`，并自动备份/还原现有 `Config/Local.xcconfig`）：
+当云端持续拥堵或需要立即发版时，可直接在 Apple Silicon Mac 上通过 `Makefile` 或 [`scripts/publish-local-release.sh`](../scripts/publish-local-release.sh) 一键发布（自动取最新 Tag、源码未变时自动复用 Go 内核静态库，不改动本机 Keychain 搜索列表，不执行 `sudo xcode-select`，并自动备份/还原现有 `Config/Local.xcconfig`）：
 
 ```bash
-# 1. 本地打包并发布 iOS 未签名 IPA（零签名依赖）
-./scripts/publish-local-release.sh ios ios-v0.1.1
+# 1. 一键发布双端（macOS + iOS，自动取最新标签）
+make release
 
-# 2. 仅本地干跑打包校验（不上传 GitHub Release）
-./scripts/publish-local-release.sh ios ios-v0.1.1 --dry-run
+# 2. 单独发布 macOS 或 iOS（自动取最新标签）
+make release-mac
+make release-ios
 
-# 3. 本地打包、公证、生成 appcast 并发布 macOS Release（同步更新 macos-appcast）
-./scripts/publish-local-release.sh macos macos-v0.1.1
+# 3. 指定版本号发布（自动补齐 macos-v / ios-v 前缀）
+make release V=0.1.1
+make release-mac V=0.1.1
+make release-ios V=0.1.1
+
+# 4. 仅本地干跑打包校验，不上传 GitHub Release
+make release-dry
 ```
 
 macOS 本地发版可自动探测登录钥匙串中的 `Developer ID Application` 证书与 Team ID，其余敏感参数推荐保存在本机私密文件 `~/.config/velune/release.env`（不入库，权限 `chmod 600`）：
