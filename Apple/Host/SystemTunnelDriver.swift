@@ -1,6 +1,24 @@
 import Foundation
 import NetworkExtension
 
+/// 在非隔离上下文中调用 sendProviderMessage，避免 Swift 6 将 Objective-C 回调
+/// 隐式标记为 @MainActor 而在后台队列触发断言崩溃。
+private enum TunnelMessageInvoker {
+    static func send(_ encoded: Data, via session: NETunnelProviderSession, gate: ProviderReplyGate) {
+        do {
+            try session.sendProviderMessage(encoded) { content in
+                guard let content, content.count <= TunnelMessageCodec.maximumBytes else {
+                    gate.finish(.failure(TunnelControlError.providerUnreachable))
+                    return
+                }
+                gate.finish(.success(content))
+            }
+        } catch {
+            gate.finish(.failure(TunnelControlError.providerUnreachable))
+        }
+    }
+}
+
 @MainActor final class SystemTunnelDriver: TunnelDriving, CoreControlling {
     private static let keepAliveOnDemandKey = "velune.ios.keepAliveOnDemand"
 
@@ -296,16 +314,11 @@ import NetworkExtension
         let response: Data = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 gate.install(continuation)
-                do {
-                    try Task.checkCancellation()
-                    try session.sendProviderMessage(encoded) { content in
-                        guard let content, content.count <= TunnelMessageCodec.maximumBytes else {
-                            gate.finish(.failure(TunnelControlError.providerUnreachable))
-                            return
-                        }
-                        gate.finish(.success(content))
-                    }
-                } catch { gate.finish(.failure(TunnelControlError.providerUnreachable)) }
+                if Task.isCancelled {
+                    gate.finish(.failure(CancellationError()))
+                    return
+                }
+                TunnelMessageInvoker.send(encoded, via: session, gate: gate)
             }
         } onCancel: { gate.finish(.failure(CancellationError())) }
         return try TunnelMessageCodec.reply(from: response, matching: request)

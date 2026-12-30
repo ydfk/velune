@@ -37,6 +37,60 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 }
 
+/// 在非隔离上下文中安装和调用 NSXPCConnection 回调，避免 Swift 6 将 Objective-C
+/// error/reply/invalidation 闭包隐式标记为 @MainActor 而在 XPC 后台队列触发断言崩溃。
+private enum ProxyXPCInvoker {
+    static func installDisconnectHandlers(on link: NSXPCConnection, onDisconnect: @escaping @Sendable () -> Void) {
+        link.invalidationHandler = { onDisconnect() }
+        link.interruptionHandler = { onDisconnect() }
+    }
+
+    static func invokeInspect(on link: NSXPCConnection, gate: DataReplyGate) {
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ error in
+            gate.finish(nil, error: error as NSError)
+        }) as? VeluneProxyIPC else {
+            gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -2, userInfo: nil))
+            return
+        }
+        remote.inspect { gate.finish($0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+            gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
+        }
+    }
+
+    static func invokeApply(
+        on link: NSXPCConnection,
+        port: Int,
+        attemptID: String,
+        bypassDomains: [String],
+        gate: DataReplyGate
+    ) {
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ error in
+            gate.finish(nil, error: error as NSError)
+        }) as? VeluneProxyIPC else {
+            gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -2, userInfo: nil))
+            return
+        }
+        remote.apply(port, attemptID: attemptID, bypassDomains: bypassDomains) { gate.finish($0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
+            gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -3, userInfo: nil))
+        }
+    }
+
+    static func invokeRestore(on link: NSXPCConnection, expectedPort: Int, gate: DataReplyGate) {
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ error in
+            gate.finish(nil, error: error as NSError)
+        }) as? VeluneProxyIPC else {
+            gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -2, userInfo: nil))
+            return
+        }
+        remote.restore(expectedPort) { gate.finish($0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
+            gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -3, userInfo: nil))
+        }
+    }
+}
+
 @MainActor @Observable final class MacProxyDriver: TunnelDriving, CoreControlling {
     let tunDriver = MacTunDriver()
     private let service = SMAppService.agent(plistName: "dev.velune.proxy.plist")
@@ -777,10 +831,7 @@ private final class DataReplyGate: @unchecked Sendable {
         guard let link = makeConnection() else {
             throw record(.agentUnavailable, stage: .systemApply)
         }
-        link.invalidationHandler = { [weak self] in
-            Task { @MainActor in await self?.agentLost(attempt) }
-        }
-        link.interruptionHandler = { [weak self] in
+        ProxyXPCInvoker.installDisconnectHandlers(on: link) { [weak self] in
             Task { @MainActor in await self?.agentLost(attempt) }
         }
         connection = link
@@ -947,14 +998,7 @@ private final class DataReplyGate: @unchecked Sendable {
         defer { link.invalidate() }
         let (data, xpcError) = await withCheckedContinuation { continuation in
             let gate = DataReplyGate(continuation)
-            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneProxyIPC else {
-                gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -2, userInfo: nil))
-                return
-            }
-            remote.inspect { gate.finish($0) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-                gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
-            }
+            ProxyXPCInvoker.invokeInspect(on: link, gate: gate)
         }
         guard let data else { return (nil, xpcError) }
         guard let report = try? JSONDecoder().decode(ProxyInspectionReport.self, from: data) else {
@@ -967,14 +1011,7 @@ private final class DataReplyGate: @unchecked Sendable {
         let effectiveBypass = useProxyBypass ? proxyBypassDomains : []
         let (data, xpcError) = await withCheckedContinuation { continuation in
             let gate = DataReplyGate(continuation)
-            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneProxyIPC else {
-                gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -2, userInfo: nil))
-                return
-            }
-            remote.apply(port, attemptID: attemptID, bypassDomains: effectiveBypass) { gate.finish($0) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
-                gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -3, userInfo: nil))
-            }
+            ProxyXPCInvoker.invokeApply(on: link, port: port, attemptID: attemptID, bypassDomains: effectiveBypass, gate: gate)
         }
         guard let data, let reply = try? JSONDecoder().decode(ProxyOperationReply.self, from: data) else {
             let stage = xpcError.map { "xpcApply_\($0.code)" } ?? "xpcDecodeOrTimeout"
@@ -986,14 +1023,7 @@ private final class DataReplyGate: @unchecked Sendable {
     private func sendRestore(_ link: NSXPCConnection, expectedPort: Int) async -> ProxyOperationReply {
         let (data, xpcError) = await withCheckedContinuation { continuation in
             let gate = DataReplyGate(continuation)
-            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneProxyIPC else {
-                gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -2, userInfo: nil))
-                return
-            }
-            remote.restore(expectedPort) { gate.finish($0) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
-                gate.finish(nil, error: NSError(domain: "VeluneProxy", code: -3, userInfo: nil))
-            }
+            ProxyXPCInvoker.invokeRestore(on: link, expectedPort: expectedPort, gate: gate)
         }
         guard let data, let reply = try? JSONDecoder().decode(ProxyOperationReply.self, from: data) else {
             let stage = xpcError.map { "xpcRestore_\($0.code)" } ?? "xpcRestoreTimeout"

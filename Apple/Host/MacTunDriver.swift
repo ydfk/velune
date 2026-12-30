@@ -46,6 +46,78 @@ private final class TunSyncReplyBox: @unchecked Sendable {
     }
 }
 
+/// 在非隔离上下文中安装和调用 NSXPCConnection 回调，避免 Swift 6 将 Objective-C
+/// error/reply/invalidation 闭包隐式标记为 @MainActor 而在 XPC 后台队列触发断言崩溃。
+private enum TunXPCInvoker {
+    static func installDisconnectHandlers(on link: NSXPCConnection, onDisconnect: @escaping @Sendable () -> Void) {
+        link.invalidationHandler = { onDisconnect() }
+        link.interruptionHandler = { onDisconnect() }
+    }
+
+    static func invokeInspect(on link: NSXPCConnection, gate: TunDataReplyGate) {
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ error in
+            gate.finish(nil, error: error as NSError)
+        }) as? VeluneTunIPC else {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
+            return
+        }
+        remote.inspect { gate.finish($0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
+        }
+    }
+
+    static func invokeStart(
+        on link: NSXPCConnection,
+        yaml: Data,
+        metadata: Data,
+        handles: [FileHandle],
+        options: Data,
+        gate: TunDataReplyGate
+    ) {
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ error in
+            gate.finish(nil, error: error as NSError)
+        }) as? VeluneTunIPC else {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
+            return
+        }
+        remote.startWithYaml(yaml, resourceMetadata: metadata, resourceHandles: handles, optionsData: options) {
+            gate.finish($0)
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 45) {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
+        }
+    }
+
+    static func invokeSetTunEnabled(on link: NSXPCConnection, enabled: Bool, options: Data, gate: TunDataReplyGate) {
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ error in
+            gate.finish(nil, error: error as NSError)
+        }) as? VeluneTunIPC else {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
+            return
+        }
+        remote.setTunEnabled(enabled, optionsData: options) {
+            gate.finish($0)
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
+        }
+    }
+
+    static func invokeStop(on link: NSXPCConnection, gate: TunDataReplyGate) {
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ error in
+            gate.finish(nil, error: error as NSError)
+        }) as? VeluneTunIPC else {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
+            return
+        }
+        remote.stop { gate.finish($0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
+            gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: nil))
+        }
+    }
+}
+
 /// 将特权守护进程的 XPC control 方法适配为同步 RuntimeCoreControlling，直接复用 DeviceRoutingRuntime 与预选恢复逻辑。
 private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sendable {
     private let connection: NSXPCConnection
@@ -210,10 +282,7 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
         guard let link = makeConnection() else {
             throw record(.daemonUnavailable, stage: .coreStart)
         }
-        link.invalidationHandler = { [weak self] in
-            Task { @MainActor in await self?.daemonLost(attempt) }
-        }
-        link.interruptionHandler = { [weak self] in
+        TunXPCInvoker.installDisconnectHandlers(on: link) { [weak self] in
             Task { @MainActor in await self?.daemonLost(attempt) }
         }
         connection = link
@@ -418,14 +487,7 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
         defer { link.invalidate() }
         let (data, xpcError) = await withCheckedContinuation { continuation in
             let gate = TunDataReplyGate(continuation)
-            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneTunIPC else {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
-                return
-            }
-            remote.inspect { gate.finish($0) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
-            }
+            TunXPCInvoker.invokeInspect(on: link, gate: gate)
         }
         guard let data else { return (nil, xpcError) }
         guard let report = try? JSONDecoder().decode(TunDaemonInspection.self, from: data) else {
@@ -443,16 +505,7 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
     ) async -> TunOperationReply {
         let (data, xpcError) = await withCheckedContinuation { continuation in
             let gate = TunDataReplyGate(continuation)
-            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneTunIPC else {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
-                return
-            }
-            remote.startWithYaml(yaml, resourceMetadata: metadata, resourceHandles: handles, optionsData: options) {
-                gate.finish($0)
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 45) {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
-            }
+            TunXPCInvoker.invokeStart(on: link, yaml: yaml, metadata: metadata, handles: handles, options: options, gate: gate)
         }
         guard let data, let reply = try? JSONDecoder().decode(TunOperationReply.self, from: data) else {
             let detail = xpcError.map { "xpcStart_\($0.code)" } ?? "xpcDecodeOrTimeout"
@@ -464,16 +517,7 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
     private func sendSetTunEnabled(_ link: NSXPCConnection, enabled: Bool, options: Data) async -> TunOperationReply {
         let (data, xpcError) = await withCheckedContinuation { continuation in
             let gate = TunDataReplyGate(continuation)
-            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneTunIPC else {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
-                return
-            }
-            remote.setTunEnabled(enabled, optionsData: options) {
-                gate.finish($0)
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
-            }
+            TunXPCInvoker.invokeSetTunEnabled(on: link, enabled: enabled, options: options, gate: gate)
         }
         guard let data, let reply = try? JSONDecoder().decode(TunOperationReply.self, from: data) else {
             let detail = xpcError.map { "xpcSetTun_\($0.code)" } ?? "xpcDecodeOrTimeout"
@@ -485,14 +529,7 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
     private func sendStop(_ link: NSXPCConnection) async {
         _ = await withCheckedContinuation { continuation in
             let gate = TunDataReplyGate(continuation)
-            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneTunIPC else {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
-                return
-            }
-            remote.stop { gate.finish($0) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
-                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: nil))
-            }
+            TunXPCInvoker.invokeStop(on: link, gate: gate)
         }
     }
 
