@@ -333,6 +333,19 @@ EOF
   fi
 
   # macOS 本地发布流程
+  # 自动从 GitHub Actions Variables 补齐非敏感配置（Team ID / Notary ID / Sparkle 公钥），无需手工抄写
+  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    local var_name var_val
+    for var_name in APPLE_TEAM_ID APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID SPARKLE_PUBLIC_ED_KEY; do
+      if [[ -z "${!var_name:-}" ]]; then
+        var_val="$(gh variable get "$var_name" --repo "$REPO" 2>/dev/null | tr -d '\r\n' || true)"
+        if [[ -n "$var_val" ]]; then
+          export "$var_name=$var_val"
+        fi
+      fi
+    done
+  fi
+
   if [[ -z "${MACOS_SIGNING_IDENTITY:-}" ]]; then
     local detected_identity
     detected_identity="$(
@@ -351,6 +364,19 @@ EOF
     detected_team="$(sed -nE 's/.*\(([A-Z0-9]{10})\)$/\1/p' <<< "$MACOS_SIGNING_IDENTITY" || true)"
     if [[ -n "$detected_team" ]]; then
       export APPLE_TEAM_ID="$detected_team"
+    fi
+  fi
+
+  # 离线兜底：若 SPARKLE_PUBLIC_ED_KEY 仍未设置，尝试直接从本机钥匙串读取公钥
+  if [[ -z "${SPARKLE_PUBLIC_ED_KEY:-}" ]]; then
+    local gen_keys
+    gen_keys="$(find "${VELUNE_SPM_DIR:-$ROOT/.build/spm-packages}" -type f -name generate_keys -perm -111 2>/dev/null | head -n 1 || true)"
+    if [[ -n "$gen_keys" ]]; then
+      local detected_pub
+      detected_pub="$("$gen_keys" --account "${SPARKLE_KEYCHAIN_ACCOUNT:-dev.velune}" -p 2>/dev/null | tr -d '[:space:]' || true)"
+      if [[ -n "$detected_pub" ]]; then
+        export SPARKLE_PUBLIC_ED_KEY="$detected_pub"
+      fi
     fi
   fi
 

@@ -31,6 +31,8 @@ SIGN_IDENTITY="${MACOS_SIGNING_IDENTITY:-}"
 NOTARY_KEY_PATH="${APPLE_NOTARY_API_KEY_PATH:-}"
 NOTARY_KEY_ID="${APPLE_NOTARY_KEY_ID:-}"
 NOTARY_ISSUER_ID="${APPLE_NOTARY_ISSUER_ID:-}"
+NOTARY_KEYCHAIN_PROFILE="${APPLE_NOTARY_KEYCHAIN_PROFILE:-}"
+SPARKLE_KEYCHAIN_ACCOUNT="${SPARKLE_KEYCHAIN_ACCOUNT:-dev.velune}"
 DOWNLOAD_URL_PREFIX="${DOWNLOAD_URL_PREFIX:-https://github.com/ydfk/velune/releases/download/v${VERSION}/}"
 
 if [[ -z "$TEAM_ID" ]]; then
@@ -42,20 +44,34 @@ if [[ -z "$SIGN_IDENTITY" ]]; then
   exit 1
 fi
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
-  for name in NOTARY_KEY_PATH NOTARY_KEY_ID NOTARY_ISSUER_ID; do
-    if [[ -z "${!name:-}" ]]; then
-      echo "启用公证时缺少环境变量: $name" >&2
+  if [[ -n "$NOTARY_KEYCHAIN_PROFILE" ]]; then
+    :
+  else
+    for name in NOTARY_KEY_PATH NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+      if [[ -z "${!name:-}" ]]; then
+        echo "启用公证时缺少环境变量: $name（或设置 APPLE_NOTARY_KEYCHAIN_PROFILE）" >&2
+        exit 1
+      fi
+    done
+    if [[ ! -f "$NOTARY_KEY_PATH" ]]; then
+      echo "找不到公证 API 密钥文件: $NOTARY_KEY_PATH" >&2
       exit 1
     fi
-  done
-  if [[ ! -f "$NOTARY_KEY_PATH" ]]; then
-    echo "找不到公证 API 密钥文件: $NOTARY_KEY_PATH" >&2
-    exit 1
   fi
 fi
 if [[ "$SKIP_APPCAST" -eq 0 && -z "${SPARKLE_PRIVATE_KEY:-}" ]]; then
-  echo "生成 appcast.xml 时缺少环境变量 SPARKLE_PRIVATE_KEY" >&2
-  exit 1
+  if [[ "${CI:-}" == "true" ]]; then
+    echo "生成 appcast.xml 时缺少环境变量 SPARKLE_PRIVATE_KEY" >&2
+    exit 1
+  fi
+  if ! security find-generic-password -s "https://sparkle-project.org" -a "$SPARKLE_KEYCHAIN_ACCOUNT" >/dev/null 2>&1; then
+    if security find-generic-password -s "https://sparkle-project.org" -a "ed25519" >/dev/null 2>&1; then
+      SPARKLE_KEYCHAIN_ACCOUNT="ed25519"
+    else
+      echo "未设置 SPARKLE_PRIVATE_KEY，且本机钥匙串中未找到 Sparkle 私钥（account=${SPARKLE_KEYCHAIN_ACCOUNT}）。" >&2
+      exit 1
+    fi
+  fi
 fi
 
 BUILD_DIR="$ROOT/.build/release-macos"
@@ -224,10 +240,15 @@ codesign --verify --verbose=2 "$DMG_PATH"
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
   echo "==> 提交 Apple 公证"
   SUBMIT_JSON="$UPDATE_DIR/notarytool-submit.json"
+  NOTARY_AUTH_ARGS=()
+  if [[ -n "$NOTARY_KEYCHAIN_PROFILE" ]]; then
+    NOTARY_AUTH_ARGS=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
+  else
+    NOTARY_AUTH_ARGS=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+  fi
+
   xcrun notarytool submit "$DMG_PATH" \
-    --key "$NOTARY_KEY_PATH" \
-    --key-id "$NOTARY_KEY_ID" \
-    --issuer "$NOTARY_ISSUER_ID" \
+    "${NOTARY_AUTH_ARGS[@]}" \
     --wait \
     --output-format json > "$SUBMIT_JSON"
 
@@ -237,9 +258,7 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
     echo "公证未通过 (status=$NOTARY_STATUS, id=$NOTARY_ID)，正在拉取日志" >&2
     if [[ -n "$NOTARY_ID" ]]; then
       xcrun notarytool log "$NOTARY_ID" \
-        --key "$NOTARY_KEY_PATH" \
-        --key-id "$NOTARY_KEY_ID" \
-        --issuer "$NOTARY_ISSUER_ID" \
+        "${NOTARY_AUTH_ARGS[@]}" \
         "$UPDATE_DIR/notarization-log.json" || true
     fi
     exit 1
@@ -261,12 +280,22 @@ if [[ "$SKIP_APPCAST" -eq 0 ]]; then
     exit 1
   fi
 
-  # 仅通过 stdin 传入私钥，绝不写入明文文件或输出到日志
-  printf '%s' "$SPARKLE_PRIVATE_KEY" | "$GENERATE_APPCAST" \
-    --ed-key-file - \
-    --maximum-versions 1 \
-    --download-url-prefix "$DOWNLOAD_URL_PREFIX" \
-    "$UPDATE_DIR"
+  if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
+    # CI 或显式传入场景：仅通过 stdin 传入私钥，绝不写入明文文件或输出到日志
+    printf '%s' "$SPARKLE_PRIVATE_KEY" | "$GENERATE_APPCAST" \
+      --ed-key-file - \
+      --maximum-versions 1 \
+      --download-url-prefix "$DOWNLOAD_URL_PREFIX" \
+      "$UPDATE_DIR"
+  else
+    # 本地发版场景：直接读取本机登录钥匙串中的 Sparkle Ed25519 私钥，无需明文落盘
+    echo "    使用本机钥匙串中的 Sparkle 私钥 (account=${SPARKLE_KEYCHAIN_ACCOUNT})"
+    "$GENERATE_APPCAST" \
+      --account "$SPARKLE_KEYCHAIN_ACCOUNT" \
+      --maximum-versions 1 \
+      --download-url-prefix "$DOWNLOAD_URL_PREFIX" \
+      "$UPDATE_DIR"
+  fi
 
   APPCAST_PATH="$UPDATE_DIR/appcast.xml"
   if [[ ! -s "$APPCAST_PATH" ]]; then

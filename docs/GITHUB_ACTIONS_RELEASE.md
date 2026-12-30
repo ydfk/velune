@@ -115,12 +115,13 @@ make release-ios V=0.1.1
 make release-dry
 ```
 
-macOS 本地发版可自动探测登录钥匙串中的 `Developer ID Application` 证书与 Team ID，其余敏感参数推荐保存在本机私密文件 `~/.config/velune/release.env`（不入库，权限 `chmod 600`）：
+macOS 本地发版会自动完成以下探测与读取，**无需手抄 ID 或明文保存 Sparkle 私钥**：
+- **Developer ID 证书与 Team ID**：自动从本机登录钥匙串探测；
+- **非敏感配置（`APPLE_TEAM_ID`、`APPLE_NOTARY_KEY_ID`、`APPLE_NOTARY_ISSUER_ID`、`SPARKLE_PUBLIC_ED_KEY`）**：自动通过 `gh variable get` 从 GitHub Actions Variables 拉取；
+- **Sparkle 签名私钥**：直接读取本机登录钥匙串中 `dev.velune` 的 Ed25519 私钥（可用 `SPARKLE_KEYCHAIN_ACCOUNT` 覆盖），无需设置 `SPARKLE_PRIVATE_KEY`。
+
+因此，本机只需在 `~/.config/velune/release.env`（不入库，权限 `chmod 600`）写入**一行**公证私钥路径（或 `APPLE_NOTARY_KEYCHAIN_PROFILE`）：
 
 ```bash
 APPLE_NOTARY_API_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8
-APPLE_NOTARY_KEY_ID=replace-with-your-notary-key-id
-APPLE_NOTARY_ISSUER_ID=replace-with-your-notary-issuer-id
-SPARKLE_PUBLIC_ED_KEY=replace-with-your-sparkle-public-key
-SPARKLE_PRIVATE_KEY=replace-with-your-sparkle-private-key
 ```
