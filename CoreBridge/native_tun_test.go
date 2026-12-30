@@ -70,6 +70,45 @@ func TestNativeTunOptionsNormalization(t *testing.T) {
 	if _, err := ParseNativeTunOptionsForBridge([]byte(`{broken`)); !errors.Is(err, ErrConfiguration) {
 		t.Fatalf("损坏 JSON 应返回 ErrConfiguration，实际 %v", err)
 	}
+
+	if !defaultNativeTunOptions().shouldEnableTun() {
+		t.Fatal("缺省 EnableTun 必须为 true 以保持向后兼容")
+	}
+	disabledOpts, err := ParseNativeTunOptionsForBridge([]byte(`{"tunEnabled":false,"mixedPort":7890}`))
+	if err != nil {
+		t.Fatalf("解析 tunEnabled=false 失败: %v", err)
+	}
+	if disabledOpts.shouldEnableTun() {
+		t.Fatal("显式 tunEnabled=false 必须返回 false")
+	}
+}
+
+func TestSetNativeTunEnabledDisableIsIdempotentAndSafe(t *testing.T) {
+	source := []byte("mode: rule\nrules:\n  - MATCH,DIRECT\n")
+	dir := t.TempDir()
+	compiled, _, err := CompileResourceConfigurationForTarget(source, dir, TargetAppleTunnel)
+	if err != nil {
+		t.Fatalf("按 TargetAppleTunnel 编译配置失败: %v", err)
+	}
+	rt, port, err := StartLocalProxy(compiled, dir)
+	if err != nil {
+		t.Fatalf("启动本地代理失败: %v", err)
+	}
+	defer func() {
+		if stopErr := rt.Stop(); stopErr != nil {
+			t.Fatalf("停止运行时失败: %v", stopErr)
+		}
+	}()
+	if port <= 0 {
+		t.Fatalf("本地代理端口无效: %d", port)
+	}
+	dev, boundPort, err := rt.SetNativeTunEnabled(false, defaultNativeTunOptions())
+	if err != nil {
+		t.Fatalf("对未开启 TUN 的运行时关闭 TUN 应幂等成功: %v", err)
+	}
+	if dev != "" || boundPort != port {
+		t.Fatalf("关闭 TUN 后应保留原混合代理端口 %d 且设备名为空，实际 dev=%q port=%d", port, dev, boundPort)
+	}
 }
 
 func TestStartNativeTunRequiresRootAndDoesNotLeakRuntime(t *testing.T) {

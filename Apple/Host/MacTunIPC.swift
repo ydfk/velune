@@ -5,6 +5,7 @@ import Foundation
 @objc(VeluneTunIPC) protocol VeluneTunIPC {
     func inspect(_ reply: @escaping (Data?) -> Void)
     func startWithYaml(_ yaml: Data, resourceMetadata: Data, resourceHandles: [FileHandle], optionsData: Data, reply: @escaping (Data?) -> Void)
+    func setTunEnabled(_ enabled: Bool, optionsData: Data, reply: @escaping (Data?) -> Void)
     func control(_ requestData: Data, reply: @escaping (Data?) -> Void)
     func stop(_ reply: @escaping (Data?) -> Void)
 }
@@ -57,6 +58,7 @@ struct TunStartOptions: Codable, Equatable, Sendable {
     var enableMixedPort: Bool
     var mixedPort: Int
     var allowLAN: Bool
+    var tunEnabled: Bool
 
     init(
         stack: String = "mixed",
@@ -64,7 +66,8 @@ struct TunStartOptions: Codable, Equatable, Sendable {
         strictRoute: Bool = true,
         enableMixedPort: Bool = true,
         mixedPort: Int = 0,
-        allowLAN: Bool = false
+        allowLAN: Bool = false,
+        tunEnabled: Bool = true
     ) {
         self.stack = stack
         self.mtu = min(max(mtu, 1280), 9000)
@@ -72,6 +75,20 @@ struct TunStartOptions: Codable, Equatable, Sendable {
         self.enableMixedPort = enableMixedPort
         self.mixedPort = (mixedPort == 0 || (1024...65535).contains(mixedPort)) ? mixedPort : 0
         self.allowLAN = allowLAN
+        self.tunEnabled = tunEnabled
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            stack: try container.decodeIfPresent(String.self, forKey: .stack) ?? "mixed",
+            mtu: try container.decodeIfPresent(Int.self, forKey: .mtu) ?? 9000,
+            strictRoute: try container.decodeIfPresent(Bool.self, forKey: .strictRoute) ?? true,
+            enableMixedPort: try container.decodeIfPresent(Bool.self, forKey: .enableMixedPort) ?? true,
+            mixedPort: try container.decodeIfPresent(Int.self, forKey: .mixedPort) ?? 0,
+            allowLAN: try container.decodeIfPresent(Bool.self, forKey: .allowLAN) ?? false,
+            tunEnabled: try container.decodeIfPresent(Bool.self, forKey: .tunEnabled) ?? true
+        )
     }
 }
 
@@ -127,6 +144,36 @@ struct TunDaemonInspection: Codable, Equatable, Sendable {
     let deviceName: String?
     let boundPort: Int?
     let protocolVersion: Int
+    let tunActive: Bool
+
+    init(
+        running: Bool,
+        isRoot: Bool,
+        deviceName: String?,
+        boundPort: Int?,
+        protocolVersion: Int,
+        tunActive: Bool? = nil
+    ) {
+        self.running = running
+        self.isRoot = isRoot
+        self.deviceName = deviceName
+        self.boundPort = boundPort
+        self.protocolVersion = protocolVersion
+        self.tunActive = tunActive ?? running
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let running = try container.decode(Bool.self, forKey: .running)
+        self.init(
+            running: running,
+            isRoot: try container.decode(Bool.self, forKey: .isRoot),
+            deviceName: try container.decodeIfPresent(String.self, forKey: .deviceName),
+            boundPort: try container.decodeIfPresent(Int.self, forKey: .boundPort),
+            protocolVersion: try container.decode(Int.self, forKey: .protocolVersion),
+            tunActive: try container.decodeIfPresent(Bool.self, forKey: .tunActive) ?? running
+        )
+    }
 }
 
 struct TunOperationReply: Codable, Equatable, Sendable {

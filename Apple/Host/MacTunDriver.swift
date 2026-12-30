@@ -96,6 +96,8 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
     private(set) var detail: TunnelFailureDetail?
     private(set) var activeDeviceName: String?
     private(set) var activeMixedPort: Int?
+    private(set) var isTunActive = false
+    private(set) var isCoreRunning = false
     var onUnexpectedDisconnect: (@MainActor () async -> Void)?
 
     /// 检查当前应用包内是否嵌入了特权 TUN 守护进程与 LaunchDaemon plist。
@@ -284,9 +286,37 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
         }
 
         routing = activeRouting
-        activeDeviceName = reply.deviceName ?? "utun"
+        isCoreRunning = true
+        isTunActive = options.tunEnabled
+        activeDeviceName = options.tunEnabled ? (reply.deviceName ?? "utun") : nil
         activeMixedPort = reply.boundPort
         session = ProviderReport(phase: .running, sessionID: attempt, identity: identity, restoration: activeRouting.restoration)
+    }
+
+    /// 在不停止守护进程内核的前提下动态开启或关闭 utun 虚拟网卡。
+    func setTunEnabled(_ enabled: Bool, options: TunStartOptions) async throws {
+        guard let link = connection, isCoreRunning else {
+            throw record(.notRunning, stage: .coreStart, detailCode: "tunCoreNotRunning")
+        }
+        var requestOptions = options
+        requestOptions.tunEnabled = enabled
+        let optionsData = (try? JSONEncoder().encode(requestOptions)) ?? Data("{}".utf8)
+        let reply = await sendSetTunEnabled(link, enabled: enabled, options: optionsData)
+        let result = reply.daemonResult
+        guard result == .ok else {
+            let message: String? = reply.detail.flatMap { detailText in
+                result == .startFailed ? "\(result.message)（\(detailText)）" : nil
+            }
+            // 切换失败时保留正在运行的守护进程会话与核心，不销毁 connection。
+            throw record(result, stage: .coreStart, detailCode: reply.detail ?? reply.stage, customMessage: message)
+        }
+        isTunActive = enabled
+        activeDeviceName = enabled ? (reply.deviceName ?? "utun") : nil
+        if let port = reply.boundPort, port > 0 {
+            activeMixedPort = port
+        }
+        issue = nil
+        detail = nil
     }
 
     func stop() async {
@@ -431,6 +461,27 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
         return reply
     }
 
+    private func sendSetTunEnabled(_ link: NSXPCConnection, enabled: Bool, options: Data) async -> TunOperationReply {
+        let (data, xpcError) = await withCheckedContinuation { continuation in
+            let gate = TunDataReplyGate(continuation)
+            guard let remote = link.remoteObjectProxyWithErrorHandler({ error in gate.finish(nil, error: error as NSError) }) as? VeluneTunIPC else {
+                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -2, userInfo: nil))
+                return
+            }
+            remote.setTunEnabled(enabled, optionsData: options) {
+                gate.finish($0)
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
+                gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: [NSLocalizedDescriptionKey: "timeout"]))
+            }
+        }
+        guard let data, let reply = try? JSONDecoder().decode(TunOperationReply.self, from: data) else {
+            let detail = xpcError.map { "xpcSetTun_\($0.code)" } ?? "xpcDecodeOrTimeout"
+            return TunOperationReply(result: .daemonUnavailable, stage: detail)
+        }
+        return reply
+    }
+
     private func sendStop(_ link: NSXPCConnection) async {
         _ = await withCheckedContinuation { continuation in
             let gate = TunDataReplyGate(continuation)
@@ -461,6 +512,8 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
         session = nil
         activeDeviceName = nil
         activeMixedPort = nil
+        isCoreRunning = false
+        isTunActive = false
         previous?.stop()
     }
 

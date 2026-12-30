@@ -53,8 +53,19 @@ struct MacSettingsView: View {
 
     private var systemSection: some View {
         Section {
-            MacAccessPicker(model: model)
-            if !MacProxyDriver.isTunDaemonEmbedded {
+            Toggle("启用系统代理", isOn: Binding(
+                get: { model.macDriver.isCoreRunning ? model.macDriver.isSystemProxyActive : model.macDriver.systemProxyEnabled },
+                set: { enabled in Task { await model.setMacSystemProxyEnabled(enabled) } }
+            ))
+            .disabled(model.macDriver.isTogglingAccessMode)
+
+            if MacProxyDriver.isTunDaemonEmbedded {
+                Toggle("启用 TUN 模式（虚拟网卡）", isOn: Binding(
+                    get: { model.macDriver.isCoreRunning ? model.macDriver.isTunActive : model.macDriver.tunEnabled },
+                    set: { enabled in Task { await model.setMacTunEnabled(enabled) } }
+                ))
+                .disabled(model.macDriver.isTogglingAccessMode)
+            } else {
                 Text("当前应用包缺少 TUN 后台服务组件，仅可使用系统代理模式。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -120,7 +131,7 @@ struct MacSettingsView: View {
         } header: {
             Text("系统设置")
         } footer: {
-            Text("绕过列表会在启用系统代理时同步写入 macOS「网络 → 代理」忽略清单，断开后保守恢复。修改绕过列表后重新连接生效。")
+            Text("系统代理与 TUN 模式可独立开关：运行中关闭 TUN 或系统代理时，代理核心与本地混合端口保持运行。绕过列表会在启用系统代理时同步写入 macOS「网络 → 代理」忽略清单，断开后保守恢复。修改绕过列表后重新连接生效。")
         }
     }
 
@@ -451,7 +462,7 @@ struct MacProxyPortSettingsSection: View {
 
             Toggle("允许局域网连接", isOn: $allowLAN)
 
-            if model.tunnel.canDisconnect && model.macDriver.mode == .system {
+            if model.tunnel.canDisconnect && model.macDriver.activeMixedPort != nil {
                 LabeledContent("当前监听地址") {
                     Text(listenAddressText)
                         .font(.callout.monospaced())
@@ -472,7 +483,7 @@ struct MacProxyPortSettingsSection: View {
                 }
                 .disabled(!hasChanges)
 
-                if model.tunnel.canDisconnect && model.macDriver.mode == .system && hasChanges {
+                if model.tunnel.canDisconnect && model.macDriver.activeMixedPort != nil && hasChanges {
                     Button("保存并重新连接") {
                         save(reconnect: true)
                     }

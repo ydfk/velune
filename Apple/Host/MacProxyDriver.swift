@@ -16,6 +16,12 @@ enum MacAccessMode: String, CaseIterable {
     }
 }
 
+enum MacCoreBackend: Equatable {
+    case none
+    case inProcess
+    case tunDaemon
+}
+
 private final class DataReplyGate: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<(Data?, NSError?), Never>?
@@ -41,14 +47,23 @@ private final class DataReplyGate: @unchecked Sendable {
     private var networkStore: SCDynamicStore?
     private var timingsByAttempt: [UUID: [StageTiming]] = [:]
     private var pendingApprovalAttemptID: UUID?
+    private var daemonReadyForStart = false
+    private var appliedProxyPort: Int?
+
     private(set) var issue: ProxyResult?
     private(set) var detail: TunnelFailureDetail?
     private(set) var port: Int?
     private(set) var networkChangedNotice: String?
     private(set) var pendingRecoveryLease: ProxyInspectionReport?
+    private(set) var activeBackend: MacCoreBackend = .none
+    private(set) var isSystemProxyActive = false
+    private(set) var isTogglingAccessMode = false
+
     var onNetworkReset: (@MainActor () async -> Void)? {
         didSet {
-            tunDriver.onUnexpectedDisconnect = onNetworkReset
+            tunDriver.onUnexpectedDisconnect = { [weak self] in
+                await self?.handleUnexpectedTunDaemonLoss()
+            }
         }
     }
 
@@ -57,30 +72,80 @@ private final class DataReplyGate: @unchecked Sendable {
         MacTunDriver.isEmbedded
     }
 
-    var mode: MacAccessMode = {
-        guard MacProxyDriver.isTunDaemonEmbedded else { return .system }
-        return UserDefaults.standard.bool(forKey: "velune.useTunnel") ? .tunnel : .system
-    }() {
+    var systemProxyEnabled: Bool {
         didSet {
-            if !Self.isTunDaemonEmbedded && mode == .tunnel {
-                mode = .system
+            UserDefaults.standard.set(systemProxyEnabled, forKey: "velune.mac.systemProxyEnabled")
+            if !isCoreRunning {
+                issue = nil
+                detail = nil
+                networkChangedNotice = nil
+            }
+        }
+    }
+
+    var tunEnabled: Bool {
+        didSet {
+            if !Self.isTunDaemonEmbedded && tunEnabled {
+                tunEnabled = false
                 return
             }
-            UserDefaults.standard.set(mode == .tunnel, forKey: "velune.useTunnel")
-            issue = nil
-            detail = nil
-            networkChangedNotice = nil
+            UserDefaults.standard.set(tunEnabled, forKey: "velune.mac.tunEnabled")
+            UserDefaults.standard.set(tunEnabled, forKey: "velune.useTunnel")
+            if !isCoreRunning {
+                issue = nil
+                detail = nil
+                networkChangedNotice = nil
+            }
         }
+    }
+
+    var isTunActive: Bool {
+        activeBackend == .tunDaemon && tunDriver.isTunActive
+    }
+
+    var isCoreRunning: Bool {
+        activeBackend != .none && session != nil
+    }
+
+    /// 若后台守护进程已授权启用，优先使用守护进程托管核心，使运行中可零重启热开关 TUN。
+    var shouldPreferTunDaemon: Bool {
+        Self.isTunDaemonEmbedded && tunDriver.daemonStatus == .enabled
+    }
+
+    var accessStatusSummary: String {
+        switch (isTunActive, isSystemProxyActive) {
+        case (true, true): return "TUN + 系统代理"
+        case (true, false): return "TUN"
+        case (false, true): return "系统代理"
+        case (false, false): return "仅本地端口"
+        }
+    }
+
+    var desiredAccessSummary: String {
+        switch (tunEnabled, systemProxyEnabled) {
+        case (true, true): return "TUN + 系统代理"
+        case (true, false): return "TUN"
+        case (false, true): return "系统代理"
+        case (false, false): return "仅本地端口"
+        }
+    }
+
+    var accessSummaryForDisplay: String {
+        isCoreRunning ? accessStatusSummary : desiredAccessSummary
     }
 
     var tunOptions = TunStartOptions()
 
     var activeTunDeviceName: String? {
-        mode == .tunnel ? tunDriver.activeDeviceName : nil
+        isTunActive ? tunDriver.activeDeviceName : nil
     }
 
     var activeMixedPort: Int? {
-        mode == .tunnel ? tunDriver.activeMixedPort : port
+        switch activeBackend {
+        case .tunDaemon: return tunDriver.activeMixedPort
+        case .inProcess: return port
+        case .none: return nil
+        }
     }
 
     var configuredPort: Int = {
@@ -98,6 +163,27 @@ private final class DataReplyGate: @unchecked Sendable {
     var useProxyBypass: Bool = true
     var proxyBypassDomains: [String] = []
 
+    init() {
+        let defaults = UserDefaults.standard
+        let hasNewKeys = defaults.object(forKey: "velune.mac.systemProxyEnabled") != nil
+            || defaults.object(forKey: "velune.mac.tunEnabled") != nil
+        if hasNewKeys {
+            systemProxyEnabled = defaults.object(forKey: "velune.mac.systemProxyEnabled") as? Bool ?? true
+            tunEnabled = Self.isTunDaemonEmbedded && (defaults.object(forKey: "velune.mac.tunEnabled") as? Bool ?? false)
+        } else if defaults.object(forKey: "velune.useTunnel") != nil {
+            let oldUseTunnel = defaults.bool(forKey: "velune.useTunnel")
+            let initialTun = Self.isTunDaemonEmbedded && oldUseTunnel
+            let initialSystemProxy = !initialTun
+            tunEnabled = initialTun
+            systemProxyEnabled = initialSystemProxy
+            defaults.set(initialSystemProxy, forKey: "velune.mac.systemProxyEnabled")
+            defaults.set(initialTun, forKey: "velune.mac.tunEnabled")
+        } else {
+            systemProxyEnabled = true
+            tunEnabled = false
+        }
+    }
+
     func applyPortSettings(port: Int, allowLAN: Bool) {
         let clamped = (port == 0 || (1024...65535).contains(port)) ? port : 7890
         self.configuredPort = clamped
@@ -105,29 +191,37 @@ private final class DataReplyGate: @unchecked Sendable {
     }
 
     var targetKind: ConnectionTarget {
-        mode == .tunnel ? .macTunnel : .macSystemProxy
+        (isCoreRunning ? isTunActive : tunEnabled) ? .macTunnel : .macSystemProxy
     }
 
     var lastFailureDetail: TunnelFailureDetail? {
-        mode == .tunnel ? tunDriver.lastFailureDetail : detail
+        if let detail { return detail }
+        return tunDriver.lastFailureDetail
     }
 
     func attemptStageTimings(for attemptID: UUID) -> [StageTiming] {
-        mode == .tunnel ? tunDriver.attemptStageTimings(for: attemptID) : (timingsByAttempt[attemptID] ?? [])
+        let proxyTimings = timingsByAttempt[attemptID] ?? []
+        if activeBackend == .tunDaemon || tunEnabled {
+            return tunDriver.attemptStageTimings(for: attemptID) + proxyTimings
+        }
+        return proxyTimings
     }
 
     func lastReportedStage(for identity: TunnelIdentity, attemptID: UUID?) -> AttemptStage? {
-        mode == .tunnel ? tunDriver.lastReportedStage(for: identity, attemptID: attemptID) : detail?.stage
+        detail?.stage ?? tunDriver.lastReportedStage(for: identity, attemptID: attemptID)
     }
 
     func currentStatus() async throws -> SystemTunnelStatus {
-        if mode == .tunnel { return tunDriver.currentStatus() }
+        if activeBackend == .tunDaemon {
+            let status = tunDriver.currentStatus()
+            return status == .connected && session != nil ? .connected : .disconnected
+        }
         return session == nil ? .disconnected : .connected
     }
 
     /// 应用启动时执行的只读检查：绝不弹授权、不改系统代理、不调用 VPN API。
     func inspectStartupState() async {
-        guard mode == .system, service.status == .enabled else {
+        guard service.status == .enabled else {
             pendingRecoveryLease = nil
             return
         }
@@ -141,8 +235,8 @@ private final class DataReplyGate: @unchecked Sendable {
 
     /// 检查从系统设置返回后，原待批准请求是否已可自动继续一次。
     func consumeApprovedRetryFlag() -> Bool {
-        if mode == .tunnel {
-            return tunDriver.consumeApprovedRetryFlag()
+        if tunDriver.consumeApprovedRetryFlag() {
+            return true
         }
         guard pendingApprovalAttemptID != nil, service.status == .enabled else { return false }
         pendingApprovalAttemptID = nil
@@ -223,7 +317,7 @@ private final class DataReplyGate: @unchecked Sendable {
             if !isRunningFromApplications {
                 throw record(.agentUnavailable, stage: .authorization, errorDomain: lastError?.domain,
                              errorCode: lastError?.code, detailCode: "notInApplications_\(statusName)",
-                             customMessage: "当前应用未从「应用程序」启动（macOS 后台代理助手要求安装到 /Applications）。请将新版 Velune.app 覆盖到「应用程序」后重新启动，或先切换为 TUN 模式。")
+                             customMessage: "当前应用未从「应用程序」启动（macOS 后台代理助手要求安装到 /Applications）。请将新版 Velune.app 覆盖到「应用程序」后重新启动，或先开启 TUN 模式。")
             }
             throw record(.agentUnavailable, stage: .authorization, errorDomain: lastError?.domain,
                          errorCode: lastError?.code, detailCode: "register_\(statusName)",
@@ -231,12 +325,7 @@ private final class DataReplyGate: @unchecked Sendable {
         }
     }
 
-    func configure() async throws {
-        issue = nil
-        detail = nil
-        networkChangedNotice = nil
-        if mode == .tunnel { return try await tunDriver.configure() }
-
+    private func prepareSystemProxyAgent() async throws {
         try await registerAgentIfNeeded()
 
         // 验证 XPC 连通性；若刚更新版本导致旧 launchd 句柄失效或协议不匹配，尝试一次刷新重注册。
@@ -276,18 +365,359 @@ private final class DataReplyGate: @unchecked Sendable {
         )
     }
 
+    private func effectiveTunOptions(tunEnabled: Bool, enableMixedPort: Bool) -> TunStartOptions {
+        var opts = tunOptions
+        opts.tunEnabled = tunEnabled
+        opts.enableMixedPort = enableMixedPort
+        opts.mixedPort = configuredPort
+        opts.allowLAN = allowLAN
+        return opts
+    }
+
+    func configure() async throws {
+        issue = nil
+        detail = nil
+        networkChangedNotice = nil
+        daemonReadyForStart = false
+
+        let preferDaemon = tunEnabled || shouldPreferTunDaemon
+        if preferDaemon {
+            do {
+                try await tunDriver.configure()
+                daemonReadyForStart = true
+            } catch {
+                if tunEnabled {
+                    throw error
+                }
+                // 仅当用户未强制开启 TUN 时，守护进程暂不可用可平滑回退至进程内核心。
+                daemonReadyForStart = false
+            }
+        }
+        if systemProxyEnabled {
+            try await prepareSystemProxyAgent()
+        }
+    }
+
     func start(_ identity: TunnelIdentity) async throws {
         try await start(identity, attemptID: UUID())
     }
 
     func start(_ identity: TunnelIdentity, attemptID: UUID) async throws {
-        if mode == .tunnel { return try await tunDriver.start(identity, attemptID: attemptID, options: tunOptions) }
         timingsByAttempt[attemptID] = []
         let attempt = UUID()
         generation = attempt
+
+        if tunEnabled || daemonReadyForStart {
+            let needMixedPort = tunOptions.enableMixedPort || systemProxyEnabled || !tunEnabled
+            let opts = effectiveTunOptions(tunEnabled: tunEnabled, enableMixedPort: needMixedPort)
+            try await tunDriver.start(identity, attemptID: attemptID, options: opts)
+            guard generation == attempt else {
+                await tunDriver.stop()
+                throw CancellationError()
+            }
+            activeBackend = .tunDaemon
+            session = try await tunDriver.report()
+            if systemProxyEnabled {
+                if let mixedPort = tunDriver.activeMixedPort, mixedPort > 0 {
+                    do {
+                        try await enableSystemProxyOnRunningPort(mixedPort, attempt: attempt, attemptID: attemptID)
+                    } catch {
+                        if !tunEnabled {
+                            await tunDriver.stop()
+                            activeBackend = .none
+                            session = nil
+                            throw error
+                        }
+                        // TUN 已成功运行，系统代理写入失败时不强行杀死 TUN，仅就地提示。
+                        networkChangedNotice = detail?.userMessage ?? "TUN 已启动，但系统代理未能开启。"
+                    }
+                } else {
+                    networkChangedNotice = "TUN 已启动，但混合代理端口不可用，暂未开启系统代理。"
+                }
+            }
+            return
+        }
+
         guard let root = TunnelIdentifiers.macRuntimeContainerURL()
         else { throw record(.coreFailed, stage: .coreStart, detailCode: "appGroupMissing") }
 
+        let (runtime, number) = try await startInProcessCore(identity, root: root, attemptID: attemptID)
+        guard generation == attempt else {
+            await Task.detached { runtime.stop() }.value
+            throw CancellationError()
+        }
+        routing = runtime
+        port = number
+        activeBackend = .inProcess
+        session = ProviderReport(phase: .running, sessionID: attempt, identity: identity, restoration: runtime.restoration)
+
+        if systemProxyEnabled {
+            do {
+                try await enableSystemProxyOnRunningPort(number, attempt: attempt, attemptID: attemptID)
+            } catch {
+                await shutDown()
+                throw error
+            }
+        }
+    }
+
+    /// 在运行中独立开启或关闭系统代理，绝不退出代理核心或 TUN。
+    @discardableResult
+    func setSystemProxyEnabledLive(_ enabled: Bool) async -> Bool {
+        systemProxyEnabled = enabled
+        guard isCoreRunning else { return true }
+        guard !isTogglingAccessMode else { return false }
+        isTogglingAccessMode = true
+        defer { isTogglingAccessMode = false }
+
+        issue = nil
+        detail = nil
+        networkChangedNotice = nil
+
+        if enabled {
+            if isSystemProxyActive { return true }
+            if activeBackend == .tunDaemon && (tunDriver.activeMixedPort ?? 0) <= 0 {
+                let opts = effectiveTunOptions(tunEnabled: isTunActive, enableMixedPort: true)
+                do {
+                    try await tunDriver.setTunEnabled(isTunActive, options: opts)
+                } catch {
+                    return false
+                }
+            }
+            guard let targetPort = activeMixedPort, targetPort > 0 else {
+                _ = record(.coreFailed, stage: .systemApply, detailCode: "mixedPortUnavailable",
+                           customMessage: "当前核心未监听本地混合代理端口，请先在「核心设置」中开启本地混合端口或重启代理。")
+                return false
+            }
+            do {
+                try await prepareSystemProxyAgent()
+                try await enableSystemProxyOnRunningPort(targetPort, attempt: session?.sessionID ?? generation, attemptID: UUID())
+                return true
+            } catch {
+                return false
+            }
+        } else {
+            guard isSystemProxyActive else { return true }
+            stopNetworkServiceObserver()
+            let targetPort = appliedProxyPort ?? activeMixedPort ?? 0
+            if targetPort > 0 {
+                let link = connection ?? makeConnection()
+                guard let link else {
+                    _ = record(.restoreFailed, stage: .disconnectRestore, detailCode: "agentUnreachable")
+                    return false
+                }
+                if connection == nil { link.resume() }
+                let reply = await sendRestore(link, expectedPort: targetPort)
+                if connection == nil { link.invalidate() }
+                guard reply.proxyResult == .ok else {
+                    _ = record(.restoreFailed, stage: .disconnectRestore, scErrorCode: reply.scErrorCode, osStatus: reply.osStatus, detailCode: reply.stage)
+                    return false
+                }
+            }
+            connection?.invalidate()
+            connection = nil
+            appliedProxyPort = nil
+            isSystemProxyActive = false
+            return true
+        }
+    }
+
+    /// 在运行中独立开启或关闭 TUN 模式：
+    /// - 已由守护进程托管核心时，零重启热切换 utun，代理核心、节点选择与混合端口完全不退出。
+    /// - 当前处于进程内核心且首次开启 TUN 时，无缝升级至守护进程并保留系统代理状态。
+    @discardableResult
+    func setTunEnabledLive(_ enabled: Bool, upgradeIdentity: TunnelIdentity? = nil) async -> Bool {
+        let clamped = Self.isTunDaemonEmbedded && enabled
+        tunEnabled = clamped
+        guard isCoreRunning else { return true }
+        guard !isTogglingAccessMode else { return false }
+        isTogglingAccessMode = true
+        defer { isTogglingAccessMode = false }
+
+        issue = nil
+        detail = nil
+        networkChangedNotice = nil
+
+        switch activeBackend {
+        case .none:
+            return true
+        case .tunDaemon:
+            let needMixedPort = !clamped || tunOptions.enableMixedPort || isSystemProxyActive
+            let opts = effectiveTunOptions(tunEnabled: clamped, enableMixedPort: needMixedPort)
+            let oldProxyPort = appliedProxyPort
+            do {
+                try await tunDriver.setTunEnabled(clamped, options: opts)
+            } catch {
+                // 若是开启失败且用户期望保持原状态，回退持久化标记并保留核心运行。
+                if clamped {
+                    tunEnabled = false
+                }
+                return false
+            }
+            if !clamped && isSystemProxyActive,
+               let newPort = tunDriver.activeMixedPort, newPort > 0,
+               let oldProxyPort, newPort != oldProxyPort {
+                await rebindSystemProxyPort(from: oldProxyPort, to: newPort)
+            }
+            return true
+        case .inProcess:
+            guard clamped else { return true }
+            guard let upgradeIdentity else {
+                tunEnabled = false
+                _ = record(.coreFailed, stage: .coreStart, detailCode: "missingTunSnapshot",
+                           customMessage: "尚未准备好 TUN 运行配置，请稍后重试。")
+                return false
+            }
+            do {
+                try await tunDriver.configure()
+            } catch {
+                tunEnabled = false
+                return false
+            }
+            let previousIdentity = session?.identity
+            let wasProxyActive = isSystemProxyActive
+            let oldProxyPort = appliedProxyPort
+
+            // 仅暂停进程内核心以释放固定端口；保留系统代理租约待守护进程就绪后继续复用或重绑。
+            stopNetworkServiceObserver()
+            let previousRouting = routing
+            routing = nil
+            port = nil
+            if let previousRouting {
+                await Task.detached { previousRouting.stop() }.value
+            }
+
+            let opts = effectiveTunOptions(tunEnabled: true, enableMixedPort: true)
+            do {
+                let attemptID = UUID()
+                try await tunDriver.start(upgradeIdentity, attemptID: attemptID, options: opts)
+                let newReport = try await tunDriver.report()
+                activeBackend = .tunDaemon
+                session = newReport
+                generation = newReport.sessionID ?? UUID()
+                if wasProxyActive, let newPort = tunDriver.activeMixedPort, newPort > 0 {
+                    if let oldProxyPort, oldProxyPort != newPort {
+                        await rebindSystemProxyPort(from: oldProxyPort, to: newPort)
+                    } else {
+                        appliedProxyPort = newPort
+                        startNetworkServiceObserver(attempt: generation)
+                    }
+                }
+                await onNetworkReset?()
+                return true
+            } catch {
+                let tunError = tunDriver.issue
+                let tunDetail = tunDriver.detail
+                tunEnabled = false
+                // 尽力恢复原进程内核心，避免用户代理意外中断。
+                if let previousIdentity, let root = TunnelIdentifiers.macRuntimeContainerURL(),
+                   let (restored, restoredPort) = try? await startInProcessCore(previousIdentity, root: root, attemptID: UUID()) {
+                    routing = restored
+                    port = restoredPort
+                    activeBackend = .inProcess
+                    let restoredSession = ProviderReport(phase: .running, sessionID: UUID(), identity: previousIdentity, restoration: restored.restoration)
+                    session = restoredSession
+                    generation = restoredSession.sessionID ?? UUID()
+                    if wasProxyActive {
+                        if let oldProxyPort, oldProxyPort != restoredPort {
+                            await rebindSystemProxyPort(from: oldProxyPort, to: restoredPort)
+                        } else {
+                            appliedProxyPort = restoredPort
+                            startNetworkServiceObserver(attempt: generation)
+                        }
+                    }
+                    await onNetworkReset?()
+                } else {
+                    activeBackend = .none
+                    session = nil
+                    if wasProxyActive, let oldProxyPort {
+                        let link = connection ?? makeConnection()
+                        if let link {
+                            if connection == nil { link.resume() }
+                            _ = await sendRestore(link, expectedPort: oldProxyPort)
+                            if connection == nil { link.invalidate() }
+                        }
+                        connection?.invalidate()
+                        connection = nil
+                        appliedProxyPort = nil
+                        isSystemProxyActive = false
+                    }
+                }
+                if let tunDetail {
+                    detail = tunDetail
+                } else if let tunError {
+                    detail = TunnelFailureDetail(kind: tunError.code, stage: .coreStart, userMessage: tunError.message)
+                }
+                return false
+            }
+        }
+    }
+
+    func stop() async {
+        stopNetworkServiceObserver()
+        if isSystemProxyActive, let activePort = appliedProxyPort {
+            let link = connection ?? makeConnection()
+            if let link {
+                if connection == nil { link.resume() }
+                let reply = await sendRestore(link, expectedPort: activePort)
+                if connection == nil { link.invalidate() }
+                // 恢复失败时保持本地内核运行，绝不令用户断网或假报已断开。
+                guard reply.proxyResult == .ok else {
+                    _ = record(.restoreFailed, stage: .disconnectRestore, scErrorCode: reply.scErrorCode, osStatus: reply.osStatus, detailCode: reply.stage)
+                    return
+                }
+                if issue == .restoreFailed { issue = nil; detail = nil }
+            } else {
+                _ = record(.restoreFailed, stage: .disconnectRestore, detailCode: "agentUnreachable")
+                return
+            }
+        }
+        connection?.invalidate()
+        connection = nil
+        appliedProxyPort = nil
+        isSystemProxyActive = false
+
+        if activeBackend == .tunDaemon {
+            await tunDriver.stop()
+        }
+        await shutDown()
+    }
+
+    func report() async throws -> ProviderReport {
+        if activeBackend == .tunDaemon {
+            let live = try await tunDriver.report()
+            session = live
+            checkSystemProxyStillApplied()
+            return live
+        }
+        guard let session else { throw TunnelControlError.providerUnreachable }
+        // 系统代理被外部关闭时仅更新开关状态并提示，不误判代理核心已断开。
+        checkSystemProxyStillApplied()
+        return session
+    }
+
+    func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
+        if activeBackend == .tunDaemon {
+            return try await tunDriver.control(request, session: session)
+        }
+        guard let routing, self.session == session else { throw CoreControlFailure.notRunning }
+        let reply = try await Task.detached { try routing.control(request) }.value
+        guard self.session == session else { throw CoreControlFailure.notRunning }
+        return reply
+    }
+
+    func showApproval(attemptID: UUID? = nil) {
+        if tunEnabled {
+            tunDriver.showApproval(attemptID: attemptID)
+            return
+        }
+        pendingApprovalAttemptID = attemptID
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
+    // MARK: - 内部辅件
+
+    private func startInProcessCore(_ identity: TunnelIdentity, root: URL, attemptID: UUID) async throws -> (DeviceRoutingRuntime, Int) {
         let coreBegin = monotonicMs()
         let requestedPort = configuredPort
         let allowLANFlag = allowLAN
@@ -325,32 +755,26 @@ private final class DataReplyGate: @unchecked Sendable {
                 .coreFailed,
                 stage: .coreStart,
                 detailCode: "portInUse",
-                customMessage: "本地代理端口 \(busyPort) 已被其他程序占用，请前往「设置」修改端口后重试。"
+                customMessage: "本地代理端口 \(busyPort) 已被其他程序占用，请前往「核心设置」修改端口后重试。"
             )
         } catch {
             appendTiming(attemptID, .coreStart, start: coreBegin, succeeded: false, detailCode: "coreStartFailed")
             throw record(.coreFailed, stage: .coreStart)
         }
         appendTiming(attemptID, .coreStart, start: coreBegin, succeeded: true)
+        return prepared
+    }
 
-        let (runtime, number) = prepared
-        guard generation == attempt else {
-            await Task.detached { runtime.stop() }.value
-            throw CancellationError()
-        }
-        routing = runtime
-
-        // 先真实探测回环监听可接受 HTTP/CONNECT 代理请求，再改动系统代理设置。
+    private func enableSystemProxyOnRunningPort(_ number: Int, attempt: UUID, attemptID: UUID) async throws {
         let probeBegin = monotonicMs()
         let probeOK = await Self.probeLocalProxy(port: number)
         appendTiming(attemptID, .localProxyProbe, start: probeBegin, succeeded: probeOK, detailCode: probeOK ? "ok" : "probeFailed")
         guard probeOK else {
-            await shutDown()
             throw record(.coreFailed, stage: .localProxyProbe, detailCode: "probeFailed")
         }
 
+        connection?.invalidate()
         guard let link = makeConnection() else {
-            await shutDown()
             throw record(.agentUnavailable, stage: .systemApply)
         }
         link.invalidationHandler = { [weak self] in
@@ -364,7 +788,6 @@ private final class DataReplyGate: @unchecked Sendable {
 
         let applyBegin = monotonicMs()
         let reply = await sendApply(link, port: number, attemptID: attemptID.uuidString)
-        guard generation == attempt else { throw issue ?? .agentUnavailable }
         let result = reply.proxyResult
         appendTiming(
             attemptID, .systemApply, start: applyBegin, succeeded: result == .ok,
@@ -373,18 +796,18 @@ private final class DataReplyGate: @unchecked Sendable {
             detailCode: reply.stage
         )
         guard result == .ok else {
-            await shutDown()
+            connection?.invalidate()
+            connection = nil
             throw record(result, stage: .systemApply, scErrorCode: reply.scErrorCode, osStatus: reply.osStatus, detailCode: reply.stage)
         }
 
-        port = number
         pendingRecoveryLease = nil
-        session = ProviderReport(phase: .running, sessionID: attempt, identity: identity, restoration: runtime.restoration)
+        appliedProxyPort = number
+        isSystemProxyActive = true
 
         // 独立回读系统代理动态存储，确认两个代理字段均已生效。
         let readbackBegin = monotonicMs()
         for _ in 0..<20 {
-            guard generation == attempt else { throw issue ?? .agentUnavailable }
             if isApplied(number) {
                 appendTiming(attemptID, .readbackVerify, start: readbackBegin, succeeded: true)
                 startNetworkServiceObserver(attempt: attempt)
@@ -393,63 +816,65 @@ private final class DataReplyGate: @unchecked Sendable {
             try await Task.sleep(for: .milliseconds(100))
         }
         appendTiming(attemptID, .readbackVerify, start: readbackBegin, succeeded: false, detailCode: "readbackTimeout")
+        isSystemProxyActive = false
+        appliedProxyPort = nil
         throw record(.inactive, stage: .readbackVerify, detailCode: "readbackTimeout")
     }
 
-    func stop() async {
-        if mode == .tunnel { return await tunDriver.stop() }
-        stopNetworkServiceObserver()
-        if let activePort = port {
+    private func rebindSystemProxyPort(from oldPort: Int, to newPort: Int) async {
+        let link = connection ?? makeConnection()
+        guard let link else {
+            isSystemProxyActive = false
+            appliedProxyPort = nil
+            return
+        }
+        if connection == nil {
+            connection = link
+            link.resume()
+        }
+        _ = await sendRestore(link, expectedPort: oldPort)
+        let reply = await sendApply(link, port: newPort, attemptID: UUID().uuidString)
+        if reply.proxyResult == .ok {
+            appliedProxyPort = newPort
+            isSystemProxyActive = true
+            startNetworkServiceObserver(attempt: session?.sessionID ?? generation)
+        } else {
+            isSystemProxyActive = false
+            appliedProxyPort = nil
+            networkChangedNotice = "已切换接入模式，请重新开启系统代理。"
+        }
+    }
+
+    private func checkSystemProxyStillApplied() {
+        guard isSystemProxyActive, let activePort = appliedProxyPort else { return }
+        if !isApplied(activePort) {
+            stopNetworkServiceObserver()
+            isSystemProxyActive = false
+            appliedProxyPort = nil
+            connection?.invalidate()
+            connection = nil
+            networkChangedNotice = "系统代理已被外部修改，可点击「系统代理」重新开启。"
+        }
+    }
+
+    private func handleUnexpectedTunDaemonLoss() async {
+        if isSystemProxyActive, let activePort = appliedProxyPort {
             let link = connection ?? makeConnection()
             if let link {
                 if connection == nil { link.resume() }
-                let reply = await sendRestore(link, expectedPort: activePort)
+                _ = await sendRestore(link, expectedPort: activePort)
                 if connection == nil { link.invalidate() }
-                // 恢复失败时保持本地内核运行，绝不令用户断网或假报已断开。
-                guard reply.proxyResult == .ok else {
-                    _ = record(.restoreFailed, stage: .disconnectRestore, scErrorCode: reply.scErrorCode, osStatus: reply.osStatus, detailCode: reply.stage)
-                    return
-                }
-                if issue == .restoreFailed { issue = nil; detail = nil }
-            } else {
-                _ = record(.restoreFailed, stage: .disconnectRestore, detailCode: "agentUnreachable")
-                return
             }
         }
-        await shutDown()
+        stopNetworkServiceObserver()
+        connection?.invalidate()
+        connection = nil
+        appliedProxyPort = nil
+        isSystemProxyActive = false
+        activeBackend = .none
+        session = nil
+        await onNetworkReset?()
     }
-
-    func report() async throws -> ProviderReport {
-        if mode == .tunnel { return try await tunDriver.report() }
-        guard let session else { throw TunnelControlError.providerUnreachable }
-        guard let port, isApplied(port) else {
-            if issue != .restoreFailed {
-                _ = record(.inactive, stage: .readbackVerify, detailCode: "proxyClearedExternally")
-            }
-            throw TunnelControlError.providerUnreachable
-        }
-        if issue == .inactive { issue = nil; detail = nil }
-        return session
-    }
-
-    func control(_ request: CoreControlRequest, session: ProviderReport) async throws -> CoreControlReply {
-        if mode == .tunnel { return try await tunDriver.control(request, session: session) }
-        guard let routing, self.session == session else { throw CoreControlFailure.notRunning }
-        let reply = try await Task.detached { try routing.control(request) }.value
-        guard self.session == session else { throw CoreControlFailure.notRunning }
-        return reply
-    }
-
-    func showApproval(attemptID: UUID? = nil) {
-        if mode == .tunnel {
-            tunDriver.showApproval(attemptID: attemptID)
-            return
-        }
-        pendingApprovalAttemptID = attemptID
-        SMAppService.openSystemSettingsLoginItems()
-    }
-
-    // MARK: - 内部辅件
 
     private func record(
         _ failure: ProxyResult,
@@ -577,25 +1002,30 @@ private final class DataReplyGate: @unchecked Sendable {
         return reply
     }
 
-    /// 助手连接丢失时，先检查系统代理是否仍指向本机端口；若仍指向则尝试一次重连恢复，失败时保留监听防断网。
+    /// 助手连接丢失时，若当前未主动关闭系统代理，仅尝试恢复系统代理并更新状态，绝不关闭仍在运行的代理核心或 TUN。
     private func agentLost(_ attempt: UUID) async {
-        guard generation == attempt else { return }
-        if let activePort = port, matchesAnyField(activePort) {
+        guard isSystemProxyActive, let activePort = appliedProxyPort else { return }
+        if matchesAnyField(activePort) {
             if let retryLink = makeConnection() {
                 retryLink.resume()
                 let reply = await sendRestore(retryLink, expectedPort: activePort)
                 retryLink.invalidate()
                 if reply.proxyResult == .ok {
-                    issue = .agentUnavailable
-                    await shutDown()
+                    isSystemProxyActive = false
+                    appliedProxyPort = nil
+                    connection = nil
+                    stopNetworkServiceObserver()
+                    networkChangedNotice = "代理助手已断开，已恢复系统代理（代理核心保持运行）。"
                     return
                 }
             }
             _ = record(.restoreFailed, stage: .disconnectRestore, detailCode: "agentLostKeptListening")
             return
         }
-        _ = record(session == nil ? .agentUnavailable : .restoreFailed, stage: .disconnectRestore, detailCode: "agentLost")
-        await shutDown()
+        isSystemProxyActive = false
+        appliedProxyPort = nil
+        connection = nil
+        stopNetworkServiceObserver()
     }
 
     private func shutDown() async {
@@ -603,25 +1033,40 @@ private final class DataReplyGate: @unchecked Sendable {
         generation = UUID()
         connection?.invalidate()
         connection = nil
+        appliedProxyPort = nil
+        isSystemProxyActive = false
+        activeBackend = .none
         session = nil
         port = nil
+        daemonReadyForStart = false
         let previous = routing
         routing = nil
         if let previous { await Task.detached { previous.stop() }.value }
     }
 
-    /// 监听主网络服务切换（如 Wi-Fi <-> 有线）；切换时安全恢复旧服务代理并提示用户重新连接。
+    /// 监听主网络服务切换（如 Wi-Fi <-> 有线）；切换时安全恢复旧网络的系统代理，不强杀代理核心或 TUN。
     private func startNetworkServiceObserver(attempt: UUID) {
         stopNetworkServiceObserver()
         let initialService = Self.currentPrimaryServiceID()
         let context = UnsafeMutableRawPointer(Unmanaged.passRetained(NetworkObserverBox { [weak self] in
             Task { @MainActor in
-                guard let self, self.generation == attempt, self.port != nil else { return }
+                guard let self, self.isSystemProxyActive, let activePort = self.appliedProxyPort else { return }
                 let latest = Self.currentPrimaryServiceID()
                 guard latest != initialService else { return }
-                self.networkChangedNotice = "网络已切换，已恢复原网络代理，请重新连接。"
-                await self.stop()
-                await self.onNetworkReset?()
+                self.stopNetworkServiceObserver()
+                let link = self.connection ?? self.makeConnection()
+                if let link {
+                    if self.connection == nil { link.resume() }
+                    let reply = await self.sendRestore(link, expectedPort: activePort)
+                    if self.connection == nil { link.invalidate() }
+                    if reply.proxyResult == .ok {
+                        self.isSystemProxyActive = false
+                        self.appliedProxyPort = nil
+                        self.connection?.invalidate()
+                        self.connection = nil
+                        self.networkChangedNotice = "网络已切换，已恢复原网络系统代理，可按需重新开启。"
+                    }
+                }
             }
         }).toOpaque())
         var storeContext = SCDynamicStoreContext(version: 0, info: context, retain: nil, release: { pointer in
@@ -659,7 +1104,7 @@ private final class DataReplyGate: @unchecked Sendable {
         return nil
     }
 
-    /// 实际向回环代理端口发起 HTTP OPTIONS 检测，确保代理协议监听就绪而非仅 TCP 可连。
+    /// 实际向回环代理端口发起 HTTP CONNECT 检测，确保代理协议监听就绪而非仅 TCP 可连。
     private static func probeLocalProxy(port: Int) async -> Bool {
         await Task.detached(priority: .userInitiated) {
             var addr = sockaddr_in()

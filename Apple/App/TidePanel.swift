@@ -158,14 +158,14 @@ struct TidePanel: View {
         case .preparing: return "正在读取配置"
         case .starting, .connecting:
             #if os(macOS)
-            return model.macDriver.mode == .system ? "正在启用系统代理" : "正在等待系统允许添加 VPN"
+            return model.macDriver.tunEnabled ? "正在启动 TUN" : (model.macDriver.systemProxyEnabled ? "正在启用系统代理" : "正在启动代理核心")
             #else
             return "正在连接"
             #endif
         case .verifying: return "正在确认会话"
         case .connected:
             #if os(macOS)
-            return model.macDriver.mode == .system ? "系统代理已开启" : "已连接"
+            return model.macDriver.accessStatusSummary
             #else
             return "已连接"
             #endif
@@ -181,11 +181,14 @@ struct TidePanel: View {
         if let progress = model.preparationProgress { return progress.title }
         #if os(macOS)
         if model.tunnel.phase == .connected {
-            if model.macDriver.mode == .system, let port = model.macDriver.port {
-                return "本机回环 127.0.0.1:\(port)"
-            }
-            if model.macDriver.mode == .tunnel, let device = model.macDriver.activeTunDeviceName {
+            if model.macDriver.isTunActive, let device = model.macDriver.activeTunDeviceName {
+                if let port = model.macDriver.activeMixedPort, port > 0 {
+                    return "虚拟网卡 \(device) · 127.0.0.1:\(port)"
+                }
                 return "虚拟网卡 \(device)"
+            }
+            if let port = model.macDriver.activeMixedPort, port > 0 {
+                return "本机回环 127.0.0.1:\(port)"
             }
         }
         #endif

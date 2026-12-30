@@ -35,9 +35,10 @@ var ErrAlreadyRunning = errors.New("a Mihomo runtime is already active")
 var ErrNotRunning = errors.New("runtime is not running")
 
 type Runtime struct {
-	proxy          *localProxy
-	nativeTun      io.Closer
-	logs           *logJournal
+	proxy           *localProxy
+	nativeTun       io.Closer
+	nativeTunDevice string
+	logs            *logJournal
 	flow           *PacketFlow
 	stack          tun.Stack
 	packetSession  *tunnel.PacketSession
@@ -256,8 +257,11 @@ func (r *Runtime) Stop() error {
 	}
 	if r.proxy != nil {
 		r.proxy.close()
-	} else if r.nativeTun == nil {
+	}
+	if r.flow != nil {
 		r.flow.Close()
+	}
+	if r.stack != nil {
 		err = r.stack.Close()
 	}
 	r.packetSession.StopAndWait()

@@ -71,7 +71,7 @@ enum AutoSubscriptionCheckReason: Sendable {
 
     var activeRuntimeTarget: RuntimeTarget {
         #if os(macOS)
-        return macDriver.mode.runtimeTarget
+        return (macDriver.tunEnabled || macDriver.shouldPreferTunDaemon) ? .appleTunnel : .macLocalProxy
         #else
         return .appleTunnel
         #endif
@@ -505,7 +505,11 @@ enum AutoSubscriptionCheckReason: Sendable {
             autoConnectOnLaunch: next.autoConnectOnLaunch,
             showMenuBarSpeed: next.showMenuBarSpeed,
             useSystemProxyBypass: next.useSystemProxyBypass,
-            systemProxyBypassDomains: next.systemProxyBypassDomains
+            systemProxyBypassDomains: next.systemProxyBypassDomains,
+            tunStack: next.tunStack,
+            tunMTU: next.tunMTU,
+            tunStrictRoute: next.tunStrictRoute,
+            tunEnableMixedPort: next.tunEnableMixedPort
         )
         guard normalized != appPreferences else { return }
         appPreferences = normalized
@@ -531,7 +535,8 @@ enum AutoSubscriptionCheckReason: Sendable {
             strictRoute: appPreferences.tunStrictRoute,
             enableMixedPort: appPreferences.tunEnableMixedPort,
             mixedPort: macDriver.configuredPort,
-            allowLAN: macDriver.allowLAN
+            allowLAN: macDriver.allowLAN,
+            tunEnabled: macDriver.tunEnabled
         )
         #endif
     }
@@ -705,8 +710,12 @@ enum AutoSubscriptionCheckReason: Sendable {
         #if os(macOS)
         systemIntegration.refresh()
         await macDriver.inspectStartupState()
-        if macDriver.consumeApprovedRetryFlag(), canToggleTunnel, !tunnel.canDisconnect {
-            await connect()
+        if macDriver.consumeApprovedRetryFlag() {
+            if macDriver.isCoreRunning, macDriver.tunEnabled, !macDriver.isTunActive {
+                await setMacTunEnabled(true)
+            } else if canToggleTunnel, !tunnel.canDisconnect {
+                await connect()
+            }
         }
         #endif
     }
@@ -867,11 +876,11 @@ enum AutoSubscriptionCheckReason: Sendable {
     var tunnelFailureMessage: String? {
         #if os(macOS)
         if let notice = macDriver.networkChangedNotice { return notice }
-        if macDriver.mode == .tunnel {
+        if let detail = macDriver.detail { return detail.userMessage }
+        if let issue = macDriver.issue { return issue.message }
+        if macDriver.tunEnabled || macDriver.activeBackend == .tunDaemon {
             if let detail = macDriver.tunDriver.detail { return detail.userMessage }
             if let issue = macDriver.tunDriver.issue { return issue.message }
-        } else {
-            if let issue = macDriver.issue { return issue.message }
         }
         #endif
         if let detail = tunnel.failureDetail { return detail.userMessage }
@@ -910,7 +919,85 @@ enum AutoSubscriptionCheckReason: Sendable {
     }
 
     #if os(macOS)
-    /// 在当前页面直接注册并启用 macOS TUN 后台服务；就绪后可按需自动继续连接。
+    /// 独立开关 macOS 系统代理（运行中热开关，不退出代理核心）。
+    func setMacSystemProxyEnabled(_ enabled: Bool) async {
+        _ = await macDriver.setSystemProxyEnabledLive(enabled)
+        syncAppPreferencesToRuntime()
+        await refreshSelectedReadiness()
+    }
+
+    /// 独立开关 macOS TUN 模式（已由守护进程托管时零重启热切换；首次从进程内升级时自动准备 TUN 快照）。
+    func setMacTunEnabled(_ enabled: Bool) async {
+        if !enabled {
+            _ = await macDriver.setTunEnabledLive(false)
+            syncAppPreferencesToRuntime()
+            await refreshSelectedReadiness()
+            return
+        }
+        guard MacProxyDriver.isTunDaemonEmbedded else { return }
+        systemIntegration.refresh()
+        if systemIntegration.tunDaemonStatus != .enabled {
+            await systemIntegration.registerTunDaemon()
+            systemIntegration.refresh()
+            if systemIntegration.tunDaemonStatus != .enabled {
+                macDriver.tunEnabled = true
+                if systemIntegration.tunDaemonStatus == .requiresApproval {
+                    macDriver.tunDriver.armPendingApprovalRetry()
+                }
+                await refreshSelectedReadiness()
+                return
+            }
+        }
+        if macDriver.isCoreRunning && macDriver.activeBackend == .inProcess {
+            guard let upgradeIdentity = await prepareTunUpgradeIdentity() else {
+                await refreshSelectedReadiness()
+                return
+            }
+            _ = await macDriver.setTunEnabledLive(true, upgradeIdentity: upgradeIdentity)
+        } else {
+            _ = await macDriver.setTunEnabledLive(true)
+        }
+        syncAppPreferencesToRuntime()
+        await refreshSelectedReadiness()
+    }
+
+    /// 当核心正在进程内运行时，提前为当前运行配置编译并激活 `.appleTunnel` 快照以供无缝升级至 TUN 守护进程。
+    private func prepareTunUpgradeIdentity() async -> TunnelIdentity? {
+        guard let preparationService, let sharedContainer,
+              let targetProfileID = tunnel.activeIdentity?.profileID ?? selectedID else {
+            errorMessage = AppErrorText.message(AppSetupError.noProfile)
+            return nil
+        }
+        do {
+            var build: ReadyRuntimeBuild
+            do {
+                build = try await preparationService.readySnapshot(targetProfileID, target: .appleTunnel)
+            } catch PreparationCacheError.missing, PreparationCacheError.versionMismatch, PreparationCacheError.corrupted {
+                preparationProgress = .planning
+                defer { preparationProgress = nil }
+                _ = try await preparationService.buildAndPublish(targetProfileID, target: .appleTunnel, force: false) { [weak self] step in
+                    Task { @MainActor in self?.preparationProgress = step }
+                }
+                build = try await preparationService.readySnapshot(targetProfileID, target: .appleTunnel)
+            }
+            let store = SnapshotStore(container: sharedContainer)
+            try await store.saveCandidateFromLocations(
+                profileID: targetProfileID,
+                revisionID: build.snapshotRevisionID,
+                sourceRevisionID: build.sourceRevisionID,
+                yaml: build.yaml,
+                resourceLocations: build.geoResourceLocations
+            )
+            try await store.setCandidatePointer(build.snapshotRevisionID)
+            try await store.activate(build.snapshotRevisionID)
+            return TunnelIdentity(profileID: targetProfileID, revisionID: build.snapshotRevisionID)
+        } catch {
+            errorMessage = AppErrorText.message(error)
+            return nil
+        }
+    }
+
+    /// 在当前页面直接注册并启用 macOS TUN 后台服务；核心运行中则直接热开 TUN，未运行时按需自动连接。
     func prepareAndActivateTunService(connectWhenReady: Bool = true) async {
         systemIntegration.refresh()
         if systemIntegration.tunDaemonStatus != .enabled {
@@ -919,7 +1006,9 @@ enum AutoSubscriptionCheckReason: Sendable {
         }
         if systemIntegration.tunDaemonStatus == .enabled {
             macDriver.tunDriver.clearPendingApprovalRetry()
-            if connectWhenReady, !tunnel.canDisconnect, selected != nil {
+            if macDriver.isCoreRunning && !macDriver.isTunActive {
+                await setMacTunEnabled(true)
+            } else if connectWhenReady, !tunnel.canDisconnect, selected != nil {
                 await connect()
             }
         } else if systemIntegration.tunDaemonStatus == .requiresApproval {
@@ -930,7 +1019,7 @@ enum AutoSubscriptionCheckReason: Sendable {
 
     func connect() async {
         #if os(macOS)
-        if macDriver.mode == .tunnel {
+        if macDriver.tunEnabled {
             systemIntegration.refresh()
             if systemIntegration.tunDaemonStatus != .enabled {
                 await systemIntegration.registerTunDaemon()

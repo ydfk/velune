@@ -219,6 +219,71 @@ func VeluneNativeTunStart(
 	return registerRuntime(current, output)
 }
 
+//export VeluneNativeTunSetEnabled
+func VeluneNativeTunSetEnabled(
+	handle C.uint64_t,
+	enabled C.int32_t,
+	optionsJSON *C.char,
+	optionsLength C.int32_t,
+	deviceOut *C.char,
+	deviceCapacity C.int32_t,
+	boundPortOut *C.int32_t,
+	errorOut *C.char,
+	errorCapacity C.int32_t,
+) (status C.int32_t) {
+	if boundPortOut != nil {
+		*boundPortOut = 0
+	}
+	if deviceOut != nil && deviceCapacity > 0 {
+		*deviceOut = 0
+	}
+	if errorOut != nil && errorCapacity > 0 {
+		*errorOut = 0
+	}
+	writeCStr := func(dst *C.char, capacity C.int32_t, text string) {
+		if dst == nil || capacity < 2 || text == "" {
+			return
+		}
+		limit := int(capacity) - 1
+		if len(text) > limit {
+			text = text[:limit]
+		}
+		buf := unsafe.Slice((*byte)(unsafe.Pointer(dst)), int(capacity))
+		n := copy(buf, text)
+		buf[n] = 0
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			writeCStr(errorOut, errorCapacity, fmt.Sprintf("panic:%T", recovered))
+			status = 11
+		}
+	}()
+	rt := runtimeFor(handle)
+	if rt == nil {
+		writeCStr(errorOut, errorCapacity, bridge.ErrNotRunning.Error())
+		return 2
+	}
+	var rawOpts []byte
+	if optionsJSON != nil && optionsLength > 0 && optionsLength <= 16384 {
+		rawOpts = C.GoBytes(unsafe.Pointer(optionsJSON), C.int(optionsLength))
+	}
+	opts, err := bridge.ParseNativeTunOptionsForBridge(rawOpts)
+	if err != nil {
+		writeCStr(errorOut, errorCapacity, err.Error())
+		return resultCode(err)
+	}
+	deviceName, boundPort, err := rt.SetNativeTunEnabled(enabled != 0, opts)
+	if err != nil {
+		writeCStr(errorOut, errorCapacity, err.Error())
+		return resultCode(err)
+	}
+	writeCStr(deviceOut, deviceCapacity, deviceName)
+	if boundPortOut != nil {
+		*boundPortOut = C.int32_t(boundPort)
+	}
+	return 0
+}
+
 func registerRuntime(runtime *bridge.Runtime, output *C.uint64_t) C.int32_t {
 	handles.Lock()
 	handles.next++

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -14,6 +15,8 @@ import (
 	"syscall"
 
 	"github.com/gofrs/uuid/v5"
+	"github.com/metacubex/mihomo/component/iface"
+	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub/executor"
 	LC "github.com/metacubex/mihomo/listener/config"
@@ -38,6 +41,11 @@ type NativeTunOptions struct {
 	EnableMixedPort bool   `json:"enableMixedPort"`
 	MixedPort       int    `json:"mixedPort"`
 	AllowLAN        bool   `json:"allowLAN"`
+	EnableTun       *bool  `json:"tunEnabled,omitempty"`
+}
+
+func (o NativeTunOptions) shouldEnableTun() bool {
+	return o.EnableTun == nil || *o.EnableTun
 }
 
 func defaultNativeTunOptions() NativeTunOptions {
@@ -171,29 +179,43 @@ func StartNativeTun(content []byte, directory string, opts NativeTunOptions) (*R
 	if err != nil {
 		return nil, "", 0, err
 	}
-	if !cfg.DNS.Enable {
+	enableTun := opts.shouldEnableTun()
+	if enableTun && !cfg.DNS.Enable {
 		return nil, "", 0, fmt.Errorf("%w: DNS must be enabled in TUN mode", ErrNativeTunFailed)
 	}
 
 	applyCoreConfiguration(cfg)
 
-	tunConf := buildNativeTunConfig(opts, cfg.General.IPv6)
-
-	tunListener, err := sing_tun.New(tunConf, tunnel.Tunnel)
-	if err != nil {
-		tunnel.OnSuspend()
-		executor.Shutdown()
-		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
-			return nil, "", 0, ErrPermissionDenied
+	var tunListener io.Closer
+	deviceName := ""
+	if enableTun {
+		tunConf := buildNativeTunConfig(opts, cfg.General.IPv6)
+		created, tunErr := sing_tun.New(tunConf, tunnel.Tunnel)
+		if tunErr != nil {
+			tunnel.OnSuspend()
+			executor.Shutdown()
+			if errors.Is(tunErr, syscall.EPERM) || errors.Is(tunErr, syscall.EACCES) {
+				return nil, "", 0, ErrPermissionDenied
+			}
+			return nil, "", 0, fmt.Errorf("%w: %s", ErrNativeTunFailed, sanitizeTunError(tunErr))
 		}
-		return nil, "", 0, fmt.Errorf("%w: %s", ErrNativeTunFailed, sanitizeTunError(err))
+		tunListener = created
+		deviceName = extractTunDeviceName(created.Address())
 	}
-
-	deviceName := extractTunDeviceName(tunListener.Address())
 
 	var proxy *localProxy
 	boundPort := 0
-	if opts.EnableMixedPort {
+	if !enableTun {
+		// 仅启动守护进程内核与混合代理端口时，端口绑定失败必须直接返回错误（包括端口占用）。
+		p, bindErr := bindLocalProxy(opts.MixedPort, opts.AllowLAN)
+		if bindErr != nil {
+			tunnel.OnSuspend()
+			executor.Shutdown()
+			return nil, "", 0, bindErr
+		}
+		proxy = p
+		boundPort = p.listener.Addr().(*net.TCPAddr).Port
+	} else if opts.EnableMixedPort {
 		if p, bindErr := bindLocalProxy(opts.MixedPort, opts.AllowLAN); bindErr == nil {
 			proxy = p
 			boundPort = p.listener.Addr().(*net.TCPAddr).Port
@@ -203,18 +225,25 @@ func StartNativeTun(content []byte, directory string, opts NativeTunOptions) (*R
 	}
 
 	controlContext, controlCancel := contextWithParent(packetSession.Context())
+	changes = append(changes, func() string {
+		if enableTun {
+			return fmt.Sprintf("tun: native utun (%s, stack=%s, mtu=%d)", deviceName, opts.Stack, opts.MTU)
+		}
+		return "tun: standby (mixed proxy active in privileged daemon)"
+	}())
 	rt := &Runtime{
-		proxy:          proxy,
-		nativeTun:      tunListener,
-		geo:            scope,
-		logs:           journal,
-		controlContext: controlContext,
-		controlCancel:  controlCancel,
-		controlSlots:   make(chan struct{}, 12),
-		packetSession:  packetSession,
-		configuration:  cfg,
-		changes:        append(changes, fmt.Sprintf("tun: native utun (%s, stack=%s, mtu=%d)", deviceName, opts.Stack, opts.MTU)),
-		groupOrder:     groupOrder,
+		proxy:           proxy,
+		nativeTun:       tunListener,
+		nativeTunDevice: deviceName,
+		geo:             scope,
+		logs:            journal,
+		controlContext:  controlContext,
+		controlCancel:   controlCancel,
+		controlSlots:    make(chan struct{}, 12),
+		packetSession:   packetSession,
+		configuration:   cfg,
+		changes:         changes,
+		groupOrder:      groupOrder,
 	}
 	rt.uploadBase, rt.downloadBase = statistic.DefaultManager.Total()
 	journal.append(L.INFO, "runtimeReady", "none")
@@ -224,6 +253,83 @@ func StartNativeTun(content []byte, directory string, opts NativeTunOptions) (*R
 	}
 	committed = true
 	return rt, deviceName, boundPort, nil
+}
+
+// SetNativeTunEnabled 在不退出当前代理核心、不丢弃节点选择与连接统计的前提下动态开启或关闭 macOS 原生 utun 虚拟网卡。
+func (r *Runtime) SetNativeTunEnabled(enabled bool, opts NativeTunOptions) (string, int, error) {
+	opts = normalizeNativeTunOptions(opts)
+
+	coreMu.Lock()
+	defer coreMu.Unlock()
+	if activeRuntime != r {
+		return "", 0, ErrNotRunning
+	}
+
+	currentPort := func() int {
+		if r.proxy == nil || r.proxy.listener == nil {
+			return 0
+		}
+		if addr, ok := r.proxy.listener.Addr().(*net.TCPAddr); ok {
+			return addr.Port
+		}
+		return 0
+	}
+
+	if enabled {
+		if os.Geteuid() != 0 {
+			return r.nativeTunDevice, currentPort(), ErrPermissionDenied
+		}
+		if r.configuration == nil || !r.configuration.DNS.Enable {
+			return r.nativeTunDevice, currentPort(), fmt.Errorf("%w: DNS must be enabled in TUN mode", ErrNativeTunFailed)
+		}
+		if r.nativeTun == nil {
+			tunConf := buildNativeTunConfig(opts, r.configuration.General.IPv6)
+			tunListener, err := sing_tun.New(tunConf, tunnel.Tunnel)
+			if err != nil {
+				if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+					return "", currentPort(), ErrPermissionDenied
+				}
+				return "", currentPort(), fmt.Errorf("%w: %s", ErrNativeTunFailed, sanitizeTunError(err))
+			}
+			r.nativeTun = tunListener
+			r.nativeTunDevice = extractTunDeviceName(tunListener.Address())
+			iface.FlushCache()
+			resolver.ResetConnection()
+		}
+		if r.proxy == nil && opts.EnableMixedPort {
+			if p, bindErr := bindLocalProxy(opts.MixedPort, opts.AllowLAN); bindErr == nil {
+				r.proxy = p
+				go p.serve()
+			} else if r.logs != nil {
+				r.logs.append(L.WARNING, "runtimeStarting", "mixedPortUnavailable")
+			}
+		}
+		return r.nativeTunDevice, currentPort(), nil
+	}
+
+	// 关闭 TUN 时保留核心、混合代理端口、节点状态与统计数据。
+	if r.nativeTun != nil {
+		if err := r.nativeTun.Close(); err != nil {
+			r.nativeTun = nil
+			r.nativeTunDevice = ""
+			iface.FlushCache()
+			resolver.ResetConnection()
+			return "", currentPort(), fmt.Errorf("%w: %s", ErrNativeTunFailed, sanitizeTunError(err))
+		}
+		r.nativeTun = nil
+		r.nativeTunDevice = ""
+		iface.FlushCache()
+		resolver.ResetConnection()
+	}
+	if r.proxy == nil {
+		p, bindErr := bindLocalProxy(opts.MixedPort, opts.AllowLAN)
+		if bindErr != nil {
+			return "", 0, bindErr
+		}
+		r.proxy = p
+		go p.serve()
+	}
+	return "", currentPort(), nil
 }
 
 func extractTunDeviceName(address string) string {

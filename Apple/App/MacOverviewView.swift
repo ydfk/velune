@@ -40,7 +40,7 @@ struct MacOverviewView: View {
             }
         }
         .onAppear { model.systemIntegration.refresh() }
-        .onChange(of: model.macDriver.mode) { _, _ in model.systemIntegration.refresh() }
+        .onChange(of: model.macDriver.tunEnabled) { _, _ in model.systemIntegration.refresh() }
         .sheet(item: $runtimeViewer) { payload in
             YAMLViewerSheet(
                 title: payload.title,
@@ -60,9 +60,10 @@ struct MacOverviewView: View {
     private var firstRunView: some View {
         VStack(spacing: 24) {
             VStack(spacing: 8) {
-                Image(systemName: "water.waves")
-                    .font(.system(size: 40, weight: .light))
-                    .foregroundStyle(Color("VeluneAccent"))
+                VeluneLogoMark()
+                    .fill(Color("VeluneAccent"))
+                    .frame(width: 58, height: 34)
+                    .accessibilityHidden(true)
                 Text("欢迎使用微澜")
                     .font(.title.weight(.semibold))
                 Text("输入订阅链接或导入本地配置文件，选好节点后即可启用系统代理或 TUN。")
@@ -165,16 +166,39 @@ struct MacOverviewView: View {
                 }
             }
 
-            MacAccessPicker(model: model)
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 170)
+            HStack(spacing: 8) {
+                accessModeChip(
+                    title: "系统代理",
+                    symbol: "globe",
+                    isOn: model.macDriver.isCoreRunning ? model.macDriver.isSystemProxyActive : model.macDriver.systemProxyEnabled,
+                    isDisabled: model.macDriver.isTogglingAccessMode
+                ) {
+                    let next = !(model.macDriver.isCoreRunning ? model.macDriver.isSystemProxyActive : model.macDriver.systemProxyEnabled)
+                    Task { await model.setMacSystemProxyEnabled(next) }
+                }
+
+                if MacProxyDriver.isTunDaemonEmbedded {
+                    accessModeChip(
+                        title: "TUN",
+                        symbol: "network",
+                        isOn: model.macDriver.isCoreRunning ? model.macDriver.isTunActive : model.macDriver.tunEnabled,
+                        isDisabled: model.macDriver.isTogglingAccessMode
+                    ) {
+                        let next = !(model.macDriver.isCoreRunning ? model.macDriver.isTunActive : model.macDriver.tunEnabled)
+                        Task { await model.setMacTunEnabled(next) }
+                    }
+                }
+            }
+
+            if model.macDriver.isTogglingAccessMode {
+                ProgressView().controlSize(.small)
+            }
 
             Button {
                 model.changeTunnel(enabled: !model.tunnel.canDisconnect)
             } label: {
                 Label(primaryButtonTitle, systemImage: primaryButtonSymbol)
-                    .frame(minWidth: 92)
+                    .frame(minWidth: 88)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
@@ -191,8 +215,40 @@ struct MacOverviewView: View {
         }
     }
 
+    private func accessModeChip(
+        title: String,
+        symbol: String,
+        isOn: Bool,
+        isDisabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : symbol)
+                    .font(.caption.weight(.semibold))
+                Text(title)
+                    .font(.callout.weight(.medium))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .foregroundStyle(isOn ? Color("VeluneAccent") : .secondary)
+            .background(
+                isOn ? Color("VeluneAccent").opacity(0.14) : Color.primary.opacity(0.05),
+                in: .rect(cornerRadius: 8, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isOn ? Color("VeluneAccent").opacity(0.45) : Color.primary.opacity(0.1))
+                    .allowsHitTesting(false)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .help(model.macDriver.isCoreRunning ? "运行中可直接开关\(title)，代理核心保持运行" : "切换启动时是否启用\(title)")
+    }
+
     private var shouldShowTunSetupBanner: Bool {
-        model.macDriver.mode == .tunnel && !model.tunnel.canDisconnect && model.systemIntegration.tunDaemonStatus != .enabled
+        model.macDriver.tunEnabled && !model.macDriver.isTunActive && model.systemIntegration.tunDaemonStatus != .enabled
     }
 
     private var isRunningFromApplications: Bool {
@@ -653,7 +709,7 @@ struct MacOverviewView: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)], alignment: .leading, spacing: 8) {
                 envRow(label: "应用版本", value: AppVersionInfo.displayVersion)
                 envRow(label: "内核版本", value: "Mihomo \(AppVersionInfo.mihomoVersion)")
-                envRow(label: "接入方式", value: model.macDriver.mode.rawValue)
+                envRow(label: "接入方式", value: model.macDriver.accessSummaryForDisplay)
                 envRow(
                     label: "混合端口",
                     value: {
@@ -808,35 +864,44 @@ struct MacOverviewView: View {
 
     private var statusTitle: String {
         switch model.tunnel.phase {
-        case .connected: return model.macDriver.mode == .system ? "系统代理已开启" : "TUN 已连接"
+        case .connected:
+            switch (model.macDriver.isTunActive, model.macDriver.isSystemProxyActive) {
+            case (true, true): return "TUN + 系统代理已开启"
+            case (true, false): return "TUN 已连接"
+            case (false, true): return "系统代理已开启"
+            case (false, false): return "代理核心运行中（仅本地端口）"
+            }
         case .preparing: return "正在读取配置"
-        case .starting, .connecting: return model.macDriver.mode == .system ? "正在启用系统代理" : "正在启动 TUN"
+        case .starting, .connecting:
+            if model.macDriver.tunEnabled { return "正在启动 TUN" }
+            return model.macDriver.systemProxyEnabled ? "正在启用系统代理" : "正在启动代理核心"
         case .verifying: return "正在确认会话"
         case .reasserting: return "正在恢复连接"
-        case .disconnecting: return "正在断开"
+        case .disconnecting: return "正在停止"
         case .failed: return "连接未完成"
-        default: return "未连接"
+        default: return "未启动"
         }
     }
 
     private var statusSubtitle: String? {
         if let notice = model.pendingBackgroundUpdateNotice { return notice }
         if model.tunnel.phase == .connected {
-            if model.macDriver.mode == .system, let port = model.macDriver.port {
-                return "本机回环监听 127.0.0.1:\(port)"
-            }
-            if model.macDriver.mode == .tunnel {
+            var parts: [String] = []
+            if model.macDriver.isTunActive {
                 let device = model.macDriver.activeTunDeviceName ?? "utun"
-                if let port = model.macDriver.activeMixedPort {
-                    return "虚拟网卡 \(device) · 混合端口 127.0.0.1:\(port)"
-                }
-                return "虚拟网卡 \(device) 已接管系统路由"
+                parts.append("虚拟网卡 \(device)")
+            }
+            if let port = model.macDriver.activeMixedPort, port > 0 {
+                parts.append("混合端口 127.0.0.1:\(port)")
+            }
+            if !parts.isEmpty {
+                return parts.joined(separator: " · ")
             }
         }
         if !model.tunnel.canDisconnect, let readiness = model.selectedReadiness {
             switch readiness.state {
             case .ready: return model.selected.map { "已就绪：\($0.name)" }
-            case .readyStale: return "本地版本可用，连接后将在后台检查更新"
+            case .readyStale: return "本地版本可用，启动后将在后台检查更新"
             case .missingAttachment: return "缺少本地附件，请先补齐文件"
             case .missing, .versionMismatch, .corrupted: return "需先完成本地校验与准备"
             }
@@ -847,8 +912,8 @@ struct MacOverviewView: View {
     private var primaryButtonTitle: String {
         switch model.tunnel.phase {
         case .preparing, .starting, .connecting, .verifying: return "取消"
-        case .disconnecting: return "断开中"
-        default: return model.tunnel.canDisconnect ? "断开" : "连接"
+        case .disconnecting: return "停止中"
+        default: return model.tunnel.canDisconnect ? "停止" : "启动"
         }
     }
 

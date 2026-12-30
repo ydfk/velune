@@ -18,6 +18,11 @@ type NativeTunOptions struct {
 	EnableMixedPort bool   `json:"enableMixedPort"`
 	MixedPort       int    `json:"mixedPort"`
 	AllowLAN        bool   `json:"allowLAN"`
+	EnableTun       *bool  `json:"tunEnabled,omitempty"`
+}
+
+func (o NativeTunOptions) shouldEnableTun() bool {
+	return o.EnableTun == nil || *o.EnableTun
 }
 
 func ParseNativeTunOptionsForBridge(_ []byte) (NativeTunOptions, error) {
@@ -26,4 +31,8 @@ func ParseNativeTunOptionsForBridge(_ []byte) (NativeTunOptions, error) {
 
 func StartNativeTun(_ []byte, _ string, _ NativeTunOptions) (*Runtime, string, int, error) {
 	return nil, "", 0, ErrNativeTunUnsupported
+}
+
+func (r *Runtime) SetNativeTunEnabled(_ bool, _ NativeTunOptions) (string, int, error) {
+	return "", 0, ErrNativeTunUnsupported
 }

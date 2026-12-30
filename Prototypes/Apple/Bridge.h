@@ -9,6 +9,7 @@ int32_t VeluneRuntimeStartTraced(const char *content, int32_t length, const char
 int32_t VeluneLocalProxyStart(const char *content, int32_t length, const char *directory, uint64_t *output, int32_t *port);
 int32_t VeluneLocalProxyStartWithOptions(const char *content, int32_t length, const char *directory, int32_t requestedPort, int32_t allowLAN, uint64_t *output, int32_t *port);
 int32_t VeluneNativeTunStart(const char *content, int32_t length, const char *directory, const char *optionsJSON, int32_t optionsLength, uint64_t *output, char *deviceOut, int32_t deviceCapacity, int32_t *boundPortOut, char *errorOut, int32_t errorCapacity);
+int32_t VeluneNativeTunSetEnabled(uint64_t handle, int32_t enabled, const char *optionsJSON, int32_t optionsLength, char *deviceOut, int32_t deviceCapacity, int32_t *boundPortOut, char *errorOut, int32_t errorCapacity);
 int32_t VeluneRuntimeStop(uint64_t handle);
 int32_t VeluneRuntimePush(uint64_t handle, const char *packet, int32_t length);
 int32_t VeluneRuntimePull(uint64_t handle, char *buffer, int32_t capacity, int32_t timeoutMilliseconds);

@@ -327,11 +327,11 @@ private struct MacSidebarStatusBar: View {
 
     private var statusText: String {
         switch model.tunnel.phase {
-        case .connected: return model.macDriver.mode == .system ? "系统代理已开启" : "TUN 已连接"
-        case .preparing, .starting, .connecting, .verifying: return "正在连接…"
-        case .disconnecting: return "正在断开…"
+        case .connected: return model.macDriver.accessStatusSummary
+        case .preparing, .starting, .connecting, .verifying: return "正在启动…"
+        case .disconnecting: return "正在停止…"
         case .failed: return "连接未完成"
-        default: return "未连接"
+        default: return "未启动"
         }
     }
 
@@ -345,10 +345,11 @@ private struct MacSidebarStatusBar: View {
                         HStack(spacing: 4) {
                             Text(statusText).font(.caption.weight(.medium)).lineLimit(1)
                             if model.tunnel.phase == .connected {
-                                if model.macDriver.mode == .system, let port = model.macDriver.port {
-                                    Text(":\(port)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                                } else if model.macDriver.mode == .tunnel, let device = model.macDriver.activeTunDeviceName {
+                                if model.macDriver.isTunActive, let device = model.macDriver.activeTunDeviceName {
                                     Text(device).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                }
+                                if let port = model.macDriver.activeMixedPort, port > 0 {
+                                    Text(":\(port)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                                 }
                             }
                         }

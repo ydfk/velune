@@ -377,24 +377,3 @@ extension View {
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.07)).allowsHitTesting(false) }
     }
 }
-
-#if os(macOS)
-struct MacAccessPicker: View {
-    @Bindable var model: VeluneAppModel
-
-    var body: some View {
-        let availableModes: [MacAccessMode] = MacProxyDriver.isTunDaemonEmbedded ? MacAccessMode.allCases : [.system]
-        Picker("接入方式", selection: Binding(get: { model.macDriver.mode }, set: { value in
-            guard !model.tunnel.canDisconnect else { return }
-            model.macDriver.mode = value
-            Task {
-                await model.tunnel.refresh()
-                await model.refreshSelectedReadiness()
-            }
-        })) {
-            ForEach(availableModes, id: \.self) { Text($0.rawValue).tag($0) }
-        }
-        .disabled(model.tunnel.canDisconnect || model.tunnel.phase == .disconnecting || availableModes.count == 1)
-    }
-}
-#endif

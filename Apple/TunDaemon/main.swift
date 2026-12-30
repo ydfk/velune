@@ -12,6 +12,7 @@ private final class TunSessionState: @unchecked Sendable {
     private var activeDirectory: URL?
     private var activeDeviceName: String?
     private var activeBoundPort: Int?
+    private var activeTunEnabled = false
 
     init() {
         let base = URL(fileURLWithPath: "/Library/Application Support/dev.velune.tun/runtime", isDirectory: true)
@@ -35,7 +36,8 @@ private final class TunSessionState: @unchecked Sendable {
                 isRoot: geteuid() == 0,
                 deviceName: activeDeviceName,
                 boundPort: activeBoundPort,
-                protocolVersion: 1
+                protocolVersion: 2,
+                tunActive: activeHandle != 0 && activeTunEnabled
             )
         }
     }
@@ -150,8 +152,9 @@ private final class TunSessionState: @unchecked Sendable {
             return TunOperationReply(result: mapped, stage: "nativeTunStart", detail: errText.isEmpty ? "code=\(status)" : sanitize(errText))
         }
 
+        let requestedOptions = optionsData.isEmpty ? TunStartOptions() : ((try? JSONDecoder().decode(TunStartOptions.self, from: optionsData)) ?? TunStartOptions())
         let deviceName = cString(from: deviceBuffer)
-        let resolvedDevice = deviceName.isEmpty ? "utun" : deviceName
+        let resolvedDevice: String? = requestedOptions.tunEnabled ? (deviceName.isEmpty ? "utun" : deviceName) : nil
         let resolvedPort = portOut > 0 ? Int(portOut) : nil
 
         lock.withLock {
@@ -159,9 +162,69 @@ private final class TunSessionState: @unchecked Sendable {
             activeDirectory = sessionDir
             activeDeviceName = resolvedDevice
             activeBoundPort = resolvedPort
+            activeTunEnabled = requestedOptions.tunEnabled
         }
         committed = true
         return TunOperationReply(result: .ok, stage: "ready", deviceName: resolvedDevice, boundPort: resolvedPort)
+    }
+
+    func setTunEnabled(owner: UUID, enabled: Bool, optionsData: Data) -> TunOperationReply {
+        let handle = lock.withLock { () -> UInt64 in
+            guard ownerID == owner else { return 0 }
+            return activeHandle
+        }
+        guard handle != 0 else {
+            return TunOperationReply(result: .notRunning, stage: "notRunning")
+        }
+        var portOut: Int32 = 0
+        var deviceBuffer = [CChar](repeating: 0, count: 64)
+        var errorBuffer = [CChar](repeating: 0, count: 256)
+        let deviceCap = Int32(deviceBuffer.count)
+        let errorCap = Int32(errorBuffer.count)
+
+        let status: Int32
+        if optionsData.isEmpty {
+            status = VeluneNativeTunSetEnabled(handle, enabled ? 1 : 0, nil, 0, &deviceBuffer, deviceCap, &portOut, &errorBuffer, errorCap)
+        } else {
+            status = optionsData.withUnsafeBytes { optsBytes in
+                VeluneNativeTunSetEnabled(
+                    handle,
+                    enabled ? 1 : 0,
+                    optsBytes.baseAddress?.assumingMemoryBound(to: CChar.self),
+                    Int32(optsBytes.count),
+                    &deviceBuffer,
+                    deviceCap,
+                    &portOut,
+                    &errorBuffer,
+                    errorCap
+                )
+            }
+        }
+        guard status == 0 else {
+            let errText = cString(from: errorBuffer)
+            let mapped: TunDaemonResult
+            switch status {
+            case 2: mapped = .notRunning
+            case 10: mapped = .permissionDenied
+            case 12: mapped = .unsupported
+            case 1: mapped = .invalidConfiguration
+            default: mapped = .startFailed
+            }
+            return TunOperationReply(result: mapped, stage: "setTunEnabled", detail: errText.isEmpty ? "code=\(status)" : sanitize(errText))
+        }
+        let deviceName = cString(from: deviceBuffer)
+        let resolvedDevice: String? = enabled ? (deviceName.isEmpty ? "utun" : deviceName) : nil
+        let resolvedPort = portOut > 0 ? Int(portOut) : nil
+        lock.withLock {
+            if activeHandle == handle {
+                activeTunEnabled = enabled
+                activeDeviceName = resolvedDevice
+                if let resolvedPort {
+                    activeBoundPort = resolvedPort
+                }
+            }
+        }
+        return TunOperationReply(result: .ok, stage: enabled ? "tunEnabled" : "tunDisabled", deviceName: resolvedDevice, boundPort: resolvedPort)
     }
 
     func executeControl(owner: UUID, requestData: Data) -> Data? {
@@ -205,6 +268,7 @@ private final class TunSessionState: @unchecked Sendable {
             activeDirectory = nil
             activeDeviceName = nil
             activeBoundPort = nil
+            activeTunEnabled = false
             ownerID = nil
             return (h, dir, true)
         }
@@ -330,6 +394,13 @@ private final class TunDaemonClient: NSObject, VeluneTunIPC, @unchecked Sendable
                 handles: resourceHandles,
                 optionsData: optionsData
             )
+            reply(try? JSONEncoder().encode(result))
+        }
+    }
+
+    func setTunEnabled(_ enabled: Bool, optionsData: Data, reply: @escaping (Data?) -> Void) {
+        delegate.lifecycleQueue.async { [delegate, clientID] in
+            let result = delegate.state.setTunEnabled(owner: clientID, enabled: enabled, optionsData: optionsData)
             reply(try? JSONEncoder().encode(result))
         }
     }
