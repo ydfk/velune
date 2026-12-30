@@ -136,11 +136,18 @@ make release-mac
 # 单独发布 iOS 未签名 IPA（零密钥依赖）
 make release-ios
 
-# 指定版本号发布双端（自动补齐 macos-v / ios-v 前缀）
-make release V=0.1.1
+# 在最新本地/远端 tag 上自动 patch +1、推送分支与新 tag 并发布
+make release-bump          # 双端自动 +1
+make release-mac-bump      # 仅 macOS 自动 +1
+make release-ios-bump      # 仅 iOS 自动 +1
+make release BUMP=minor    # 指定按 minor 递增（支持 patch / minor / major）
 
-# 仅本地干跑双端打包校验，不上传 GitHub Release
+# 指定版本号发布双端（自动补齐 macos-v / ios-v 前缀）
+make release V=0.1.2
+
+# 仅本地干跑双端打包校验，不上传 GitHub Release（配合 BUMP=1 仅模拟递增，不打真实 tag）
 make release-dry
+make release-dry BUMP=1
 ```
 
 常用追加参数通过 `ARGS` 传入，例如：
@@ -148,11 +155,13 @@ make release-dry
 ```bash
 make release-mac ARGS="--rebuild-core"              # 强制重新编译 Go 内核静态库
 make release-mac ARGS="--skip-geo --skip-notarize"   # 跳过 Geo 拉取与公证
+make release-mac-bump ARGS="--allow-dirty"           # 允许未提交改动时自动递增 tag（不推荐）
 ```
 
 ### 自动化行为与安全边界
 
-- **标签与构建号**：自动选用本地最新 `macos-v*` / `ios-v*` 标签（发布前需已推送至 `origin`），未指定 `--build-number` 时按 `git rev-list --count <tag>` 自动递增。
+- **标签与单调构建号**：默认选用本地最新 `macos-v*` / `ios-v*` 标签；传入 `--bump`（或使用 `*-bump` 目标）时会同时对比本地与远端 `origin` 最高语义版本自动递增（默认要求工作区干净），打 annotated tag 后自动推送分支与新标签。未指定 `--build-number` 时统一采用 `git rev-list --count HEAD`，macOS 打包前还会读取远端 `macos-appcast` 当前 `<sparkle:version>` 并取 `max(HEAD提交数, 远端构建号 + 1)`，确保同版本号重发或 CI/本地混发时 Sparkle 2 自动更新都能正确识别新版。
+- **公证轮询进度与超时保护**：`scripts/release-macos.sh` 将公证拆分为「上传提交」与「定时轮询 `notarytool info`」，实时打印 Submission ID、状态与已等待秒数，可通过 `APPLE_NOTARY_POLL_INTERVAL`（默认 `15` 秒）和 `APPLE_NOTARY_TIMEOUT_SECONDS`（默认 `2400` 秒）调整。
 - **增量复用内核**：通过比对 `CoreBridge/` 源码、`go.mod`、`go.sum` 与 `build-manifest.json` 的哈希，源码未变更时自动复用现有 `libVeluneProbe.a`。
 - **macOS 自动配置探测**：
   - 自动从登录钥匙串探测 `Developer ID Application` 证书并提取 Team ID；

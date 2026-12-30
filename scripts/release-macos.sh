@@ -32,6 +32,8 @@ NOTARY_KEY_PATH="${APPLE_NOTARY_API_KEY_PATH:-}"
 NOTARY_KEY_ID="${APPLE_NOTARY_KEY_ID:-}"
 NOTARY_ISSUER_ID="${APPLE_NOTARY_ISSUER_ID:-}"
 NOTARY_KEYCHAIN_PROFILE="${APPLE_NOTARY_KEYCHAIN_PROFILE:-}"
+NOTARY_POLL_INTERVAL="${APPLE_NOTARY_POLL_INTERVAL:-15}"
+NOTARY_TIMEOUT_SECONDS="${APPLE_NOTARY_TIMEOUT_SECONDS:-2400}"
 SPARKLE_KEYCHAIN_ACCOUNT="${SPARKLE_KEYCHAIN_ACCOUNT:-dev.velune}"
 DOWNLOAD_URL_PREFIX="${DOWNLOAD_URL_PREFIX:-https://github.com/ydfk/velune/releases/download/v${VERSION}/}"
 
@@ -238,8 +240,9 @@ codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"
 codesign --verify --verbose=2 "$DMG_PATH"
 
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
-  echo "==> 提交 Apple 公证"
+  echo "==> 提交 Apple 公证（轮询间隔 ${NOTARY_POLL_INTERVAL}s，超时上限 ${NOTARY_TIMEOUT_SECONDS}s）"
   SUBMIT_JSON="$UPDATE_DIR/notarytool-submit.json"
+  INFO_JSON="$UPDATE_DIR/notarytool-info.json"
   NOTARY_AUTH_ARGS=()
   if [[ -n "$NOTARY_KEYCHAIN_PROFILE" ]]; then
     NOTARY_AUTH_ARGS=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
@@ -247,15 +250,66 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
     NOTARY_AUTH_ARGS=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
   fi
 
-  xcrun notarytool submit "$DMG_PATH" \
-    "${NOTARY_AUTH_ARGS[@]}" \
-    --wait \
-    --output-format json > "$SUBMIT_JSON"
+  parse_notary_field() {
+    python3 -c 'import json,sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    print("")
+    sys.exit(0)
+val = d.get(sys.argv[2], "")
+print("" if val is None else val)' "$1" "$2"
+  }
 
-  NOTARY_STATUS="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("status",""))' "$SUBMIT_JSON")"
-  NOTARY_ID="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("id",""))' "$SUBMIT_JSON")"
+  echo "    正在上传 DMG 至 Apple 公证服务…"
+  NOTARY_SUBMIT_START="$(date +%s)"
+  if ! xcrun notarytool submit "$DMG_PATH" \
+    "${NOTARY_AUTH_ARGS[@]}" \
+    --output-format json > "$SUBMIT_JSON"; then
+    echo "提交 Apple 公证失败，详情：" >&2
+    cat "$SUBMIT_JSON" >&2 || true
+    exit 1
+  fi
+
+  NOTARY_ID="$(parse_notary_field "$SUBMIT_JSON" "id")"
+  NOTARY_STATUS="$(parse_notary_field "$SUBMIT_JSON" "status")"
+  upload_elapsed=$(( $(date +%s) - NOTARY_SUBMIT_START ))
+  if [[ -z "$NOTARY_ID" ]]; then
+    echo "未能从公证响应中解析 Submission ID：" >&2
+    cat "$SUBMIT_JSON" >&2 || true
+    exit 1
+  fi
+  echo "    已上传完成（耗时 ${upload_elapsed}s），Submission ID: ${NOTARY_ID}，初始状态: ${NOTARY_STATUS:-未知}"
+
+  POLL_START="$(date +%s)"
+  while [[ "$NOTARY_STATUS" == "In Progress" || -z "$NOTARY_STATUS" ]]; do
+    elapsed=$(( $(date +%s) - POLL_START ))
+    if [[ "$elapsed" -ge "$NOTARY_TIMEOUT_SECONDS" ]]; then
+      echo "等待 Apple 公证超时（已等待 ${elapsed}s），可稍后手动查询: xcrun notarytool info ${NOTARY_ID}" >&2
+      rm -f "$INFO_JSON"
+      exit 1
+    fi
+    sleep "$NOTARY_POLL_INTERVAL"
+    elapsed=$(( $(date +%s) - POLL_START ))
+    if xcrun notarytool info "$NOTARY_ID" \
+      "${NOTARY_AUTH_ARGS[@]}" \
+      --output-format json > "$INFO_JSON" 2>/dev/null; then
+      next_status="$(parse_notary_field "$INFO_JSON" "status")"
+      if [[ -n "$next_status" ]]; then
+        NOTARY_STATUS="$next_status"
+        cp -f "$INFO_JSON" "$SUBMIT_JSON"
+        echo "    [公证轮询] id=${NOTARY_ID} | 状态=${NOTARY_STATUS} | 已等待 ${elapsed}s"
+      else
+        echo "    [公证轮询] 暂未解析到状态，继续重试 | 已等待 ${elapsed}s"
+      fi
+    else
+      echo "    [公证轮询] 查询网络抖动，继续重试 | 已等待 ${elapsed}s"
+    fi
+  done
+  rm -f "$INFO_JSON"
+
   if [[ "$NOTARY_STATUS" != "Accepted" ]]; then
-    echo "公证未通过 (status=$NOTARY_STATUS, id=$NOTARY_ID)，正在拉取日志" >&2
+    echo "公证未通过 (status=${NOTARY_STATUS}, id=${NOTARY_ID})，正在拉取日志" >&2
     if [[ -n "$NOTARY_ID" ]]; then
       xcrun notarytool log "$NOTARY_ID" \
         "${NOTARY_AUTH_ARGS[@]}" \
@@ -308,6 +362,10 @@ if [[ "$SKIP_APPCAST" -eq 0 ]]; then
   fi
   if ! grep -q "$DMG_NAME" "$APPCAST_PATH"; then
     echo "appcast.xml 未引用当前 DMG 文件名: $DMG_NAME" >&2
+    exit 1
+  fi
+  if ! grep -q "<sparkle:version>${BUILD_NUMBER}</sparkle:version>" "$APPCAST_PATH"; then
+    echo "appcast.xml 构建号与本次构建不一致（期望 ${BUILD_NUMBER}）" >&2
     exit 1
   fi
 fi

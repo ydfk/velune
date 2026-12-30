@@ -12,26 +12,32 @@ usage() {
   cat <<'EOF'
 用法（越短越好）:
   make release                   本地一键打包并发布双端（自动取最新 tag）
+  make release-bump              双端自动在最新 tag 上 +1 并提交推送标签后发布
   make release-mac               仅发布 macOS（自动取最新 macos-v* tag）
+  make release-mac-bump          macOS 自动在最新 tag 上 +1 并发布
   make release-ios               仅发布 iOS（自动取最新 ios-v* tag）
-  make release V=0.1.1           指定版本号发布双端
+  make release-ios-bump          iOS 自动在最新 tag 上 +1 并发布
+  make release V=0.1.2           指定版本号发布双端
+  make release BUMP=minor        按 minor 递增版本号发布双端（支持 patch/minor/major）
 
 直接调用脚本:
   ./scripts/publish-local-release.sh [all|macos|ios] [版本号或完整tag] [选项]
 
 示例:
-  ./scripts/publish-local-release.sh              # 自动取最新双端 tag 发布
-  ./scripts/publish-local-release.sh macos        # 自动取最新 macOS tag 发布
-  ./scripts/publish-local-release.sh ios          # 自动取最新 iOS tag 发布
-  ./scripts/publish-local-release.sh all 0.1.1    # 发布 macos-v0.1.1 与 ios-v0.1.1
+  ./scripts/publish-local-release.sh                   # 自动取最新双端 tag 发布
+  ./scripts/publish-local-release.sh macos --bump      # 自动递增 macOS patch tag 并发布
+  ./scripts/publish-local-release.sh ios --bump minor  # 自动递增 iOS minor tag 并发布
+  ./scripts/publish-local-release.sh all 0.1.2         # 发布 macos-v0.1.2 与 ios-v0.1.2
 
 常用选项:
-  --build-number N    显式指定构建号（默认按该标签提交数自动递增）
+  --bump [level]      在最新本地/远端 tag 上自动递增（level: patch|minor|major，默认 patch）
+  --allow-dirty       允许在工作区存在未提交变更时使用 --bump 打标签
+  --build-number N    显式指定构建号（默认取 HEAD 提交数并与远端 appcast.xml 比较确保单调递增）
   --rebuild-core      强制重新编译 Go 内核静态库（默认源码未变时自动复用）
   --skip-geo          跳过拉取 GeoBaseline 内置数据库
   --skip-notarize     macOS：跳过 Apple 公证
   --skip-appcast      macOS：跳过生成与更新 appcast.xml
-  --dry-run           仅本地打包校验，不上传 GitHub Release
+  --dry-run           仅本地打包校验（--bump 时仅模拟递增，不创建/推送真实 tag）
   --repo OWNER/REPO   目标 GitHub 仓库（默认 ydfk/velune）
   -h, --help          显示此帮助信息
 
@@ -43,6 +49,8 @@ EOF
 PLATFORM="all"
 RAW_TAG=""
 BUILD_NUMBER=""
+BUMP_LEVEL=""
+ALLOW_DIRTY=0
 REPO="${VELUNE_GITHUB_REPO:-ydfk/velune}"
 REBUILD_CORE=0
 SKIP_GEO=0
@@ -58,6 +66,24 @@ while [[ "$#" -gt 0 ]]; do
       BUILD_NUMBER="$2"
       shift 2
       ;;
+    --bump)
+      if [[ "$#" -ge 2 && "$2" =~ ^(patch|minor|major)$ ]]; then
+        BUMP_LEVEL="$2"
+        shift 2
+      else
+        BUMP_LEVEL="patch"
+        shift
+      fi
+      ;;
+    --bump=*)
+      BUMP_LEVEL="${1#--bump=}"
+      if [[ ! "$BUMP_LEVEL" =~ ^(patch|minor|major)$ ]]; then
+        echo "不支持的递增级别: ${BUMP_LEVEL}（可选 patch、minor、major）" >&2
+        exit 2
+      fi
+      shift
+      ;;
+    --allow-dirty) ALLOW_DIRTY=1; shift ;;
     --repo)
       [[ "$#" -ge 2 ]] || { echo "--repo 需要参数" >&2; exit 2; }
       REPO="$2"
@@ -142,26 +168,97 @@ cleanup_local_xcconfig() {
 }
 trap cleanup_local_xcconfig EXIT
 
+resolve_latest_semver_for_platform() {
+  local plat="$1"
+  local prefix="${plat}-v"
+  local local_tags remote_tags=""
+  local_tags="$(git -C "$ROOT" tag -l "${prefix}*" || true)"
+  if [[ "$DRY_RUN" -eq 0 ]] || git -C "$ROOT" remote get-url origin >/dev/null 2>&1; then
+    remote_tags="$(git -C "$ROOT" ls-remote --tags origin "refs/tags/${prefix}*" 2>/dev/null | sed -nE 's#.*refs/tags/([^^{}]+).*#\1#p' || true)"
+  fi
+  python3 - "$prefix" "$local_tags" "$remote_tags" <<'PY'
+import re
+import sys
+
+prefix = sys.argv[1]
+raw_lines = (sys.argv[2] + "\n" + sys.argv[3]).splitlines()
+pattern = re.compile(r"^" + re.escape(prefix) + r"([0-9]+)\.([0-9]+)\.([0-9]+)$")
+best = None
+for line in raw_lines:
+    tag = line.strip()
+    m = pattern.match(tag)
+    if not m:
+        continue
+    ver = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    if best is None or ver > best:
+        best = ver
+if best is None:
+    print("")
+else:
+    print(f"{best[0]}.{best[1]}.{best[2]}")
+PY
+}
+
+compute_bumped_version() {
+  local current="$1"
+  local level="$2"
+  python3 - "$current" "$level" <<'PY'
+import sys
+
+current = sys.argv[1].strip()
+level = sys.argv[2].strip()
+if not current:
+    print("0.1.0")
+    sys.exit(0)
+major, minor, patch = [int(x) for x in current.split(".")]
+if level == "major":
+    major += 1
+    minor = 0
+    patch = 0
+elif level == "minor":
+    minor += 1
+    patch = 0
+else:
+    patch += 1
+print(f"{major}.{minor}.{patch}")
+PY
+}
+
+resolve_remote_appcast_build_number() {
+  if ! command -v gh >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    return 0
+  fi
+  local xml
+  xml="$(gh release download macos-appcast -p appcast.xml -O - --repo "$REPO" 2>/dev/null || true)"
+  [[ -n "$xml" ]] || return 0
+  python3 -c 'import re,sys
+vals = [int(m) for m in re.findall(r"<sparkle:version>\s*([0-9]+)\s*</sparkle:version>", sys.stdin.read())]
+print(max(vals) if vals else "")' <<< "$xml"
+}
+
 resolve_tag_for_platform() {
   local plat="$1"
   local input="$2"
   local prefix="${plat}-v"
-  if [[ -z "$input" ]]; then
-    local latest
-    latest="$(git -C "$ROOT" tag -l "${prefix}*" --sort=-v:refname | head -n 1 || true)"
-    if [[ -z "$latest" ]]; then
-      echo "本地未找到任何 ${prefix}* 标签，请先打标签（如 git tag -a ${prefix}0.1.0 -m \"Release\"）。" >&2
-      exit 1
+  if [[ -n "$input" ]]; then
+    if [[ "$input" == "${prefix}"* ]]; then
+      echo "$input"
+      return 0
     fi
-    echo "$latest"
+    local stripped="${input#v}"
+    echo "${prefix}${stripped}"
     return 0
   fi
-  if [[ "$input" == "${prefix}"* ]]; then
-    echo "$input"
-    return 0
+  local latest
+  latest="$(git -C "$ROOT" tag -l "${prefix}*" --sort=-v:refname | head -n 1 || true)"
+  if [[ -z "$latest" ]]; then
+    echo "本地未找到任何 ${prefix}* 标签，请先打标签（如 git tag -a ${prefix}0.1.0 -m \"Release\"）或使用 --bump。" >&2
+    exit 1
   fi
-  local stripped="${input#v}"
-  echo "${prefix}${stripped}"
+  echo "$latest"
 }
 
 core_lib_needs_rebuild() {
@@ -228,8 +325,46 @@ ensure_gh_ready() {
 
 publish_one_platform() {
   local plat="$1"
-  local tag
-  tag="$(resolve_tag_for_platform "$plat" "$RAW_TAG")"
+  local tag=""
+  local bumped_created=0
+
+  if [[ -n "$BUMP_LEVEL" && -z "$RAW_TAG" ]]; then
+    local latest_ver next_ver
+    latest_ver="$(resolve_latest_semver_for_platform "$plat")"
+    next_ver="$(compute_bumped_version "$latest_ver" "$BUMP_LEVEL")"
+    tag="${plat}-v${next_ver}"
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      if [[ -n "$latest_ver" ]]; then
+        echo "==> [dry-run] 模拟自动递增标签（${BUMP_LEVEL}）: ${plat}-v${latest_ver} -> ${tag}（不创建或推送真实 tag）"
+      else
+        echo "==> [dry-run] 未发现历史标签，模拟创建初始标签: ${tag}（不创建或推送真实 tag）"
+      fi
+    else
+      if [[ "$ALLOW_DIRTY" -eq 0 && -n "$(git -C "$ROOT" status --porcelain)" ]]; then
+        echo "工作区存在未提交变更，请先提交后再使用 --bump 发版（或显式传入 --allow-dirty）。" >&2
+        exit 1
+      fi
+      if git -C "$ROOT" rev-parse --verify --quiet "refs/tags/${tag}" >/dev/null; then
+        echo "本地已存在标签 ${tag}，无法重复创建。" >&2
+        exit 1
+      fi
+      if git -C "$ROOT" ls-remote --tags origin "refs/tags/${tag}" | grep -q "$tag"; then
+        echo "远端 origin 已存在标签 ${tag}，请先拉取标签或指定更高版本。" >&2
+        exit 1
+      fi
+      echo "==> 自动递增标签（${BUMP_LEVEL}）: ${latest_ver:+${plat}-v${latest_ver} -> }${tag}"
+      git -C "$ROOT" tag -a "$tag" -m "Release ${tag}" HEAD
+      local current_branch
+      current_branch="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+      if [[ "$current_branch" != "HEAD" ]]; then
+        git -C "$ROOT" push origin "$current_branch"
+      fi
+      git -C "$ROOT" push origin "$tag"
+      bumped_created=1
+    fi
+  else
+    tag="$(resolve_tag_for_platform "$plat" "$RAW_TAG")"
+  fi
 
   if [[ "$plat" == "ios" ]]; then
     if [[ ! "$tag" =~ ^ios-v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
@@ -247,29 +382,45 @@ publish_one_platform() {
   local prerelease=0
   [[ "$version" == *-* ]] && prerelease=1
 
-  if ! git -C "$ROOT" rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
-    echo "本地不存在标签 ${tag}，请先创建并推送标签（git tag -a ${tag} -m \"Release\" && git push origin ${tag}）。" >&2
-    exit 1
-  fi
-
   local tag_commit head_commit
-  tag_commit="$(git -C "$ROOT" rev-list -n 1 "$tag")"
   head_commit="$(git -C "$ROOT" rev-parse HEAD)"
-  if [[ "$tag_commit" != "$head_commit" ]]; then
-    echo "提示: 当前 HEAD (${head_commit:0:7}) 与标签 ${tag} (${tag_commit:0:7}) 不同，将按当前工作区打包并发布到 ${tag}。"
+  if [[ -n "$BUMP_LEVEL" && -z "$RAW_TAG" && "$DRY_RUN" -eq 1 ]]; then
+    tag_commit="$head_commit"
+  else
+    if ! git -C "$ROOT" rev-parse --verify --quiet "refs/tags/${tag}" >/dev/null; then
+      echo "本地不存在标签 ${tag}，请先创建并推送标签（git tag -a ${tag} -m \"Release\" && git push origin ${tag}），或使用 --bump 自动递增。" >&2
+      exit 1
+    fi
+    tag_commit="$(git -C "$ROOT" rev-list -n 1 "$tag")"
+    if [[ "$tag_commit" != "$head_commit" ]]; then
+      echo "提示: 当前 HEAD (${head_commit:0:7}) 与标签 ${tag} (${tag_commit:0:7}) 不同，将按当前工作区打包并发布到 ${tag}。"
+    fi
   fi
 
   local build_num="$BUILD_NUMBER"
   if [[ -z "$build_num" ]]; then
-    build_num="$(git -C "$ROOT" rev-list --count "$tag")"
+    # 始终使用当前 HEAD 的提交总数，避免重发旧标签时构建号回退或停滞
+    build_num="$(git -C "$ROOT" rev-list --count HEAD)"
+    if [[ "$plat" == "macos" && "$SKIP_APPCAST" -eq 0 ]]; then
+      local remote_build
+      remote_build="$(resolve_remote_appcast_build_number || true)"
+      if [[ -n "$remote_build" && "$remote_build" =~ ^[0-9]+$ ]]; then
+        if [[ "$build_num" -le "$remote_build" ]]; then
+          build_num=$((remote_build + 1))
+          echo "==> 远端 macos-appcast 当前构建号为 ${remote_build}，自动将本次构建号递增为 ${build_num} 以触发 Sparkle 自动更新"
+        else
+          echo "==> 远端 macos-appcast 当前构建号为 ${remote_build}，本次使用 HEAD 提交数构建号 ${build_num}"
+        fi
+      fi
+    fi
   fi
   if [[ ! "$build_num" =~ ^[0-9]+$ || "$build_num" -lt 1 ]]; then
-    echo "构建号必须为正整数，实际: $build_num" >&2
+    echo "构建号必须为正整数，实际: ${build_num}" >&2
     exit 1
   fi
 
-  if [[ "$DRY_RUN" -eq 0 ]]; then
-    if ! git -C "$ROOT" ls-remote --tags origin "refs/tags/$tag" | grep -q "$tag"; then
+  if [[ "$DRY_RUN" -eq 0 && "$bumped_created" -eq 0 ]]; then
+    if ! git -C "$ROOT" ls-remote --tags origin "refs/tags/${tag}" | grep -q "$tag"; then
       echo "远端 origin 尚未包含标签 ${tag}，请先执行 git push origin ${tag}。" >&2
       exit 1
     fi

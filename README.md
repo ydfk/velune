@@ -123,10 +123,14 @@ make release-mac ARGS="--skip-notarize --dry-run"    # 仅打 macOS DMG + appcas
 make release-dry                                     # 一次试打双端
 
 # 本地打包并直推 GitHub Release
-make release                                         # 一键发布 macOS + iOS 双端
+make release                                         # 一键发布 macOS + iOS 双端（沿用最新 tag）
+make release-bump                                    # 双端在最新 tag 上自动 +1 并推送 tag 后发布
 make release-mac                                     # 仅发布 macOS（正式版同步更新 macos-appcast）
+make release-mac-bump                                # macOS 自动 +1 打 tag 并发布
 make release-ios                                     # 仅发布 iOS 未签名 IPA（零密钥依赖）
-make release V=0.1.1                                 # 指定版本号发布双端
+make release-ios-bump                                # iOS 自动 +1 打 tag 并发布
+make release V=0.1.2                                 # 指定版本号发布双端
+make release BUMP=minor                              # 按 minor 递增版本号发布双端
 ```
 
 macOS 公证配置（`~/.config/velune/release.env`）、钥匙串权限与底层脚本参数详见 → [本地编译、打包与发版指南](docs/LOCAL_BUILD_AND_RELEASE.md)

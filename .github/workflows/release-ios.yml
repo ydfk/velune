@@ -102,8 +102,8 @@ jobs:
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
-          RELEASE_BUILD_NUMBER: ${{ github.run_number }}
-        run: ./scripts/release-ios-unsigned.sh
+        run: |
+          RELEASE_BUILD_NUMBER="$(git rev-list --count HEAD)" ./scripts/release-ios-unsigned.sh
 
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4

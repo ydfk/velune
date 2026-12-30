@@ -185,11 +185,27 @@ jobs:
 
           echo "APPLE_NOTARY_API_KEY_PATH=$api_key_path" >> "$GITHUB_ENV"
 
+      - name: Resolve monotonic build number
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit_count="$(git rev-list --count HEAD)"
+          build_num="$commit_count"
+          appcast_xml="$(gh release download macos-appcast -p appcast.xml -O - --repo "${{ github.repository }}" 2>/dev/null || true)"
+          if [[ -n "$appcast_xml" ]]; then
+            remote_max="$(python3 -c 'import re,sys; vals=[int(m) for m in re.findall(r"<sparkle:version>\s*([0-9]+)\s*</sparkle:version>", sys.stdin.read())]; print(max(vals) if vals else "")' <<< "$appcast_xml")"
+            if [[ -n "$remote_max" && "$remote_max" =~ ^[0-9]+$ && "$build_num" -le "$remote_max" ]]; then
+              build_num=$((remote_max + 1))
+            fi
+          fi
+          echo "RELEASE_BUILD_NUMBER=$build_num" >> "$GITHUB_ENV"
+          echo "Resolved macOS build number: $build_num (HEAD commits: $commit_count)"
+
       - name: Build, notarize and package macOS release
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
-          RELEASE_BUILD_NUMBER: ${{ github.run_number }}
           DOWNLOAD_URL_PREFIX: https://github.com/${{ github.repository }}/releases/download/${{ needs.metadata.outputs.tag }}/
         run: ./scripts/release-macos.sh
 
