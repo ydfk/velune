@@ -403,7 +403,7 @@ EOF
   RELEASE_VERSION="$version" \
   RELEASE_BUILD_NUMBER="$build_num" \
   DOWNLOAD_URL_PREFIX="https://github.com/${REPO}/releases/download/${tag}/" \
-    "$ROOT/scripts/release-macos.sh" "${macos_args[@]}"
+    "$ROOT/scripts/release-macos.sh" ${macos_args[@]+"${macos_args[@]}"}
 
   cleanup_local_xcconfig
 

@@ -47,9 +47,9 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
   if [[ -n "$NOTARY_KEYCHAIN_PROFILE" ]]; then
     :
   else
-    for name in NOTARY_KEY_PATH NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+    for name in APPLE_NOTARY_API_KEY_PATH APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
       if [[ -z "${!name:-}" ]]; then
-        echo "启用公证时缺少环境变量: $name（或设置 APPLE_NOTARY_KEYCHAIN_PROFILE）" >&2
+        echo "启用公证时缺少环境变量: ${name}（或设置 APPLE_NOTARY_KEYCHAIN_PROFILE）" >&2
         exit 1
       fi
     done
@@ -276,7 +276,7 @@ if [[ "$SKIP_APPCAST" -eq 0 ]]; then
     GENERATE_APPCAST="$(find "$SPM_DIR" -type f -name generate_appcast -perm -111 | head -n 1 || true)"
   fi
   if [[ -z "$GENERATE_APPCAST" || ! -x "$GENERATE_APPCAST" ]]; then
-    echo "未找到 Sparkle generate_appcast 工具（查找目录: $SPM_DIR）" >&2
+    echo "未找到 Sparkle generate_appcast 工具（查找目录: ${SPM_DIR}）" >&2
     exit 1
   fi
 
