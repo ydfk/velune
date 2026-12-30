@@ -118,8 +118,8 @@ func configureGVisorTCPOptions(ipStack *stack.Stack, lowMemory bool) {
 	var twTimeout tcpip.TCPTimeWaitTimeoutOption
 	var lingerTimeout tcpip.TCPLingerTimeoutOption
 	if lowMemory {
-		recvOpt = tcpip.TCPReceiveBufferSizeRangeOption{Min: 4096, Default: 32768, Max: 65536}
-		sendOpt = tcpip.TCPSendBufferSizeRangeOption{Min: 4096, Default: 32768, Max: 65536}
+		recvOpt = tcpip.TCPReceiveBufferSizeRangeOption{Min: 4096, Default: 65536, Max: 262144}
+		sendOpt = tcpip.TCPSendBufferSizeRangeOption{Min: 4096, Default: 65536, Max: 262144}
 		twTimeout = tcpip.TCPTimeWaitTimeoutOption(gvisorIOSTimeWaitTimeout)
 		lingerTimeout = tcpip.TCPLingerTimeoutOption(gvisorIOSLingerTimeout)
 	} else {

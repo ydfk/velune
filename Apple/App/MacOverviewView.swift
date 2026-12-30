@@ -512,6 +512,8 @@ struct MacOverviewView: View {
                 Spacer()
                 Button("活跃连接", systemImage: "arrow.left.arrow.right") { model.mainSection = .connections }
                     .buttonStyle(.bordered).controlSize(.small)
+                Button("访问测试", systemImage: "speedometer") { model.mainSection = .connectivity }
+                    .buttonStyle(.bordered).controlSize(.small)
                 Button {
                     Task { await openRuntimeYAML() }
                 } label: {

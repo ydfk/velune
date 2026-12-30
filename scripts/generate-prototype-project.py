@@ -58,7 +58,7 @@ def core_worker(add, refs, products, targets):
     products.append(product)
     build = add(name+source, f'isa = PBXBuildFile; fileRef = {uid(source)};')
     phase = add(name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({build}); runOnlyForDeploymentPostprocessing = 0;')
-    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneCoreWorker; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.coreworker; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneCoreWorker.entitlements"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneProbe.a -lresolv -framework Security -framework CoreFoundation"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
+    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneCoreWorker; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.coreworker; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneCoreWorker.entitlements"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneCore.dylib -lresolv -framework Security -framework CoreFoundation"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
     configs = [add(name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {settings} }}; name = {mode};') for mode in ("Debug", "Release")]
     config_list = add(name+"configs", f'isa = XCConfigurationList; buildConfigurations = ({",".join(configs)}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
     target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phase}); buildRules = (); dependencies = (); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.tool";')
@@ -81,7 +81,7 @@ def tun_daemon(add, refs, products, targets):
     products.append(product)
     builds = [add(name+path, f'isa = PBXBuildFile; fileRef = {uid(path)};') for path in [source, "Apple/Host/MacTunIPC.swift", "Apple/Host/MacProxyIPC.swift"]]
     phase = add(name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({",".join(builds)}); runOnlyForDeploymentPostprocessing = 0;')
-    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneTunDaemon; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.tun; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneTunDaemon.entitlements"; OTHER_CODE_SIGN_FLAGS = "--identifier dev.velune.tun"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneProbe.a -lresolv -framework Security -framework CoreFoundation"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
+    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneTunDaemon; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.tun; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneTunDaemon.entitlements"; OTHER_CODE_SIGN_FLAGS = "--identifier dev.velune.tun"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneCore.dylib -lresolv -framework Security -framework CoreFoundation"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
     configs = [add(name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {settings} }}; name = {mode};') for mode in ("Debug", "Release")]
     config_list = add(name+"configs", f'isa = XCConfigurationList; buildConfigurations = ({",".join(configs)}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
     target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phase}); buildRules = (); dependencies = (); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.tool";')
@@ -156,6 +156,9 @@ def generate():
     fixture_ref = add(fixture_path, f'isa = PBXFileReference; lastKnownFileType = text.json; path = "{fixture_path}"; sourceTree = SOURCE_ROOT;')
     refs.append(fixture_ref)
     config_ref = add("xcconfig", 'isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Prototype.xcconfig; sourceTree = SOURCE_ROOT;')
+    core_dylib_path = "artifacts/core/macos/libVeluneCore.dylib"
+    core_dylib_ref = add(core_dylib_path, f'isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = "{core_dylib_path}"; sourceTree = SOURCE_ROOT;')
+    refs.append(core_dylib_ref)
     specs = [
         ("Velune-iOS-Probe", "iphoneos", "ios", "app", APP_SOURCES),
         ("Velune-Mac-Probe", "macosx", "macos", "app", APP_SOURCES),
@@ -207,6 +210,9 @@ def generate():
             configs.append(add(name+mode, f'isa = XCBuildConfiguration; baseConfigurationReference = {config_ref}; buildSettings = {{ {settings} }}; name = {mode};'))
         config_list = add(name+"configs", "isa = XCConfigurationList; buildConfigurations = ("+",".join(configs)+"); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
         phases, dependencies, package_deps = [phase], [], []
+        if sdk == "macosx" and kind == "app":
+            dylib_copy_file = add(name+"embedCoreDylibFile", f'isa = PBXBuildFile; fileRef = {core_dylib_ref}; settings = {{ ATTRIBUTES = (CodeSignOnCopy,); }};')
+            phases.append(add(name+"embedCoreDylib", f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; files = ({dylib_copy_file}); name = "Embed VeluneCore Dylib"; dstSubfolderSpec = 10; dstPath = ""; runOnlyForDeploymentPostprocessing = 0;'))
         if name.endswith("-Probe"):
             fixture_build = add(name+"backupFixture", f'isa = PBXBuildFile; fileRef = {fixture_ref};')
             phases.append(add(name+"fixtureResources", f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({fixture_build}); runOnlyForDeploymentPostprocessing = 0;'))

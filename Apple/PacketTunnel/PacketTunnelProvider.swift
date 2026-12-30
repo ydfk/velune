@@ -42,6 +42,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     private var lastGoroutineSpikeUptime: TimeInterval = 0
     private var heartbeatTimer: DispatchSourceTimer?
     private var sessionStartUptime: TimeInterval = 0
+    private var lastSleepUptime: TimeInterval = 0
     private var lastHeartbeatPhysBytes: UInt64 = 0
     private var heartbeatTickCount = 0
     private var activeContainer: URL?
@@ -109,6 +110,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             monitorLock.withLock {
                 activeContainer = container
                 sessionStartUptime = ProcessInfo.processInfo.systemUptime
+                lastSleepUptime = 0
                 lastHeartbeatPhysBytes = 0
                 heartbeatTickCount = 0
             }
@@ -409,24 +411,35 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     }
 
     override func sleep(completionHandler: @escaping () -> Void) {
-        // 锁屏与后台 Dark Wake 期间不拆隧道、不销毁任何运行缓存，直接快速放行系统休眠回调。
+        // 锁屏与后台 Dark Wake 期间不拆隧道、不销毁任何运行缓存，仅记录入睡时间供唤醒后判定是否淘汰半开 DoH 连接。
+        monitorLock.withLock {
+            lastSleepUptime = ProcessInfo.processInfo.systemUptime
+        }
         recordActiveJournalEvent("sleep")
         completionHandler()
     }
 
     override func wake() {
-        // 仅在物理网卡实际变更或此前路径曾中断时刷新出口与 DNS 连接，避免后台频繁 Dark Wake 反复掐断连接池。
+        // 物理网卡变化、路径曾中断或休眠超过 15 秒时刷新出口与 DNS 连接池，避免蜂窝 NAT 休眠后的半开 DoH 连接挂死。
         guard let runtime = lifecycle.activeRuntime() else { return }
+        let now = ProcessInfo.processInfo.systemUptime
         let detected = currentPhysicalInterfaceName()
         let (ifaceToRefresh, detail): (String?, String?) = monitorLock.withLock {
+            let sleepDuration = lastSleepUptime > 0 ? max(0, now - lastSleepUptime) : 0
+            lastSleepUptime = 0
             let chosen = detected ?? currentOutboundInterface
             let changed = (detected != nil && detected != currentOutboundInterface)
             let recovered = !lastPathSatisfied
+            let longSleep = sleepDuration >= 15.0
+            let shouldRefresh = changed || recovered || longSleep
             if let detected {
                 currentOutboundInterface = detected
                 lastPathSatisfied = true
             }
-            return ((changed || recovered) ? chosen : nil, chosen.map { "iface=\($0) refresh=\(changed || recovered ? 1 : 0)" })
+            let message = chosen.map {
+                "iface=\($0) refresh=\(shouldRefresh ? 1 : 0) sleepDur=\(Int(sleepDuration))s"
+            }
+            return (shouldRefresh ? chosen : nil, message)
         }
         recordActiveJournalEvent("wake", detail: detail)
         if let ifaceToRefresh {

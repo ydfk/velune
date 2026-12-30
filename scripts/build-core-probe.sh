@@ -13,10 +13,21 @@ SDKROOT="$(xcrun --sdk "$SDK" --show-sdk-path)"
 export CGO_ENABLED=1 GOOS="$GO_TARGET" GOARCH=arm64
 export CC="$(xcrun --sdk "$SDK" --find clang)"
 export CGO_CFLAGS="-isysroot $SDKROOT -target $CLANG_TARGET $MINIMUM"
-export CGO_LDFLAGS="$CGO_CFLAGS"
 mkdir -p "$ROOT/artifacts/core/$TARGET"
 cd "$ROOT/CoreBridge"
-"$ROOT/scripts/core-go.sh" build -trimpath -tags "$GO_TAGS" -buildmode=c-archive -o "$ROOT/artifacts/core/$TARGET/libVeluneProbe.a" ./cmd/appleprobe
-shasum -a 256 "$ROOT/artifacts/core/$TARGET/libVeluneProbe.a"
+if [ "$TARGET" = "macos" ]; then
+  export CGO_LDFLAGS="$CGO_CFLAGS -lresolv -framework Security -framework CoreFoundation -Wl,-install_name,@rpath/libVeluneCore.dylib"
+  OUT_LIB="$ROOT/artifacts/core/$TARGET/libVeluneCore.dylib"
+  "$ROOT/scripts/core-go.sh" build -trimpath -tags "$GO_TAGS" -buildmode=c-shared -o "$OUT_LIB" ./cmd/appleprobe
+  install_name_tool -id @rpath/libVeluneCore.dylib "$OUT_LIB"
+  # Apple Silicon 上修改 install name 后需重签 ad-hoc，确保 Debug 与本地探针可直接加载
+  codesign --force --sign - "$OUT_LIB"
+  rm -f "$ROOT/artifacts/core/macos/libVeluneProbe.a" "$ROOT/artifacts/core/macos/libVeluneProbe.h"
+else
+  export CGO_LDFLAGS="$CGO_CFLAGS"
+  OUT_LIB="$ROOT/artifacts/core/$TARGET/libVeluneProbe.a"
+  "$ROOT/scripts/core-go.sh" build -trimpath -tags "$GO_TAGS" -buildmode=c-archive -o "$OUT_LIB" ./cmd/appleprobe
+fi
+shasum -a 256 "$OUT_LIB"
 
 python3 "$ROOT/scripts/write-build-manifest.py" "$TARGET" "$SDK" "$GO_TAGS"

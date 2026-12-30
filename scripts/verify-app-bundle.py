@@ -46,6 +46,30 @@ def check(bundle, platform, distribution="standard"):
         worker_executable = contents / "MacOS/VeluneCoreWorker"
         if not worker_executable.is_file():
             raise ValueError("missing isolated core worker")
+        core_dylib = contents / "Frameworks/libVeluneCore.dylib"
+        if not core_dylib.is_file():
+            raise ValueError("missing embedded libVeluneCore.dylib")
+        core_dylib_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(core_dylib)], env=env, text=True).strip().split()
+        if core_dylib_arch != ["arm64"]:
+            raise ValueError("unexpected core dylib architecture")
+        core_dylib_id_lines = [
+            line.strip()
+            for line in subprocess.check_output(["xcrun", "otool", "-D", str(core_dylib)], env=env, text=True).splitlines()
+            if line.strip()
+        ]
+        if len(core_dylib_id_lines) < 2 or core_dylib_id_lines[1] != "@rpath/libVeluneCore.dylib":
+            raise ValueError(f"unexpected libVeluneCore.dylib install name: {core_dylib_id_lines}")
+        host_link_targets = ("MacOS/Velune", "MacOS/VeluneCoreWorker", "MacOS/VeluneTunDaemon")
+        for rel_exec in host_link_targets:
+            exec_path = contents / rel_exec
+            # Xcode Debug 构建默认启用 ENABLE_DEBUG_DYLIB，主逻辑与动态库依赖位于 Velune.debug.dylib
+            if rel_exec == "MacOS/Velune" and (contents / "MacOS/Velune.debug.dylib").is_file():
+                exec_path = contents / "MacOS/Velune.debug.dylib"
+            linked = subprocess.check_output(["xcrun", "otool", "-L", str(exec_path)], env=env, text=True)
+            if "@rpath/libVeluneCore.dylib" not in linked:
+                raise ValueError(f"{exec_path.relative_to(contents)} does not link @rpath/libVeluneCore.dylib")
+            if "artifacts/core" in linked:
+                raise ValueError(f"{exec_path.relative_to(contents)} contains absolute artifacts/core link path")
         worker_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(worker_executable)], env=env, text=True).strip().split()
         agent_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneProxyAgent")], env=env, text=True).strip().split()
         daemon_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneTunDaemon")], env=env, text=True).strip().split()
@@ -53,6 +77,8 @@ def check(bundle, platform, distribution="standard"):
             raise ValueError("unexpected helper architecture")
         print(json.dumps({"platform": platform, "distribution": distribution, "host": main["CFBundleIdentifier"],
                           "sparkleFrameworkPath": str(sparkle_framework.relative_to(bundle)),
+                          "coreDylibPath": str(core_dylib.relative_to(bundle)),
+                          "coreDylibArchitectures": core_dylib_arch,
                           "feedURL": main["SUFeedURL"],
                           "tunnelAppexAbsent": True,
                           "coreWorkerPath": "Contents/MacOS/VeluneCoreWorker",

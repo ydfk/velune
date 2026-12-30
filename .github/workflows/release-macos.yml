@@ -125,7 +125,7 @@ jobs:
           go-version-file: CoreBridge/go.mod
           cache-dependency-path: CoreBridge/go.sum
 
-      - name: Build macOS Go core static library
+      - name: Build macOS Go core dynamic library
         shell: bash
         run: ./scripts/build-core-probe.sh macos
 

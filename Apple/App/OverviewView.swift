@@ -241,6 +241,12 @@ struct VeluneOverviewView: View {
                 PanelRow("活跃连接", symbol: "arrow.left.arrow.right", value: sample?.count.formatted())
             }.accessibilityIdentifier("active-connections-link")
             Divider()
+            NavigationLink {
+                SiteConnectivityView(model: model)
+            } label: {
+                PanelRow("访问测试", symbol: "speedometer", value: model.siteConnectivity.compactSummary)
+            }.accessibilityIdentifier("overview-site-connectivity-link")
+            Divider()
             Button {
                 Task { await openRuntimeYAML() }
             } label: {

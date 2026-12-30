@@ -94,9 +94,9 @@ EXPECTED_FEED_URL="https://github.com/ydfk/velune/releases/download/macos-appcas
 rm -rf "$BUILD_DIR"
 mkdir -p "$EXPORT_DIR" "$DMG_STAGING" "$UPDATE_DIR" "$SPM_DIR"
 
-# 确保 macOS Go 内核静态库存在
-if [[ ! -f "$ROOT/artifacts/core/macos/libVeluneProbe.a" || "${VELUNE_REBUILD_CORE:-0}" == "1" ]]; then
-  echo "==> 构建 macOS Go 内核静态库"
+# 确保 macOS Go 内核动态库存在
+if [[ ! -f "$ROOT/artifacts/core/macos/libVeluneCore.dylib" || "${VELUNE_REBUILD_CORE:-0}" == "1" ]]; then
+  echo "==> 构建 macOS Go 内核动态库"
   "$ROOT/scripts/build-core-probe.sh" macos
 fi
 
@@ -185,6 +185,14 @@ else
   exit 1
 fi
 
+CORE_DYLIB="$EXPORT_APP/Contents/Frameworks/libVeluneCore.dylib"
+if [[ -f "$CORE_DYLIB" ]]; then
+  sign_runtime "$CORE_DYLIB"
+else
+  echo "未找到 libVeluneCore.dylib: $CORE_DYLIB" >&2
+  exit 1
+fi
+
 sign_runtime "$EXPORT_APP/Contents/MacOS/VeluneProxyAgent" --identifier dev.velune.proxy
 sign_runtime "$EXPORT_APP/Contents/MacOS/VeluneCoreWorker" --entitlements "$CORE_WORKER_ENTITLEMENTS"
 sign_runtime "$EXPORT_APP/Contents/MacOS/VeluneTunDaemon" --identifier dev.velune.tun --entitlements "$TUN_DAEMON_ENTITLEMENTS"
@@ -209,6 +217,7 @@ verify_signature "$EXPORT_APP" "Velune.app"
 verify_signature "$EXPORT_APP/Contents/MacOS/VeluneProxyAgent" "VeluneProxyAgent"
 verify_signature "$EXPORT_APP/Contents/MacOS/VeluneCoreWorker" "VeluneCoreWorker"
 verify_signature "$EXPORT_APP/Contents/MacOS/VeluneTunDaemon" "VeluneTunDaemon"
+verify_signature "$CORE_DYLIB" "libVeluneCore.dylib"
 verify_signature "$SPARKLE_FW" "Sparkle.framework"
 SPARKLE_VER_DIR="$SPARKLE_FW/Versions/Current"
 [[ -d "$SPARKLE_VER_DIR" ]] || SPARKLE_VER_DIR="$SPARKLE_FW/Versions/B"
@@ -261,22 +270,44 @@ val = d.get(sys.argv[2], "")
 print("" if val is None else val)' "$1" "$2"
   }
 
-  echo "    正在上传 DMG 至 Apple 公证服务…"
+  echo "    正在上传 DMG 至 Apple 公证服务（实时显示上传进度）…"
+  SUBMIT_LOG="$BUILD_DIR/notarytool-submit.log"
   NOTARY_SUBMIT_START="$(date +%s)"
-  if ! xcrun notarytool submit "$DMG_PATH" \
+  # --progress 与 --output-format json 互斥，使用默认文本格式采集实时进度后再解析 Submission ID
+  set +e
+  xcrun notarytool submit "$DMG_PATH" \
     "${NOTARY_AUTH_ARGS[@]}" \
-    --output-format json > "$SUBMIT_JSON"; then
-    echo "提交 Apple 公证失败，详情：" >&2
-    cat "$SUBMIT_JSON" >&2 || true
+    --progress 2>&1 | tee "$SUBMIT_LOG"
+  submit_rc=${PIPESTATUS[0]}
+  set -e
+  if [[ "$submit_rc" -ne 0 ]]; then
+    echo "提交 Apple 公证失败（退出码 ${submit_rc}），详情见 ${SUBMIT_LOG}" >&2
     exit 1
   fi
+
+  python3 - "$SUBMIT_LOG" "$SUBMIT_JSON" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+log_path, json_path = Path(sys.argv[1]), Path(sys.argv[2])
+text = log_path.read_text(encoding="utf-8", errors="replace").replace("\r", "\n")
+id_matches = re.findall(r"(?im)^\s*id:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b", text)
+status_matches = re.findall(r"(?im)^\s*status:\s*(.+?)\s*$", text)
+payload = {
+    "id": id_matches[-1] if id_matches else "",
+    "status": status_matches[-1] if status_matches else "In Progress",
+}
+json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
 
   NOTARY_ID="$(parse_notary_field "$SUBMIT_JSON" "id")"
   NOTARY_STATUS="$(parse_notary_field "$SUBMIT_JSON" "status")"
   upload_elapsed=$(( $(date +%s) - NOTARY_SUBMIT_START ))
   if [[ -z "$NOTARY_ID" ]]; then
     echo "未能从公证响应中解析 Submission ID：" >&2
-    cat "$SUBMIT_JSON" >&2 || true
+    cat "$SUBMIT_LOG" >&2 || true
     exit 1
   fi
   echo "    已上传完成（耗时 ${upload_elapsed}s），Submission ID: ${NOTARY_ID}，初始状态: ${NOTARY_STATUS:-未知}"

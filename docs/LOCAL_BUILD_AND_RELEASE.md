@@ -35,7 +35,8 @@ Velune 通过独立构建副本对固定版本 Mihomo（1.19.34）应用 `patche
 
 产物与哈希清单位于 `artifacts/core/<target>/`（已忽略，不入库）：
 
-- `libVeluneProbe.a`：对应平台/架构的 C 静态库
+- `libVeluneCore.dylib`（macOS）：共享动态库，打包时嵌入 `Velune.app/Contents/Frameworks/` 由 `Velune`、`VeluneCoreWorker` 与 `VeluneTunDaemon` 通过 `@rpath/libVeluneCore.dylib` 共享，避免重复静态链接膨胀体积
+- `libVeluneProbe.a`（iOS / iOS Simulator）：对应平台/架构的 C 静态库
 - `build-manifest.json`：记录上游版本、补丁、桥接源码与产物 SHA-256
 
 （可选）拉取默认 Geo 数据库基线资源：
@@ -161,8 +162,8 @@ make release-mac-bump ARGS="--allow-dirty"           # 允许未提交改动时�
 ### 自动化行为与安全边界
 
 - **标签与单调构建号**：默认选用本地最新 `macos-v*` / `ios-v*` 标签；传入 `--bump`（或使用 `*-bump` 目标）时会同时对比本地与远端 `origin` 最高语义版本自动递增（默认要求工作区干净），打 annotated tag 后自动推送分支与新标签。未指定 `--build-number` 时统一采用 `git rev-list --count HEAD`，macOS 打包前还会读取远端 `macos-appcast` 当前 `<sparkle:version>` 并取 `max(HEAD提交数, 远端构建号 + 1)`，确保同版本号重发或 CI/本地混发时 Sparkle 2 自动更新都能正确识别新版。
-- **公证轮询进度与超时保护**：`scripts/release-macos.sh` 将公证拆分为「上传提交」与「定时轮询 `notarytool info`」，实时打印 Submission ID、状态与已等待秒数，可通过 `APPLE_NOTARY_POLL_INTERVAL`（默认 `15` 秒）和 `APPLE_NOTARY_TIMEOUT_SECONDS`（默认 `2400` 秒）调整。
-- **增量复用内核**：通过比对 `CoreBridge/` 源码、`go.mod`、`go.sum` 与 `build-manifest.json` 的哈希，源码未变更时自动复用现有 `libVeluneProbe.a`。
+- **公证轮询进度与超时保护**：`scripts/release-macos.sh` 将公证拆分为「上传提交」与「定时轮询 `notarytool info`」。提交阶段使用默认文本输出配合 `--progress` 实时展示上传百分比并记录日志；轮询阶段实时打印 Submission ID、状态与已等待秒数，可通过 `APPLE_NOTARY_POLL_INTERVAL`（默认 `15` 秒）和 `APPLE_NOTARY_TIMEOUT_SECONDS`（默认 `2400` 秒）调整。
+- **增量复用内核**：通过比对 `CoreBridge/` 源码、`go.mod`、`go.sum` 与 `build-manifest.json` 的哈希，源码未变更时自动复用现有 `libVeluneCore.dylib`（macOS）或 `libVeluneProbe.a`（iOS）。
 - **macOS 自动配置探测**：
   - 自动从登录钥匙串探测 `Developer ID Application` 证书并提取 Team ID；
   - 若 `gh` 已登录，自动通过 `gh variable get` 拉取 4 个非敏感仓库变量（`APPLE_TEAM_ID`、`APPLE_NOTARY_KEY_ID`、`APPLE_NOTARY_ISSUER_ID`、`SPARKLE_PUBLIC_ED_KEY`）；离线时兜底从本机钥匙串读取 Sparkle 公钥；

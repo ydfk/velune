@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum MainSection: String, CaseIterable, Identifiable {
-    case overview = "概览", nodes = "代理", profiles = "配置", connections = "连接", rules = "规则", logs = "日志", coreSettings = "核心设置", settings = "设置"
+    case overview = "概览", nodes = "代理", profiles = "配置", connections = "连接", connectivity = "访问测试", rules = "规则", logs = "日志", coreSettings = "核心设置", settings = "设置"
     var id: Self { self }
     var symbol: String {
-        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .connections: "arrow.left.arrow.right"; case .rules: "list.bullet.rectangle"; case .logs: "text.alignleft"; case .coreSettings: "slider.horizontal.3"; case .settings: "gearshape" }
+        switch self { case .overview: "water.waves"; case .nodes: "network"; case .profiles: "square.stack"; case .connections: "arrow.left.arrow.right"; case .connectivity: "speedometer"; case .rules: "list.bullet.rectangle"; case .logs: "text.alignleft"; case .coreSettings: "slider.horizontal.3"; case .settings: "gearshape" }
     }
 }
 
@@ -22,7 +22,7 @@ struct VeluneRootView: View {
                     }
                     Section("网络活动") {
                         // 按当前需求暂时屏蔽侧边栏「运行规则」入口，保留 MainSection.rules 与底层规则视图以便后续恢复。
-                        ForEach([MainSection.connections, .logs]) { item in
+                        ForEach([MainSection.connections, .connectivity, .logs]) { item in
                             Label(item.rawValue, systemImage: item.symbol).tag(item)
                         }
                     }
@@ -170,6 +170,7 @@ struct VeluneRootView: View {
         case .rules: RuleBrowserView(driver: model.controlDriver, report: model.nodes.session, simulationNotice: model.ruleSimulationNotice)
         case .logs: LogView(driver: model.controlDriver, report: model.nodes.session, host: model.diagnosticState, cache: model.logHistory, recentAttempt: model.tunnel.lastAttempt)
         case .connections: ConnectionListView(controller: model.connections, simulationNotice: model.connectionSimulationNotice)
+        case .connectivity: SiteConnectivityView(model: model)
         case .profiles: ProfileListView(model: model)
         case .coreSettings: CoreSettingsView(model: model)
         case .settings: VeluneSettingsView(model: model)

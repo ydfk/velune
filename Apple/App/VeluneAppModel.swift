@@ -14,6 +14,7 @@ enum AutoSubscriptionCheckReason: Sendable {
     let logHistory = LogHistoryCache()
     let nodes: NodeController
     let connections: ConnectionController
+    let siteConnectivity = SiteConnectivityController()
     let nodeCollection = NodeCollectionController()
     let offlineCatalog = OfflineCatalogController()
     let preselection = PreselectionController()
@@ -195,6 +196,46 @@ enum AutoSubscriptionCheckReason: Sendable {
     var canPreselect: Bool { !tunnel.canDisconnect && nodes.session == nil }
     var nodeProfileID: UUID? { nodes.session?.identity?.profileID ?? tunnel.activeIdentity?.profileID ?? selectedID }
     var nodeProfileRevisionID: UUID? { profiles.first { $0.id == nodeProfileID }?.revisionID }
+
+    var connectivityPathLabel: String {
+        #if os(macOS)
+        guard tunnel.canDisconnect else { return "直连（代理未启动）" }
+        switch (macDriver.isTunActive, macDriver.isSystemProxyActive) {
+        case (true, true): return "TUN + 系统代理"
+        case (true, false):
+            let dev = macDriver.activeTunDeviceName ?? "utun"
+            return "TUN（\(dev)）"
+        case (false, true):
+            if let port = macDriver.activeMixedPort, port > 0 {
+                return "系统代理（:\(port)）"
+            }
+            return "系统代理"
+        case (false, false):
+            if let port = macDriver.activeMixedPort, port > 0 {
+                return "本地混合端口（127.0.0.1:\(port)）"
+            }
+            return "直连（无可用监听）"
+        }
+        #else
+        return tunnel.phase == .connected ? "VPN 隧道已连接" : "直连（VPN 未连接）"
+        #endif
+    }
+
+    var connectivityProxyOverride: SiteProbeProxyOverride? {
+        #if os(macOS)
+        // 仅当核心运行且未接管 TUN/系统代理时，显式经由本地混合端口发起实测。
+        guard tunnel.canDisconnect,
+              !macDriver.isTunActive,
+              !macDriver.isSystemProxyActive,
+              let port = macDriver.activeMixedPort,
+              (1...65535).contains(port) else {
+            return nil
+        }
+        return SiteProbeProxyOverride(port: port)
+        #else
+        return nil
+        #endif
+    }
 
     var selected: ProfileRecord? { profiles.first { $0.id == selectedID } }
     var running: ProfileRecord? { profiles.first { $0.id == tunnel.activeIdentity?.profileID } }

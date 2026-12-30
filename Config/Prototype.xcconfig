@@ -14,7 +14,10 @@ INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 TARGETED_DEVICE_FAMILY = 1,2
 ENABLE_USER_SCRIPT_SANDBOXING = YES
-OTHER_LDFLAGS = $(inherited) $(SRCROOT)/artifacts/core/$(CORE_PLATFORM)/libVeluneProbe.a -lresolv -framework Security -framework CoreFoundation
+VELUNE_CORE_LINK_PATH = $(SRCROOT)/artifacts/core/$(CORE_PLATFORM)/libVeluneProbe.a
+VELUNE_CORE_LINK_PATH[sdk=macosx*] = $(SRCROOT)/artifacts/core/macos/libVeluneCore.dylib
+OTHER_LDFLAGS = $(inherited) $(VELUNE_CORE_LINK_PATH) -lresolv -framework Security -framework CoreFoundation
+LD_RUNPATH_SEARCH_PATHS[sdk=macosx*] = $(inherited) @executable_path/../Frameworks
 VELUNE_CLOUD_CONTAINER = iCloud.dev.velune.prototype
 VELUNE_CLOUD_ENVIRONMENT = Development
 VELUNE_PUSH_ENVIRONMENT = development

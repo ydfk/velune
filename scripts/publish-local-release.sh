@@ -33,7 +33,7 @@ usage() {
   --bump [level]      在最新本地/远端 tag 上自动递增（level: patch|minor|major，默认 patch）
   --allow-dirty       允许在工作区存在未提交变更时使用 --bump 打标签
   --build-number N    显式指定构建号（默认取 HEAD 提交数并与远端 appcast.xml 比较确保单调递增）
-  --rebuild-core      强制重新编译 Go 内核静态库（默认源码未变时自动复用）
+  --rebuild-core      强制重新编译 Go 内核库（默认源码未变时自动复用）
   --skip-geo          跳过拉取 GeoBaseline 内置数据库
   --skip-notarize     macOS：跳过 Apple 公证
   --skip-appcast      macOS：跳过生成与更新 appcast.xml
@@ -266,7 +266,9 @@ core_lib_needs_rebuild() {
   if [[ "$REBUILD_CORE" -eq 1 ]]; then
     return 0
   fi
-  local lib="$ROOT/artifacts/core/${plat}/libVeluneProbe.a"
+  local lib_name="libVeluneProbe.a"
+  [[ "$plat" == "macos" ]] && lib_name="libVeluneCore.dylib"
+  local lib="$ROOT/artifacts/core/${plat}/${lib_name}"
   local manifest="$ROOT/artifacts/core/${plat}/build-manifest.json"
   if [[ ! -s "$lib" || ! -s "$manifest" ]]; then
     return 0
@@ -431,11 +433,13 @@ publish_one_platform() {
   echo "==> 本地发版: platform=$plat | tag=$tag | version=$version ($build_num) | dry_run=$DRY_RUN"
   echo "============================================================"
 
+  local core_kind="静态库"
+  [[ "$plat" == "macos" ]] && core_kind="动态库"
   if core_lib_needs_rebuild "$plat"; then
-    echo "==> 编译 ${plat} Go 内核静态库"
+    echo "==> 编译 ${plat} Go 内核${core_kind}"
     "$ROOT/scripts/build-core-probe.sh" "$plat"
   else
-    echo "==> 复用最新 ${plat} Go 内核静态库（CoreBridge 源码未变更）"
+    echo "==> 复用最新 ${plat} Go 内核${core_kind}（CoreBridge 源码未变更）"
   fi
 
   ensure_geo_baseline
