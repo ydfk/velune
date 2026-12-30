@@ -91,7 +91,7 @@ struct SiteConnectivityView: View {
                 Divider().frame(height: 30)
                 summaryMetric(for: .international)
                 Spacer()
-                Text("通过 HEAD/GET 首跳探测，禁缓存与 Cookie，可区分 DNS 与总延迟。")
+                Text("主数值为 HTTP 响应延迟（不含冷建连 TLS 握手），副标题同时展示首连耗时与 DNS 耗时。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -215,7 +215,7 @@ struct SiteConnectivityView: View {
                 }
                 .padding(.vertical, 2)
             } footer: {
-                Text("通过轻量首跳请求测试当前网络环境，禁用缓存与 Cookie，分别展示总延迟与 DNS 耗时。点击任意站点可单独重测。")
+                Text("通过轻量首跳请求测试当前网络环境，禁用缓存与 Cookie；主数值为 HTTP 响应延迟（不含冷建连 TLS 握手），副标题同时展示首连耗时与 DNS 耗时。点击任意站点可单独重测。")
             }
 
             ForEach(SiteProbeCategory.allCases) { category in
@@ -338,7 +338,7 @@ struct SiteConnectivityView: View {
         switch state {
         case .idle: return "未测"
         case .testing: return "测试中…"
-        case .reachable(_, let latencyMs, _), .restricted(_, let latencyMs, _):
+        case .reachable(_, let latencyMs, _, _), .restricted(_, let latencyMs, _, _):
             return "\(latencyMs) ms"
         case .failed(let reason, _):
             return reason
@@ -347,7 +347,7 @@ struct SiteConnectivityView: View {
 
     private func primaryMetricColor(_ state: SiteProbeState) -> Color {
         switch state {
-        case .reachable(_, let latencyMs, _):
+        case .reachable(_, let latencyMs, _, _):
             return latencyColor(latencyMs)
         case .restricted:
             return .orange
@@ -360,17 +360,26 @@ struct SiteConnectivityView: View {
 
     private func secondaryDetailText(_ state: SiteProbeState) -> String? {
         switch state {
-        case .reachable(let code, _, let dnsMs):
-            if let dnsMs { return "HTTP \(code) · DNS \(dnsMs) ms" }
-            return "HTTP \(code)"
-        case .restricted(let code, _, let dnsMs):
-            if let dnsMs { return "可达(受限 \(code)) · DNS \(dnsMs) ms" }
-            return "可达(受限 \(code))"
+        case .reachable(let code, let latencyMs, let dnsMs, let totalMs):
+            return formatDetailParts(status: "HTTP \(code)", latencyMs: latencyMs, dnsMs: dnsMs, totalMs: totalMs)
+        case .restricted(let code, let latencyMs, let dnsMs, let totalMs):
+            return formatDetailParts(status: "可达(受限 \(code))", latencyMs: latencyMs, dnsMs: dnsMs, totalMs: totalMs)
         case .failed(_, let latencyMs):
             return latencyMs.map { "耗时 \($0) ms" }
         default:
             return nil
         }
+    }
+
+    private func formatDetailParts(status: String, latencyMs: Int, dnsMs: Int?, totalMs: Int?) -> String {
+        var parts = [status]
+        if let totalMs, totalMs > latencyMs + 20 {
+            parts.append("首连 \(totalMs) ms")
+        }
+        if let dnsMs {
+            parts.append("DNS \(dnsMs) ms")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func latencyColor(_ ms: Int) -> Color {

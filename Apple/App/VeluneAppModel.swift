@@ -855,6 +855,10 @@ enum AutoSubscriptionCheckReason: Sendable {
     }
 
     func refreshSubscriptions(_ targets: [ProfileRecord]) async {
+        var updatedProfileIDs: [UUID] = []
+        var shouldReloadActiveSession = false
+        var hadFailure = false
+
         await perform { library in
             var failures: [String] = []
             defer { refreshingID = nil }
@@ -863,22 +867,35 @@ enum AutoSubscriptionCheckReason: Sendable {
                 refreshingID = target.id
                 do {
                     try await ImportPreparation.$current.withValue(ImportPreparation()) {
-                        _ = try await library.updateSubscription(target.id, expectedRevisionID: target.revisionID)
+                        let updated = try await library.updateSubscription(target.id, expectedRevisionID: target.revisionID)
+                        let changed = updated.revisionID != target.revisionID
                         if let scheduleStore {
                             if let serverHours = await library.serverUpdateIntervalHours(for: target.id) {
                                 try? await scheduleStore.recordServerInterval(serverHours, for: target.id)
                             }
                             try? await scheduleStore.clearFailure(for: target.id)
                         }
-                        if let preparationService, await ImportPreparation.current?.hasResult == true {
-                            do {
-                                let result = try await preparationService.buildAndPublish(target.id, target: activeRuntimeTarget, force: false)
-                                preparationProfileID = target.id
-                                preparationNotice = PreparedConfiguration.compatibilityNotice(result.profile.snapshot.yaml, report: result.profile.adaptationReport)
-                                if let active = tunnel.activeIdentity?.profileID, active == target.id {
-                                    pendingBackgroundUpdateNotice = "配置已更新，重新连接后生效。"
+                        if let preparationService {
+                            let hasPreparedImport = await ImportPreparation.current?.hasResult == true
+                            if changed || hasPreparedImport {
+                                do {
+                                    let result = try await preparationService.buildAndPublish(target.id, target: activeRuntimeTarget, force: false)
+                                    preparationProfileID = target.id
+                                    preparationNotice = PreparedConfiguration.compatibilityNotice(result.profile.snapshot.yaml, report: result.profile.adaptationReport)
+                                    updatedProfileIDs.append(target.id)
+                                    if let active = tunnel.activeIdentity, active.profileID == target.id {
+                                        shouldReloadActiveSession = true
+                                    }
+                                } catch {
+                                    failures.append("「\(target.name)」已更新，运行版本尚未准备完成。")
                                 }
-                            } catch { failures.append("「\(target.name)」已更新，运行版本尚未准备完成。") }
+                            } else if let active = tunnel.activeIdentity, active.profileID == target.id,
+                                      let ready = try? await preparationService.readySnapshot(target.id, target: activeRuntimeTarget),
+                                      ready.snapshotRevisionID != active.revisionID {
+                                // 远端返回 304 未变化，但本地存在尚未载入当前会话的新快照时也触发重载生效。
+                                updatedProfileIDs.append(target.id)
+                                shouldReloadActiveSession = true
+                            }
                         }
                     }
                 } catch is CancellationError { break }
@@ -889,7 +906,20 @@ enum AutoSubscriptionCheckReason: Sendable {
                     failures.append("「\(target.name)」" + AppErrorText.message(error))
                 }
             }
-            if !failures.isEmpty { errorMessage = failures.joined(separator: "\n") }
+            if !failures.isEmpty {
+                hadFailure = true
+                errorMessage = failures.joined(separator: "\n")
+            }
+        }
+
+        if shouldReloadActiveSession && tunnel.canDisconnect && !hadFailure {
+            pendingBackgroundUpdateNotice = nil
+            await tunnel.disconnect()
+            await connect()
+        } else {
+            for id in updatedProfileIDs {
+                await resourcesUpdated(id)
+            }
         }
     }
 
@@ -1494,7 +1524,7 @@ enum AppErrorText {
             case .remoteReadOnly: return "请先复制为本地配置，再进行编辑。"
             case .deferredValidationUnavailable: return "当前校验器不支持稍后准备资源，请使用默认导入检查。"
             case .credentialsUnavailable: return "无法访问本机钥匙串，请检查系统解锁与签名状态。"
-            case .sourceCredentialsMissing: return "找不到该订阅的原始链接（可能保存在旧版开发签名钥匙串中）。请在「配置」页点击「编辑订阅链接」重新粘贴一次订阅地址即可恢复更新。"
+            case .sourceCredentialsMissing: return "找不到该订阅的原始链接（可能保存在旧版开发签名钥匙串中）。请在「配置」页点击「编辑」并在「新订阅链接」中重新粘贴一次订阅地址即可恢复更新。"
             case .notFound: return "这份配置已被删除。"
             default: return "无法保存配置，请检查文件或稍后重试。"
             }

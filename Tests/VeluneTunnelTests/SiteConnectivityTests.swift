@@ -15,13 +15,20 @@ import Testing
             #expect(target.url.scheme == "https")
             #expect(!(target.url.host ?? "").isEmpty)
         }
+        let douyin = targets.first { $0.id == "douyin" }
+        #expect(douyin?.url.host == "www.douyin.com")
+        #expect(douyin?.url.path == "/favicon.ico")
+        #expect(douyin?.method == "HEAD")
+        let weixin = targets.first { $0.id == "weixin" }
+        #expect(weixin?.method == "GET")
     }
 
     @Test func evaluatorClassifiesHTTPStatusesAndAveragesReachableLatencies() {
         #expect(SiteProbeEvaluator.classify(statusCode: 204, latencyMs: 120, dnsMs: 12) == .reachable(statusCode: 204, latencyMs: 120, dnsMs: 12))
+        #expect(SiteProbeEvaluator.classify(statusCode: 204, latencyMs: 120, dnsMs: 12, totalLatencyMs: 420) == .reachable(statusCode: 204, latencyMs: 120, dnsMs: 12, totalLatencyMs: 420))
         #expect(SiteProbeEvaluator.classify(statusCode: 302, latencyMs: 80, dnsMs: nil) == .reachable(statusCode: 302, latencyMs: 80, dnsMs: nil))
         #expect(SiteProbeEvaluator.classify(statusCode: 403, latencyMs: 150, dnsMs: 20) == .restricted(statusCode: 403, latencyMs: 150, dnsMs: 20))
-        #expect(SiteProbeEvaluator.classify(statusCode: 502, latencyMs: 300, dnsMs: 10) == .failed(reason: "HTTP 502", latencyMs: 300))
+        #expect(SiteProbeEvaluator.classify(statusCode: 502, latencyMs: 300, dnsMs: 10, totalLatencyMs: 500) == .failed(reason: "HTTP 502", latencyMs: 500))
 
         let avg = SiteProbeEvaluator.averageLatencyMs(for: [
             .reachable(statusCode: 200, latencyMs: 100, dnsMs: 10),

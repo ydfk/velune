@@ -49,10 +49,10 @@ public struct SiteProbeTarget: Identifiable, Hashable, Sendable {
     public static let defaultTargets: [SiteProbeTarget] = [
         // 国内常用
         SiteProbeTarget(id: "baidu", name: "百度", category: .domestic, url: URL(string: "https://www.baidu.com")!, method: "HEAD", note: "综合搜索 / 百度 CDN"),
-        SiteProbeTarget(id: "weixin", name: "微信", category: .domestic, url: URL(string: "https://weixin.qq.com")!, method: "HEAD", note: "腾讯微信生态"),
+        SiteProbeTarget(id: "weixin", name: "微信", category: .domestic, url: URL(string: "https://weixin.qq.com")!, method: "GET", note: "腾讯微信生态"),
         SiteProbeTarget(id: "bilibili", name: "哔哩哔哩", category: .domestic, url: URL(string: "https://www.bilibili.com")!, method: "HEAD", note: "视频 / 国内 CDN"),
         SiteProbeTarget(id: "taobao", name: "淘宝", category: .domestic, url: URL(string: "https://www.taobao.com")!, method: "HEAD", note: "阿里系 / 电商 CDN"),
-        SiteProbeTarget(id: "douyin", name: "抖音", category: .domestic, url: URL(string: "https://www.douyin.com")!, method: "HEAD", note: "字节跳动系 CDN"),
+        SiteProbeTarget(id: "douyin", name: "抖音", category: .domestic, url: URL(string: "https://www.douyin.com/favicon.ico")!, method: "HEAD", note: "字节跳动系 CDN"),
         SiteProbeTarget(id: "apple-cn", name: "苹果中国", category: .domestic, url: URL(string: "https://www.apple.com.cn")!, method: "HEAD", note: "Apple 国内服务"),
         // 国外常用
         SiteProbeTarget(id: "google", name: "Google", category: .international, url: URL(string: "https://www.google.com/generate_204")!, method: "GET", note: "谷歌连通性基准"),
@@ -68,8 +68,8 @@ public struct SiteProbeTarget: Identifiable, Hashable, Sendable {
 public enum SiteProbeState: Equatable, Sendable {
     case idle
     case testing
-    case reachable(statusCode: Int, latencyMs: Int, dnsMs: Int?)
-    case restricted(statusCode: Int, latencyMs: Int, dnsMs: Int?)
+    case reachable(statusCode: Int, latencyMs: Int, dnsMs: Int?, totalLatencyMs: Int? = nil)
+    case restricted(statusCode: Int, latencyMs: Int, dnsMs: Int?, totalLatencyMs: Int? = nil)
     case failed(reason: String, latencyMs: Int?)
 
     public var isSuccess: Bool {
@@ -81,7 +81,7 @@ public enum SiteProbeState: Equatable, Sendable {
 
     public var latencyMs: Int? {
         switch self {
-        case .reachable(_, let ms, _), .restricted(_, let ms, _): return ms
+        case .reachable(_, let ms, _, _), .restricted(_, let ms, _, _): return ms
         case .failed(_, let ms): return ms
         default: return nil
         }
@@ -89,7 +89,15 @@ public enum SiteProbeState: Equatable, Sendable {
 
     public var dnsMs: Int? {
         switch self {
-        case .reachable(_, _, let dns), .restricted(_, _, let dns): return dns
+        case .reachable(_, _, let dns, _), .restricted(_, _, let dns, _): return dns
+        default: return nil
+        }
+    }
+
+    public var totalLatencyMs: Int? {
+        switch self {
+        case .reachable(_, _, _, let total), .restricted(_, _, _, let total): return total
+        case .failed(_, let ms): return ms
         default: return nil
         }
     }
@@ -108,16 +116,17 @@ public struct SiteProbeProxyOverride: Equatable, Sendable {
 
 /// 纯函数结果判定与统计工具（便于单元测试）。
 public enum SiteProbeEvaluator {
-    public static func classify(statusCode: Int, latencyMs: Int, dnsMs: Int?) -> SiteProbeState {
+    public static func classify(statusCode: Int, latencyMs: Int, dnsMs: Int?, totalLatencyMs: Int? = nil) -> SiteProbeState {
         let clampedLatency = max(0, latencyMs)
         let clampedDNS = dnsMs.map { max(0, $0) }
+        let clampedTotal = totalLatencyMs.map { max(0, $0) }
         switch statusCode {
         case 200...399:
-            return .reachable(statusCode: statusCode, latencyMs: clampedLatency, dnsMs: clampedDNS)
+            return .reachable(statusCode: statusCode, latencyMs: clampedLatency, dnsMs: clampedDNS, totalLatencyMs: clampedTotal)
         case 403, 405, 429:
-            return .restricted(statusCode: statusCode, latencyMs: clampedLatency, dnsMs: clampedDNS)
+            return .restricted(statusCode: statusCode, latencyMs: clampedLatency, dnsMs: clampedDNS, totalLatencyMs: clampedTotal)
         default:
-            return .failed(reason: "HTTP \(statusCode)", latencyMs: clampedLatency)
+            return .failed(reason: "HTTP \(statusCode)", latencyMs: clampedTotal ?? clampedLatency)
         }
     }
 
@@ -146,7 +155,7 @@ public enum SiteProbeEvaluator {
     public static func averageLatencyMs(for states: [SiteProbeState]) -> Int? {
         let values = states.compactMap { state -> Int? in
             switch state {
-            case .reachable(_, let ms, _), .restricted(_, let ms, _): return ms
+            case .reachable(_, let ms, _, _), .restricted(_, let ms, _, _): return ms
             default: return nil
             }
         }
@@ -155,11 +164,11 @@ public enum SiteProbeEvaluator {
     }
 }
 
-/// 轻量 HTTP/HTTPS 探测执行器：禁用缓存与 Cookie，捕获 DNS 耗时并阻止多跳重定向失真。
+/// 轻量 HTTP/HTTPS 探测执行器：禁用缓存与 Cookie，捕获真实 HTTP RTT、DNS 与首连总耗时，并阻止多跳重定向失真。
 public enum SiteProbeRunner {
     public static func probe(_ target: SiteProbeTarget, proxyOverride: SiteProbeProxyOverride? = nil) async -> SiteProbeState {
         let initial = await performRequest(target, method: target.method, addRangeHeader: false, proxyOverride: proxyOverride)
-        if case .restricted(let statusCode, _, _) = initial, statusCode == 405, target.method == "HEAD" {
+        if case .restricted(let statusCode, _, _, _) = initial, statusCode == 405, target.method == "HEAD" {
             return await performRequest(target, method: "GET", addRangeHeader: true, proxyOverride: proxyOverride)
         }
         return initial
@@ -200,22 +209,29 @@ public enum SiteProbeRunner {
         request.httpMethod = method
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         request.timeoutInterval = 8
-        request.setValue("Mozilla/5.0 (Velune Connectivity Probe)", forHTTPHeaderField: "User-Agent")
-        if addRangeHeader {
+        request.setValue(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+            forHTTPHeaderField: "User-Agent"
+        )
+        let shouldSendRange = addRangeHeader || (method == "GET" && !target.url.path.hasSuffix("generate_204"))
+        if shouldSendRange {
             request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         }
 
         let start = ContinuousClock.now
         do {
             let (_, response) = try await session.data(for: request)
-            let latencyMs = elapsedMilliseconds(since: start)
+            let wallClockMs = elapsedMilliseconds(since: start)
             guard let http = response as? HTTPURLResponse else {
-                return .failed(reason: "响应无效", latencyMs: latencyMs)
+                return .failed(reason: "响应无效", latencyMs: wallClockMs)
             }
+            let totalMs = delegate.totalMilliseconds ?? wallClockMs
+            let primaryMs = delegate.httpRTTMilliseconds ?? totalMs
             return SiteProbeEvaluator.classify(
                 statusCode: http.statusCode,
-                latencyMs: latencyMs,
-                dnsMs: delegate.dnsMilliseconds
+                latencyMs: primaryMs,
+                dnsMs: delegate.dnsMilliseconds,
+                totalLatencyMs: totalMs
             )
         } catch {
             let latencyMs = elapsedMilliseconds(since: start)
@@ -234,9 +250,19 @@ public enum SiteProbeRunner {
 private final class SiteProbeMetricsDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var recordedDNSMs: Int?
+    private var recordedHTTPRTTMs: Int?
+    private var recordedTotalMs: Int?
 
     var dnsMilliseconds: Int? {
         lock.withLock { recordedDNSMs }
+    }
+
+    var httpRTTMilliseconds: Int? {
+        lock.withLock { recordedHTTPRTTMs }
+    }
+
+    var totalMilliseconds: Int? {
+        lock.withLock { recordedTotalMs }
     }
 
     func urlSession(
@@ -256,13 +282,27 @@ private final class SiteProbeMetricsDelegate: NSObject, URLSessionTaskDelegate, 
         didFinishCollecting metrics: URLSessionTaskMetrics
     ) {
         guard let transaction = metrics.transactionMetrics.first(where: { $0.resourceFetchType == .networkLoad })
-                ?? metrics.transactionMetrics.first,
-              let start = transaction.domainLookupStartDate,
-              let end = transaction.domainLookupEndDate else {
+                ?? metrics.transactionMetrics.first else {
             return
         }
-        let ms = max(0, Int((end.timeIntervalSince(start) * 1000.0).rounded()))
-        lock.withLock { recordedDNSMs = ms }
+        let dnsMs: Int? = {
+            guard let start = transaction.domainLookupStartDate, let end = transaction.domainLookupEndDate else { return nil }
+            return max(0, Int((end.timeIntervalSince(start) * 1000.0).rounded()))
+        }()
+        // 对齐 Mihomo unified-delay 口径：取请求发出至收到首包响应头的真实 HTTP 往返延迟（不含冷 TCP/TLS 握手）。
+        let httpRTTMs: Int? = {
+            guard let start = transaction.requestStartDate, let end = transaction.responseStartDate else { return nil }
+            return max(0, Int((end.timeIntervalSince(start) * 1000.0).rounded()))
+        }()
+        let totalMs: Int? = {
+            guard let start = transaction.fetchStartDate, let end = transaction.responseStartDate else { return nil }
+            return max(0, Int((end.timeIntervalSince(start) * 1000.0).rounded()))
+        }()
+        lock.withLock {
+            recordedDNSMs = dnsMs
+            recordedHTTPRTTMs = httpRTTMs
+            recordedTotalMs = totalMs
+        }
     }
 }
 
