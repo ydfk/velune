@@ -112,7 +112,7 @@ private enum TunXPCInvoker {
             return
         }
         remote.stop { gate.finish($0) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
             gate.finish(nil, error: NSError(domain: "VeluneTun", code: -3, userInfo: nil))
         }
     }
@@ -151,6 +151,30 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
 
     func stop() {
         stopCallback()
+    }
+}
+
+/// 在 SMAppService 注销后等待 BTM 代次收敛再退避重注册，
+/// 规避升级覆盖后立刻 register() 触发 invalid record generation / EPERM (1) 的竞态。
+@MainActor enum MacServiceRegistrar {
+    static func reregister(_ service: SMAppService) async -> NSError? {
+        try? await service.unregister()
+        let delaysMs: [Int] = [350, 700, 1200]
+        var lastError: NSError?
+        for delayMs in delaysMs {
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            do {
+                try service.register()
+                lastError = nil
+            } catch {
+                lastError = error as NSError
+            }
+            let status = service.status
+            if status == .enabled || status == .requiresApproval {
+                return nil
+            }
+        }
+        return lastError
     }
 }
 
@@ -224,16 +248,19 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
         detail = nil
         try await registerDaemonIfNeeded()
 
-        // 验证 XPC 连通性；刚更新版本时尝试一次重新注册刷新 launchd 句柄。
+        // 验证 XPC 连通性；刚更新版本时按退避策略重新注册刷新 launchd 句柄，并留出冷启动探测余量。
         var outcome = await inspectViaTransientXPC()
         if outcome.report == nil {
-            try? await service.unregister()
-            do {
-                try service.register()
+            let registerError = await MacServiceRegistrar.reregister(service)
+            if registerError != nil && service.status != .enabled {
+                outcome = (nil, registerError)
+            } else {
                 try? await Task.sleep(for: .milliseconds(250))
                 outcome = await inspectViaTransientXPC()
-            } catch {
-                outcome = (nil, error as NSError)
+                if outcome.report == nil && service.status == .enabled {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    outcome = await inspectViaTransientXPC()
+                }
             }
         }
         guard let report = outcome.report else {
@@ -389,11 +416,14 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
     }
 
     func stop() async {
-        let link = connection ?? makeConnection()
-        if let link {
-            if connection == nil { link.resume() }
-            await sendStop(link)
-            if connection == nil { link.invalidate() }
+        // 仅在存在活动连接或内核正在运行时发送 XPC stop，避免无谓建连导致断开等待超时。
+        if connection != nil || isCoreRunning {
+            let link = connection ?? makeConnection()
+            if let link {
+                if connection == nil { link.resume() }
+                await sendStop(link)
+                if connection == nil { link.invalidate() }
+            }
         }
         await tearDownConnection()
         issue = nil
@@ -443,15 +473,10 @@ private final class RemoteTunCoreControl: RuntimeCoreControlling, @unchecked Sen
                 lastError = error as NSError
             }
             if service.status == .notFound || (service.status != .enabled && service.status != .requiresApproval) {
-                try? await service.unregister()
-                do {
-                    try service.register()
-                    lastError = nil
-                } catch {
-                    lastError = error as NSError
-                }
+                lastError = await MacServiceRegistrar.reregister(service)
+            } else {
+                try? await Task.sleep(for: .milliseconds(200))
             }
-            try? await Task.sleep(for: .milliseconds(200))
         }
         let status = service.status
         guard status == .enabled else {

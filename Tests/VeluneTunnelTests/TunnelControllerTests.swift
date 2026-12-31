@@ -33,8 +33,10 @@ import Testing
     var failure: TunnelControlError?
     var startFailure: TunnelControlError?
     var statusAfterStart: SystemTunnelStatus = .connecting
+    var statusAfterStop: SystemTunnelStatus = .disconnected
     var currentReport = ProviderReport(phase: .stopped)
     var reportError: TunnelControlError?
+    var reportCallCount = 0
 
     func currentStatus() async throws -> SystemTunnelStatus { status }
     func configure() async throws {
@@ -48,8 +50,9 @@ import Testing
         status = statusAfterStart
         if let startFailure { throw startFailure }
     }
-    func stop() async { calls.append("stop"); status = .disconnected }
+    func stop() async { calls.append("stop"); status = statusAfterStop }
     func report() async throws -> ProviderReport {
+        reportCallCount += 1
         if let reportError { throw reportError }
         let report = currentReport
         await reportGate?.run()
@@ -403,5 +406,50 @@ extension TunnelControllerTests {
         #expect(nodes.mode == nil)
         #expect(connections.items.isEmpty)
         #expect(logs.snapshot == nil)
+    }
+
+    @Test func disconnectDoesNotBounceToVerifyingOrCallReportWhileSystemStillConnected() async throws {
+        let driver = Driver(), clock = TestClock(), id = identity()
+        let controller = TunnelController(driver: driver, now: { clock.instant })
+        try await controller.connect { id }
+        driver.status = .connected
+        driver.currentReport = ProviderReport(phase: .running, sessionID: UUID(), identity: id)
+        await controller.refresh()
+        #expect(controller.phase == .connected)
+        let baselineReports = driver.reportCallCount
+
+        driver.statusAfterStop = .connected
+        await controller.disconnect()
+        #expect(controller.phase == .disconnecting)
+        #expect(controller.confirmedSession == nil)
+
+        clock.instant += 2
+        await controller.refresh()
+        #expect(controller.phase == .disconnecting)
+        #expect(driver.reportCallCount == baselineReports)
+
+        driver.status = .disconnected
+        await controller.refresh()
+        #expect(controller.phase == .disconnected)
+        #expect(controller.activeIdentity == nil)
+    }
+
+    @Test func disconnectDeadlinePreventsPermanentDisconnectingState() async throws {
+        let driver = Driver(), clock = TestClock(), id = identity()
+        let controller = TunnelController(driver: driver, now: { clock.instant })
+        try await controller.connect { id }
+        driver.status = .connected
+        driver.currentReport = ProviderReport(phase: .running, sessionID: UUID(), identity: id)
+        await controller.refresh()
+        #expect(controller.phase == .connected)
+
+        driver.statusAfterStop = .connected
+        await controller.disconnect()
+        #expect(controller.phase == .disconnecting)
+
+        clock.instant += 9
+        await controller.refresh()
+        #expect(controller.phase != .disconnecting)
+        #expect(controller.phase == .connected)
     }
 }

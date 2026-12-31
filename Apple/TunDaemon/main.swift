@@ -257,7 +257,7 @@ private final class TunSessionState: @unchecked Sendable {
         return Data(output.prefix(Int(length)))
     }
 
-    func stop(owner: UUID?) -> TunOperationReply {
+    func stop(owner: UUID?) -> (reply: TunOperationReply, needsRestart: Bool) {
         let (handle, directory, allowed) = lock.withLock { () -> (UInt64, URL?, Bool) in
             if let owner, let current = ownerID, current != owner {
                 return (0, nil, false)
@@ -273,15 +273,17 @@ private final class TunSessionState: @unchecked Sendable {
             return (h, dir, true)
         }
         guard allowed else {
-            return TunOperationReply(result: .ownerBusy, stage: "ownerMismatch")
+            return (TunOperationReply(result: .ownerBusy, stage: "ownerMismatch"), false)
         }
+        var stopStatus: Int32 = 0
         if handle != 0 {
-            _ = VeluneRuntimeStop(handle)
+            stopStatus = VeluneRuntimeStop(handle)
         }
         if let directory {
             try? FileManager.default.removeItem(at: directory)
         }
-        return TunOperationReply(result: .ok, stage: "stopped")
+        // Go 层返回 5（context.DeadlineExceeded）代表排空超时，需主动退出让 launchd 拉起干净实例。
+        return (TunOperationReply(result: .ok, stage: "stopped"), stopStatus == 5)
     }
 
     private func copyAndHash(handle: FileHandle, to destination: URL, expectedBytes: Int) throws -> String {
@@ -346,11 +348,23 @@ private final class TunDaemonDelegate: NSObject, NSXPCListenerDelegate, @uncheck
         return true
     }
 
+    func scheduleImmediateRestartExit() {
+        idleExitWorkItem?.cancel()
+        idleExitWorkItem = nil
+        // 留出短暂窗口确保 XPC stop 回复先刷新回宿主，随后退出以便 launchd 重新拉起。
+        lifecycleQueue.asyncAfter(deadline: .now() + 0.15) {
+            _exit(0)
+        }
+    }
+
     func clientDisconnected(clientID: UUID) {
         lifecycleQueue.async { [weak self] in
             guard let self else { return }
-            _ = self.state.stop(owner: clientID)
+            let outcome = self.state.stop(owner: clientID)
             self.activeConnections = max(0, self.activeConnections - 1)
+            if outcome.needsRestart && self.activeConnections == 0 {
+                _exit(0)
+            }
             guard self.activeConnections == 0, !self.state.inspect().running else { return }
             self.idleExitWorkItem?.cancel()
             let workItem = DispatchWorkItem { [weak self] in
@@ -413,8 +427,11 @@ private final class TunDaemonClient: NSObject, VeluneTunIPC, @unchecked Sendable
 
     func stop(_ reply: @escaping (Data?) -> Void) {
         delegate.lifecycleQueue.async { [delegate, clientID] in
-            let result = delegate.state.stop(owner: clientID)
-            reply(try? JSONEncoder().encode(result))
+            let outcome = delegate.state.stop(owner: clientID)
+            reply(try? JSONEncoder().encode(outcome.reply))
+            if outcome.needsRestart {
+                delegate.scheduleImmediateRestartExit()
+            }
         }
     }
 
@@ -429,17 +446,37 @@ listener.setConnectionCodeSigningRequirement(ProxyIPC.requirement("dev.velune"))
 listener.delegate = daemonDelegate
 listener.resume()
 
-// 优雅处理系统停止或终止信号，确保退出前撤销 utun 与临时 DNS。
+/// 防止重复信号触发多次退出流程，同时满足 Swift 6 严格并发检查。
+private final class ShutdownGuard: @unchecked Sendable {
+    private let lock = NSLock()
+    private var started = false
+
+    func begin() -> Bool {
+        lock.withLock {
+            guard !started else { return false }
+            started = true
+            return true
+        }
+    }
+}
+
+private let shutdownGuard = ShutdownGuard()
+
+// 优雅处理系统停止或终止信号，确保退出前尽量撤销 utun 与临时 DNS，并在 2.5s 内兜底退出以避免被 launchd SIGKILL。
 signal(SIGTERM, SIG_IGN)
 signal(SIGINT, SIG_IGN)
 private let signalQueue = DispatchQueue(label: "dev.velune.tun.signals")
 private let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: signalQueue)
 private let intSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: signalQueue)
 private func shutdownAndExit() {
-    daemonDelegate.lifecycleQueue.sync {
-        _ = daemonDelegate.state.stop(owner: nil)
+    guard shutdownGuard.begin() else { return }
+    signalQueue.asyncAfter(deadline: .now() + 2.5) {
+        _exit(0)
     }
-    exit(0)
+    daemonDelegate.lifecycleQueue.async {
+        _ = daemonDelegate.state.stop(owner: nil)
+        _exit(0)
+    }
 }
 termSource.setEventHandler(handler: shutdownAndExit)
 intSource.setEventHandler(handler: shutdownAndExit)

@@ -351,15 +351,10 @@ private enum ProxyXPCInvoker {
                 lastError = error as NSError
             }
             if service.status == .notFound || (service.status != .enabled && service.status != .requiresApproval) {
-                try? await service.unregister()
-                do {
-                    try service.register()
-                    lastError = nil
-                } catch {
-                    lastError = error as NSError
-                }
+                lastError = await MacServiceRegistrar.reregister(service)
+            } else {
+                try? await Task.sleep(for: .milliseconds(150))
             }
-            try? await Task.sleep(for: .milliseconds(150))
         }
         let status = service.status
         guard status == .enabled else {
@@ -382,16 +377,19 @@ private enum ProxyXPCInvoker {
     private func prepareSystemProxyAgent() async throws {
         try await registerAgentIfNeeded()
 
-        // 验证 XPC 连通性；若刚更新版本导致旧 launchd 句柄失效或协议不匹配，尝试一次刷新重注册。
+        // 验证 XPC 连通性；若刚更新版本导致旧 launchd 句柄失效或协议不匹配，按退避策略重新注册并做二次探活。
         var outcome = await inspectViaTransientXPC()
         if outcome.report == nil {
-            try? await service.unregister()
-            do {
-                try service.register()
+            let registerError = await MacServiceRegistrar.reregister(service)
+            if registerError != nil && service.status != .enabled {
+                outcome = (nil, registerError)
+            } else {
                 try? await Task.sleep(for: .milliseconds(200))
                 outcome = await inspectViaTransientXPC()
-            } catch {
-                outcome = (nil, error as NSError)
+                if outcome.report == nil && service.status == .enabled {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    outcome = await inspectViaTransientXPC()
+                }
             }
         }
         if let inspection = outcome.report {

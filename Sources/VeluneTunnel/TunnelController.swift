@@ -85,6 +85,7 @@ public extension TunnelDriving {
     @ObservationIgnored private let now: @MainActor () -> TimeInterval
     @ObservationIgnored private let startTimeout: TimeInterval
     @ObservationIgnored private var startDeadline: TimeInterval?
+    @ObservationIgnored private var disconnectDeadline: TimeInterval?
     @ObservationIgnored private var observedStart = false
     @ObservationIgnored private var refreshSequence: UInt64 = 0
     @ObservationIgnored private var consecutiveReportFailures = 0
@@ -120,6 +121,7 @@ public extension TunnelDriving {
         attemptFinalized = false
         attemptAuthorizationRequired = context.authorizationRequired
         confirmedSession = nil
+        disconnectDeadline = nil
         failure = nil
         failureDetail = nil
         phase = .preparing
@@ -239,9 +241,11 @@ public extension TunnelDriving {
         refreshSequence &+= 1
         failure = nil
         failureDetail = nil
+        disconnectDeadline = now() + 8
         phase = .disconnecting
         await driver.stop()
         if let driverIssue = driver.lastFailureDetail, driverIssue.recoveryAction == .retryRestoreProxy {
+            disconnectDeadline = nil
             failure = .startFailed
             failureDetail = driverIssue
             phase = .failed
@@ -253,8 +257,15 @@ public extension TunnelDriving {
         }
         let status = (try? await driver.currentStatus()) ?? systemStatus
         systemStatus = status
-        if pending == nil { apply(status) }
         activeIdentity = nil
+        if !status.isActive {
+            disconnectDeadline = nil
+            if pending == nil { apply(status) }
+        } else {
+            // 异步 stopTunnel() 返回前系统状态仍可能短暂为 .connected，保持 .disconnecting 避免回弹至 .verifying。
+            phase = .disconnecting
+            confirmedSession = nil
+        }
         if let interruptedAttempt, !attemptFinalized {
             finalizeAttempt(attemptID: interruptedAttempt, identity: interruptedIdentity, sessionID: nil,
                             succeeded: false, cleanupResult: "disconnected")
@@ -270,6 +281,22 @@ public extension TunnelDriving {
             guard sequence == refreshSequence else { return }
             systemStatus = status
             if pending != nil && [.preparing, .starting, .disconnecting].contains(phase) { return }
+            if let deadline = disconnectDeadline {
+                if !status.isActive {
+                    disconnectDeadline = nil
+                    activeIdentity = nil
+                    confirmedSession = nil
+                    apply(status)
+                    return
+                }
+                if now() < deadline {
+                    phase = .disconnecting
+                    confirmedSession = nil
+                    return
+                }
+                // 超出宽限时间后放行常规对账，避免极端场景永久停留在“正在断开”。
+                disconnectDeadline = nil
+            }
             // 系统接受启动请求后可能先报未连接。已观察到连接过程后再退回空闲，属于启动失败。
             if let deadline = startDeadline {
                 if status.isActive { observedStart = true }

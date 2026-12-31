@@ -50,20 +50,25 @@ final class TunnelLifecycle: @unchecked Sendable {
         }
     }
 
-    func beginStop() {
-        let previous = lock.withLock {
+    /// 原子拆离当前活跃会话句柄并置为 stopping，便于调用方先撤销系统网络配置再异步排空内核。
+    func detachForStop() -> (pump: PacketPump?, routing: DeviceRoutingRuntime?) {
+        lock.withLock {
             stopping = true
             healthy = false
             identity = nil
-            let result = (routing, pump)
+            let result = (pump, routing)
             token = nil
             runtime = nil
             routing = nil
             pump = nil
             return result
         }
-        previous.1?.stop()
-        previous.0?.stop()
+    }
+
+    func beginStop() {
+        let detached = detachForStop()
+        detached.pump?.stop()
+        detached.routing?.stop()
     }
 
     func report() -> ProviderReport {

@@ -241,6 +241,63 @@ func (r *Runtime) Adaptations() []string {
 	return append([]string(nil), r.changes...)
 }
 
+const (
+	// 控制最坏排空耗时在 3s 内，避免触发 iOS stopTunnel 与 macOS launchd 的 5s 看门狗强杀。
+	stopPacketDrainTimeout  = 2 * time.Second
+	stopControlDrainTimeout = 1 * time.Second
+	stopSweepInterval       = 100 * time.Millisecond
+)
+
+func closeTrackedConnections() {
+	statistic.DefaultManager.Range(func(connection statistic.Tracker) bool {
+		connection.Close()
+		return true
+	})
+}
+
+// 在等待会话排空期间周期性补关新登记的连接与解析连接池，避免取消窗口内的空闲长连接阻塞退出。
+func waitPacketSessionDrained(session *tunnel.PacketSession, timeout time.Duration) bool {
+	if session == nil {
+		return true
+	}
+	drained := make(chan struct{})
+	go func() {
+		session.StopAndWait()
+		close(drained)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	ticker := time.NewTicker(stopSweepInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-drained:
+			return true
+		case <-ticker.C:
+			closeTrackedConnections()
+			resolver.ResetConnection()
+		case <-timer.C:
+			return false
+		}
+	}
+}
+
+func waitGroupWithTimeout(wg *sync.WaitGroup, timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
 func (r *Runtime) Stop() error {
 	coreMu.Lock()
 	defer coreMu.Unlock()
@@ -251,6 +308,9 @@ func (r *Runtime) Stop() error {
 	r.controlCancel()
 	tunnel.OnSuspend()
 	r.packetSession.Cancel()
+	// 必须在等待 proxy workers / packetSession 排空之前先断开所有活跃远端连接，避免空闲 Relay 死锁。
+	closeTrackedConnections()
+	resolver.ResetConnection()
 	var err error
 	if r.nativeTun != nil {
 		err = r.nativeTun.Close()
@@ -264,13 +324,21 @@ func (r *Runtime) Stop() error {
 	if r.stack != nil {
 		err = r.stack.Close()
 	}
-	r.packetSession.StopAndWait()
-	statistic.DefaultManager.Range(func(connection statistic.Tracker) bool { connection.Close(); return true })
-	r.controlJobs.Wait()
+	closeTrackedConnections()
+	resolver.ResetConnection()
+	drained := waitPacketSessionDrained(r.packetSession, stopPacketDrainTimeout)
+	closeTrackedConnections()
+	controlsDrained := waitGroupWithTimeout(&r.controlJobs, stopControlDrainTimeout)
 	resolver.ResetConnection()
 	executor.Shutdown()
 	closeConfiguration(r.configuration)
-	r.geo.close()
+	// 仅在全部后台任务确认排空后释放 mmap 资源，防止残留协程读到已卸载内存触发崩溃。
+	if drained && controlsDrained {
+		r.geo.close()
+	}
+	if (!drained || !controlsDrained) && err == nil {
+		err = context.DeadlineExceeded
+	}
 	r.logs.stop()
 	activeRuntime = nil
 	return err

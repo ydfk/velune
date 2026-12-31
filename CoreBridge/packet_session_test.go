@@ -1,10 +1,14 @@
 package corebridge
 
 import (
+	"bufio"
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,5 +85,90 @@ func TestCustomTrustIsScopedBeforeProxyParsingAndResetForNextSource(t *testing.T
 	}
 	if _, err := ValidateConfiguration([]byte("tls: {custom-certifactes: [invalid-certificate]}\nrules: ['MATCH,DIRECT']\n"), t.TempDir()); err == nil {
 		t.Fatal("invalid custom trust was silently accepted")
+	}
+}
+
+// 模拟空闲长连接服务端：收到请求后既不回包也不主动关闭，验证 Stop() 会主动断开远端连接而不死锁。
+func TestRuntimeStopClosesIdleEstablishedTCPConnectionsPromptly(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	connected := make(chan struct{}, 1)
+	doneAccept := make(chan struct{})
+	t.Cleanup(func() { close(doneAccept) })
+	go func() {
+		conn, acceptErr := listener.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 16)
+		if n, readErr := conn.Read(buf); readErr == nil && string(buf[:n]) == "ping" {
+			connected <- struct{}{}
+		}
+		// 保持远端连接打开且沉默，直到测试清理阶段。
+		<-doneAccept
+	}()
+
+	cfg := []byte("mode: rule\nrules:\n  - MATCH,DIRECT\n")
+	runtime, proxyPort, err := StartLocalProxy(cfg, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runtime.Stop() })
+
+	client, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", proxyPort), 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if err := client.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	connectReq := fmt.Sprintf("CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", listener.Addr().String(), listener.Addr().String())
+	if _, err := io.WriteString(client, connectReq); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(client)
+	statusLine, err := reader.ReadString('\n')
+	if err != nil || !strings.Contains(statusLine, "200") {
+		t.Fatalf("HTTP CONNECT 隧道建立失败: %q err=%v", statusLine, err)
+	}
+	for {
+		line, readErr := reader.ReadString('\n')
+		if readErr != nil {
+			t.Fatalf("读取 CONNECT 响应头失败: %v", readErr)
+		}
+		if line == "\r\n" {
+			break
+		}
+	}
+	if _, err := io.WriteString(client, "ping"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-connected:
+	case <-time.After(2 * time.Second):
+		t.Fatal("测试请求未到达空闲 TCP 服务端")
+	}
+
+	began := time.Now()
+	if err := runtime.Stop(); err != nil {
+		t.Fatalf("Stop() 失败: %v", err)
+	}
+	if elapsed := time.Since(began); elapsed > time.Second {
+		t.Fatalf("Stop() 未及时断开空闲长连接，耗时 %v", elapsed)
+	}
+
+	// 验证排空后 BeginPacketSession 可干净重启。
+	next, _, err := StartLocalProxy(cfg, t.TempDir())
+	if err != nil {
+		t.Fatalf("Stop() 后重启运行时失败: %v", err)
+	}
+	if err := next.Stop(); err != nil {
+		t.Fatalf("重启后的运行时 Stop() 失败: %v", err)
 	}
 }

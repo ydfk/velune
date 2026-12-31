@@ -32,8 +32,13 @@ final class PacketPump: @unchecked Sendable {
         writer.async { [weak self] in self?.writeLoop() }
     }
 
-    func stop() {
+    /// 仅标记停止以立即中止 PacketFlow 读写，不触发内核同步排空。
+    func markStopped() {
         lock.withLock { stopped = true }
+    }
+
+    func stop() {
+        markStopped()
         runtime.stop()
     }
 

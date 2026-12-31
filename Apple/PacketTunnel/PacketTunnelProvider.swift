@@ -30,6 +30,35 @@ private struct UncheckedSendableBox<Value>: @unchecked Sendable {
     let value: Value
 }
 
+/// 单次唤醒门闸：用于在受控超时内等待内核异步排空，避免阻塞 stopTunnel 与触发系统看门狗。
+private final class StopCompletionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var finished = false
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    func install(_ continuation: CheckedContinuation<Void, Never>) {
+        let shouldResume = lock.withLock { () -> Bool in
+            if finished { return true }
+            self.continuation = continuation
+            return false
+        }
+        if shouldResume {
+            continuation.resume()
+        }
+    }
+
+    func finish() {
+        let target = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            guard !finished else { return nil }
+            finished = true
+            let current = continuation
+            continuation = nil
+            return current
+        }
+        target?.resume()
+    }
+}
+
 final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     private let lifecycle: TunnelLifecycle
     private let controls: ProviderControlService
@@ -373,8 +402,25 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             }
             recordJournalEvent("stop_tunnel", detail: stopDetail, in: container, runtime: runtime, pump: pump)
         }
-        lifecycle.beginStop()
+        let detached = lifecycle.detachForStop()
+        // 先停止收发包，再优先撤销 VPN 路由与 DNS，让系统网络立即恢复。
+        detached.pump?.markStopped()
         try? await setTunnelNetworkSettings(nil)
+        if detached.pump != nil || detached.routing != nil {
+            let drainBox = UncheckedSendableBox(value: detached)
+            let gate = StopCompletionGate()
+            await withCheckedContinuation { continuation in
+                gate.install(continuation)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    drainBox.value.pump?.stop()
+                    drainBox.value.routing?.stop()
+                    gate.finish()
+                }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.0) {
+                    gate.finish()
+                }
+            }
+        }
         lifecycle.finishStop()
         #if os(iOS) && canImport(WidgetKit)
         if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: TunnelIdentifiers.appGroup) {

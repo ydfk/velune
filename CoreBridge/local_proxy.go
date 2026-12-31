@@ -6,6 +6,7 @@ import (
 	"net"
 	"sync"
 	"syscall"
+	"time"
 
 	N "github.com/metacubex/mihomo/common/net"
 	"github.com/metacubex/mihomo/listener/auth"
@@ -103,5 +104,8 @@ func (p *localProxy) close() {
 		c.Close()
 	}
 	p.mu.Unlock()
-	p.workers.Wait()
+	if !waitGroupWithTimeout(&p.workers, stopPacketDrainTimeout) {
+		closeTrackedConnections()
+		waitGroupWithTimeout(&p.workers, time.Second)
+	}
 }
