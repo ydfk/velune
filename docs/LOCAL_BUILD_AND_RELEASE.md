@@ -149,7 +149,17 @@ make release V=0.1.2
 # 仅本地干跑双端打包校验，不上传 GitHub Release（配合 BUMP=1 仅模拟递增，不打真实 tag）
 make release-dry
 make release-dry BUMP=1
+
+# iOS 无线覆盖安装到已配对实体 iPhone（方案三，无需服务器）
+make ios-install
+make ios-install ARGS="--build --launch"
+
+# iOS 生成 Ad Hoc OTA 安装包与 manifest.plist（方案一，配合 itms-services://）
+make ios-ota
+make ios-ota ARGS="--dry-run"
 ```
+
+> iOS 无线安装与私有 OTA 的完整配置说明（含 `IOS_OTA_DOWNLOAD_URL_PREFIX`、`IOS_OTA_UPLOAD_CMD`、`IOS_DEVICE_ID`）见 [iOS 签名、无线安装与 OTA 更新指南](IOS_IPA_SIGNING.md)。
 
 常用追加参数通过 `ARGS` 传入，例如：
 

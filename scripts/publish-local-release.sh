@@ -37,6 +37,8 @@ usage() {
   --skip-geo          跳过拉取 GeoBaseline 内置数据库
   --skip-notarize     macOS：跳过 Apple 公证
   --skip-appcast      macOS：跳过生成与更新 appcast.xml
+  --ios-ota           iOS：打包发布后顺带生成 Ad Hoc OTA 包与 manifest.plist
+  --ios-install       iOS：打包发布后顺带无线覆盖安装到已配对实体 iPhone
   --dry-run           仅本地打包校验（--bump 时仅模拟递增，不创建/推送真实 tag）
   --repo OWNER/REPO   目标 GitHub 仓库（默认 ydfk/velune）
   -h, --help          显示此帮助信息
@@ -57,6 +59,8 @@ SKIP_GEO=0
 DRY_RUN=0
 SKIP_NOTARIZE=0
 SKIP_APPCAST=0
+IOS_OTA=0
+IOS_INSTALL=0
 
 POSITIONAL=()
 while [[ "$#" -gt 0 ]]; do
@@ -96,6 +100,8 @@ while [[ "$#" -gt 0 ]]; do
     --dry-run) DRY_RUN=1; shift ;;
     --skip-notarize) SKIP_NOTARIZE=1; shift ;;
     --skip-appcast) SKIP_APPCAST=1; shift ;;
+    --ios-ota) IOS_OTA=1; shift ;;
+    --ios-install) IOS_INSTALL=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*)
       echo "未知参数: $1" >&2
@@ -459,31 +465,43 @@ publish_one_platform() {
     if [[ "$DRY_RUN" -eq 1 ]]; then
       echo "==> --dry-run 模式：跳过上传 iOS Release"
       ls -lh "$ipa_file" "$sha_file"
-      return 0
-    fi
-
-    local notes
-    notes="$(cat <<EOF
+    else
+      local notes
+      notes="$(cat <<EOF
 此版本提供**未签名** iOS 安装包（\`Velune-${version}-iOS-arm64-unsigned.ipa\`），内含主应用、\`Velune-iOS-Tunnel.appex\` 与 \`Velune-iOS-Widget.appex\`。
 
 安装前需使用你自己的 Apple Developer 证书与描述文件重签名，详情请参考仓库文档 \`docs/IOS_IPA_SIGNING.md\`（支持纯 Xcode 工具链 \`./scripts/resign-ios-ipa.sh\` 重签，无需第三方工具）。
 EOF
 )"
 
-    echo "==> 发布 iOS Release: $tag"
-    if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
-      gh release upload "$tag" "$ipa_file" "$sha_file" --clobber --repo "$REPO"
-    else
-      local release_args=(
-        "$tag" "$ipa_file" "$sha_file"
-        --repo "$REPO"
-        --title "Velune iOS v${version}"
-        --notes "$notes"
-      )
-      [[ "$prerelease" -eq 1 ]] && release_args+=(--prerelease)
-      gh release create "${release_args[@]}"
+      echo "==> 发布 iOS Release: $tag"
+      if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+        gh release upload "$tag" "$ipa_file" "$sha_file" --clobber --repo "$REPO"
+      else
+        local release_args=(
+          "$tag" "$ipa_file" "$sha_file"
+          --repo "$REPO"
+          --title "Velune iOS v${version}"
+          --notes "$notes"
+        )
+        [[ "$prerelease" -eq 1 ]] && release_args+=(--prerelease)
+        gh release create "${release_args[@]}"
+      fi
+      echo "==> iOS Release 已发布: https://github.com/${REPO}/releases/tag/${tag}"
     fi
-    echo "==> iOS Release 已发布: https://github.com/${REPO}/releases/tag/${tag}"
+
+    if [[ "$IOS_OTA" -eq 1 ]]; then
+      local ota_args=(--version "$version" --build-number "$build_num" --ipa "$ipa_file")
+      [[ "$DRY_RUN" -eq 1 ]] && ota_args+=(--dry-run)
+      echo "==> 联动执行 iOS Ad Hoc OTA 打包（方案一）"
+      "$ROOT/scripts/release-ios-ota.sh" "${ota_args[@]}"
+    fi
+    if [[ "$IOS_INSTALL" -eq 1 ]]; then
+      local install_args=(--ipa "$ipa_file")
+      [[ "$DRY_RUN" -eq 1 ]] && install_args+=(--dry-run)
+      echo "==> 联动执行 iOS 无线覆盖安装（方案三）"
+      "$ROOT/scripts/install-ios-device.sh" "${install_args[@]}"
+    fi
     return 0
   fi
 

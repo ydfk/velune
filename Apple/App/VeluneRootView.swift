@@ -271,10 +271,15 @@ extension View {
 #if os(iOS)
 private struct IOSSoftwareUpdateSection: View {
     @Bindable var model: VeluneAppModel
+    @Environment(\.openURL) private var openURL
+    @State private var otaDraft = ""
+    @State private var otaError: String?
+    @State private var showingOTAEditor = false
 
     var body: some View {
         Section {
             LabeledContent("当前版本", value: AppVersionInfo.displayVersion)
+            LabeledContent("更新通道", value: model.iosUpdater.isOTAConfigured ? "私有 OTA 无线安装" : "GitHub Releases")
             switch model.iosUpdater.phase {
             case .checking:
                 HStack(spacing: 8) {
@@ -286,6 +291,27 @@ private struct IOSSoftwareUpdateSection: View {
                 LabeledContent("更新状态") {
                     Text("已是最新正式版")
                         .foregroundStyle(.secondary)
+                }
+            case .otaUpToDate(let candidate):
+                LabeledContent("更新状态") {
+                    Text("已是最新（\(candidate.versionLabel)）")
+                        .foregroundStyle(.secondary)
+                }
+                Button("重新无线安装") {
+                    openURL(candidate.installURL)
+                }
+            case .otaUpdateAvailable(let candidate):
+                LabeledContent("发现新版本", value: candidate.versionLabel)
+                if let notes = candidate.manifest.releaseNotes {
+                    Text(notes)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Button {
+                    openURL(candidate.installURL)
+                } label: {
+                    Label("立即无线安装", systemImage: "arrow.down.app.fill")
+                        .fontWeight(.semibold)
                 }
             case .updateAvailable(let release):
                 LabeledContent("发现新版本", value: release.versionLabel)
@@ -304,10 +330,50 @@ private struct IOSSoftwareUpdateSection: View {
             if let checkedAt = model.iosUpdater.lastCheckedAt {
                 LabeledContent("上次检查", value: checkedAt.displayDateTime)
             }
+
+            DisclosureGroup("私有 OTA 清单地址", isExpanded: $showingOTAEditor) {
+                TextField("https://your-host/velune-ota/manifest.plist", text: $otaDraft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .font(.footnote.monospaced())
+                if let otaError {
+                    Text(otaError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+                HStack {
+                    Button("保存并检查") {
+                        let error = model.iosUpdater.updateOTAManifestURL(otaDraft)
+                        otaError = error
+                        if error == nil {
+                            otaDraft = model.iosUpdater.otaManifestURLString
+                            if model.iosUpdater.isOTAConfigured {
+                                model.iosUpdater.checkNow()
+                            }
+                        }
+                    }
+                    Spacer()
+                    if model.iosUpdater.isOTAConfigured {
+                        Button("清除", role: .destructive) {
+                            otaDraft = ""
+                            otaError = nil
+                            model.iosUpdater.updateOTAManifestURL("")
+                        }
+                    }
+                }
+            }
         } header: {
             Text("软件更新")
         } footer: {
-            Text("仅检查 GitHub Releases 中的 ios-v* 正式标签，与 macOS 版本独立发布。下载未签名 IPA 后可使用 Xcode 工具链重签名安装。")
+            if model.iosUpdater.isOTAConfigured {
+                Text("已启用 Ad Hoc 私有 OTA 通道。点击「立即无线安装」将唤起系统原生确认弹窗原地覆盖升级，无需连接电脑或重新导入配置。")
+            } else {
+                Text("未配置 OTA 地址时仅检查 GitHub Releases 中的 ios-v* 正式标签；配置自建 HTTPS manifest.plist 后即可支持手机端一键无线覆盖安装。")
+            }
+        }
+        .onAppear {
+            otaDraft = model.iosUpdater.otaManifestURLString
         }
     }
 }

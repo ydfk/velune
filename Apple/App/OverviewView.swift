@@ -64,7 +64,36 @@ struct VeluneOverviewView: View {
                         }
                         RunningLibraryNotice(state: model.runningLibraryState)
 
-                        if model.iosUpdater.shouldShowOverviewBanner, let release = model.iosUpdater.availableRelease {
+                        if model.iosUpdater.shouldShowOverviewBanner, let ota = model.iosUpdater.availableOTAUpdate {
+                            HStack(spacing: 10) {
+                                Image(systemName: "arrow.down.app.fill")
+                                    .foregroundStyle(Color("VeluneAccent"))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("发现 iOS 新版本 \(ota.versionLabel)")
+                                        .font(.subheadline.weight(.medium))
+                                    Text(ota.manifest.releaseNotes ?? "轻点安装唤起系统无线覆盖升级。")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                                Spacer(minLength: 4)
+                                Link("安装", destination: ota.installURL)
+                                    .font(.subheadline.weight(.semibold))
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(Color("VeluneAccent"))
+                                Button {
+                                    model.iosUpdater.dismissBanner()
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("忽略本次更新提示")
+                            }
+                            .padding(.vertical, 12)
+                            .panelStyle()
+                        } else if model.iosUpdater.shouldShowOverviewBanner, let release = model.iosUpdater.availableRelease {
                             HStack(spacing: 10) {
                                 Image(systemName: "arrow.down.circle.fill")
                                     .foregroundStyle(Color("VeluneAccent"))

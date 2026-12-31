@@ -67,7 +67,74 @@ security find-identity -v -p codesigning
 ### 3. 安装到你的 iPhone
 
 - **方式 A（Xcode 图形界面）**：打开 **Xcode → Window → Devices and Simulators**，选择你的 iPhone，将生成的 `*-signed.ipa` 拖进 **Installed Apps** 列表即可安装。
-- **方式 B（命令行 `xcrun devicectl`）**：先查设备 UDID（`xcrun devicectl list devices`），然后加上 `--install <UDID>` 参数直接安装。
+- **方式 B（命令行 `xcrun devicectl`）**：直接加上 `--install auto` 自动匹配唯一已配对实体 iPhone（或传入 `--install <UDID>`）进行安装。
+
+---
+
+## 方案三：Mac 一键无线覆盖安装到 iPhone（零服务器）
+
+当 iPhone 与 Mac 在同一局域网并曾通过数据线完成一次配对信任后，无需手动拖入 Xcode：
+
+```bash
+# 复用最新本地未签名 IPA 并自动完成 Apple Development 签名与 Wi-Fi 无线覆盖安装
+make ios-install
+
+# 强制先编译最新代码再无线安装，并在安装后自动启动应用
+make ios-install ARGS="--build --launch"
+
+# 仅做设备探测、签名与验签干跑，不写入手机
+make ios-install ARGS="--dry-run"
+```
+
+若本机配对有多台 iPhone，可在 `~/.config/velune/release.env` 中设置 `IOS_DEVICE_ID=<你的设备UDID或名称>`，或通过 `--device` 指定。
+
+---
+
+## 方案四：Ad Hoc 签名 + 系统原生 OTA 无线更新（`itms-services://`）
+
+无需上架 App Store 或依赖第三方商店，在 iPhone 上点击「立即无线安装」即可弹出系统原生确认框原地覆盖升级（不丢失配置）：
+
+### 1. 准备一次性配置
+
+在 `~/.config/velune/release.env` 中添加（请替换为你的实际 HTTPS 地址）：
+
+```bash
+IOS_OTA_DOWNLOAD_URL_PREFIX=https://your-host/velune-ota/
+# 可选：自定义上传命令（可用变量 OTA_DIR / OTA_IPA / OTA_MANIFEST / OTA_VERSION / OTA_BUILD）
+# IOS_OTA_UPLOAD_CMD="rsync -avz --progress \"$OTA_IPA\" \"$OTA_MANIFEST\" user@your-host:/var/www/velune-ota/"
+```
+
+首次使用 Ad Hoc 导出需确保 Apple Developer 账号已创建 **Apple Distribution** 证书且目标 iPhone UDID 已登记在账号设备列表中（使用 Xcode 自动签名时会按需自动生成描述文件；也可用 `--sign-mode resign` 复用已有 Ad Hoc `.mobileprovision`）。
+
+### 2. 生成 Ad Hoc IPA 与 `manifest.plist`
+
+```bash
+# 使用 xcodebuild 自动签名导出 Ad Hoc IPA 并生成 manifest.plist（如已配置 IOS_OTA_UPLOAD_CMD 会自动上传）
+make ios-ota
+
+# 重签已有未签名 IPA
+make ios-ota ARGS="--sign-mode resign"
+
+# 仅本地生成校验，不执行上传钩子
+make ios-ota ARGS="--dry-run"
+```
+
+也可与发版联动：
+
+```bash
+make release-ios ARGS="--ios-ota"
+make release-ios ARGS="--ios-install"
+```
+
+### 3. 在 iPhone 上启用 OTA 通道
+
+打开微澜 → **设置 → 软件更新 → 私有 OTA 清单地址**，填入：
+
+```text
+https://your-host/velune-ota/manifest.plist
+```
+
+点击「保存并检查」后，每次发现新版本（比较 `bundle-version` 与 `velune-build-number`）都会在概览与设置中展示「立即无线安装」按钮，点击即可唤起 iOS 原生安装弹窗覆盖升级。
 
 ## 常见注意事项
 

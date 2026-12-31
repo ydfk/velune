@@ -1,4 +1,4 @@
-.PHONY: release release-mac release-ios release-dry release-bump release-mac-bump release-ios-bump
+.PHONY: release release-mac release-ios release-dry release-bump release-mac-bump release-ios-bump ios-install ios-ota
 
 # 可选参数：
 #   V=0.1.2      指定版本号（不传则自动使用本地最新 macos-v* / ios-v* 标签）
@@ -27,3 +27,9 @@ release-ios-bump:
 
 release-dry:
 	@./scripts/publish-local-release.sh all $(V) $(BUMP_FLAG) --dry-run $(ARGS)
+
+ios-install:
+	@./scripts/install-ios-device.sh $(ARGS)
+
+ios-ota:
+	@./scripts/release-ios-ota.sh $(ARGS)
