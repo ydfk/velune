@@ -72,16 +72,18 @@ def core_worker(add, refs, products, targets):
 def tun_daemon(add, refs, products, targets):
     name = "VeluneTunDaemon"
     source = "Apple/TunDaemon/main.swift"
+    monitor_source = "Apple/TunDaemon/TunNetworkMonitor.swift"
     config = "Config/dev.velune.tun.plist"
     entitlements = "Config/VeluneTunDaemon.entitlements"
     refs.append(add(source, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{source}"; sourceTree = SOURCE_ROOT;'))
+    refs.append(add(monitor_source, f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{monitor_source}"; sourceTree = SOURCE_ROOT;'))
     refs.append(add(config, f'isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "{config}"; sourceTree = SOURCE_ROOT;'))
     refs.append(add(entitlements, f'isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "{entitlements}"; sourceTree = SOURCE_ROOT;'))
     product = add(name+"product", f'isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = {name}; sourceTree = BUILT_PRODUCTS_DIR;')
     products.append(product)
-    builds = [add(name+path, f'isa = PBXBuildFile; fileRef = {uid(path)};') for path in [source, "Apple/Host/MacTunIPC.swift", "Apple/Host/MacProxyIPC.swift"]]
+    builds = [add(name+path, f'isa = PBXBuildFile; fileRef = {uid(path)};') for path in [source, monitor_source, "Apple/Host/MacTunIPC.swift", "Apple/Host/MacProxyIPC.swift"]]
     phase = add(name+"sources", f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({",".join(builds)}); runOnlyForDeploymentPostprocessing = 0;')
-    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneTunDaemon; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.tun; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneTunDaemon.entitlements"; OTHER_CODE_SIGN_FLAGS = "--identifier dev.velune.tun"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneCore.dylib -lresolv -framework Security -framework CoreFoundation"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
+    settings = 'SDKROOT = macosx; ARCHS = arm64; MACOSX_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; PRODUCT_NAME = VeluneTunDaemon; PRODUCT_BUNDLE_IDENTIFIER = dev.velune.tun; DEVELOPMENT_TEAM = B6AA23TY3H; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; CODE_SIGN_ENTITLEMENTS = "Config/VeluneTunDaemon.entitlements"; OTHER_CODE_SIGN_FLAGS = "--identifier dev.velune.tun"; SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Prototypes/Apple/Bridge.h"; OTHER_LDFLAGS = "$(inherited) $(SRCROOT)/artifacts/core/macos/libVeluneCore.dylib -lresolv -framework Security -framework CoreFoundation -framework IOKit -framework Network"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks"; SKIP_INSTALL = YES; ENABLE_HARDENED_RUNTIME = YES;'
     configs = [add(name+mode, f'isa = XCBuildConfiguration; buildSettings = {{ {settings} }}; name = {mode};') for mode in ("Debug", "Release")]
     config_list = add(name+"configs", f'isa = XCConfigurationList; buildConfigurations = ({",".join(configs)}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
     target = add(name, f'isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phase}); buildRules = (); dependencies = (); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.tool";')

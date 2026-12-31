@@ -82,7 +82,7 @@ func DefaultCoreCompileOptions() CoreCompileOptions {
 		DNSCacheAlgorithm:          "arc",
 		OverrideNameservers:        false,
 		DefaultNameservers:         []string{"223.5.5.5", "119.29.29.29"},
-		Nameservers:                []string{"https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"},
+		Nameservers:                []string{"https://doh.pub/dns-query", "https://dns.alidns.com/dns-query", "223.5.5.5", "119.29.29.29"},
 		FallbackNameservers:        []string{},
 		CustomFakeIPFilter:         []string{},
 		Sniffer:                    "enabled",
@@ -592,6 +592,16 @@ func adaptForTarget(document map[string]any, raw *config.RawConfig, target strin
 			report.DNSStrategy = "tunnel-source-nameserver"
 		}
 		applyDNSOverrides(document, dns, opts)
+		// 非自定义且未关闭 DNS 覆写时，为纯 DoH/DoT/DoQ 补齐无状态 UDP IP 兜底，避免上游 HTTP/2 连接僵死后 5s ServFail 被系统负缓存。
+		if opts.DNSOverrideEnabled && !opts.OverrideNameservers {
+			udpFallback := []string{"223.5.5.5", "119.29.29.29"}
+			if hasNonEmptyNameserver(dns["nameserver"]) && !nameserversHavePlainFallback(dns["nameserver"]) {
+				dns["nameserver"] = mergeUniqueStrings(dns["nameserver"], udpFallback)
+			}
+			if hasNonEmptyNameserver(dns["default-nameserver"]) && !nameserversHavePlainFallback(dns["default-nameserver"]) {
+				dns["default-nameserver"] = mergeUniqueStrings(dns["default-nameserver"], udpFallback)
+			}
+		}
 		// 仅当源配置未显式声明引导 DNS 且 nameserver 含域名型加密 DNS 时补齐。
 		if !hasNonEmptyNameserver(dns["default-nameserver"]) && nameserversContainDomainHost(dns["nameserver"]) {
 			dns["default-nameserver"] = []string{"223.5.5.5", "119.29.29.29"}
@@ -754,6 +764,59 @@ func nameserversContainDomainHost(value any) bool {
 		if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "tls://") ||
 			strings.HasPrefix(lower, "quic://") || strings.HasPrefix(lower, "h3://") {
 			return true
+		}
+	}
+	return false
+}
+
+// isPlainStatelessNameserver 判断条目是否为无需持久 TLS/HTTP2 连接的无状态解析器（IP UDP、system 或 dhcp）。
+func isPlainStatelessNameserver(entry string) bool {
+	trimmed := strings.TrimSpace(entry)
+	if trimmed == "" {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	if lower == "system" || strings.HasPrefix(lower, "dhcp://") {
+		return true
+	}
+	// 排除所有加密或 TCP 持久连接协议前缀。
+	for _, prefix := range []string{"https://", "tls://", "quic://", "h3://", "tcp://", "rcode://"} {
+		if strings.HasPrefix(lower, prefix) {
+			return false
+		}
+	}
+	host := trimmed
+	if strings.HasPrefix(lower, "udp://") {
+		host = trimmed[len("udp://"):]
+	}
+	if idx := strings.IndexByte(host, '#'); idx >= 0 {
+		host = host[:idx]
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return false
+	}
+	if addrPort, err := netip.ParseAddrPort(host); err == nil {
+		return addrPort.Addr().IsValid()
+	}
+	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	_, err := netip.ParseAddr(host)
+	return err == nil
+}
+
+func nameserversHavePlainFallback(value any) bool {
+	switch list := value.(type) {
+	case []string:
+		for _, entry := range list {
+			if isPlainStatelessNameserver(entry) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range list {
+			if text, ok := item.(string); ok && isPlainStatelessNameserver(text) {
+				return true
+			}
 		}
 	}
 	return false

@@ -148,6 +148,7 @@ func StartNativeTun(content []byte, directory string, opts NativeTunOptions) (*R
 	}
 
 	journal := newLogJournal(uuid.Must(uuid.NewV4()).String())
+	journal.setDNSWarningHook(func() { resolver.ResetConnection() })
 	journal.append(L.INFO, "runtimeStarting", "none")
 	committed := false
 	defer func() {

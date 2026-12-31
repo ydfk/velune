@@ -257,6 +257,13 @@ private final class TunSessionState: @unchecked Sendable {
         return Data(output.prefix(Int(length)))
     }
 
+    func refreshNetwork() {
+        let handle = lock.withLock { activeHandle }
+        guard handle != 0 else { return }
+        // 参数 0 触发 Go 层 tunnel.OnRunning / iface.FlushCache / resolver.ResetConnection，不覆写 AutoDetectInterface。
+        _ = VeluneRuntimeSetSuspended(handle, 0)
+    }
+
     func stop(owner: UUID?) -> (reply: TunOperationReply, needsRestart: Bool) {
         let (handle, directory, allowed) = lock.withLock { () -> (UInt64, URL?, Bool) in
             if let owner, let current = ownerID, current != owner {
@@ -441,6 +448,12 @@ private final class TunDaemonClient: NSObject, VeluneTunIPC, @unchecked Sendable
 }
 
 private let daemonDelegate = TunDaemonDelegate()
+private let networkMonitor = TunNetworkMonitor {
+    DispatchQueue.global(qos: .utility).async {
+        daemonDelegate.state.refreshNetwork()
+    }
+}
+networkMonitor.start()
 private let listener = NSXPCListener(machServiceName: TunIPC.name)
 listener.setConnectionCodeSigningRequirement(ProxyIPC.requirement("dev.velune"))
 listener.delegate = daemonDelegate
@@ -470,6 +483,7 @@ private let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue:
 private let intSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: signalQueue)
 private func shutdownAndExit() {
     guard shutdownGuard.begin() else { return }
+    networkMonitor.stop()
     signalQueue.asyncAfter(deadline: .now() + 2.5) {
         _exit(0)
     }

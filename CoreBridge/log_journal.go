@@ -55,6 +55,15 @@ type logJournal struct {
 	errUnreachableProxy      atomic.Int64
 	errTLS                   atomic.Int64
 	errResolve               atomic.Int64
+	onDNSWarning             func()
+	lastDNSResetNs           atomic.Int64
+}
+
+// setDNSWarningHook 注册 DNS 警告触发的限流自愈回调（如重置上游加密 DNS 连接池）。
+func (j *logJournal) setDNSWarningHook(fn func()) {
+	j.mu.Lock()
+	j.onDNSWarning = fn
+	j.mu.Unlock()
 }
 
 func newLogJournal(streamID string) *logJournal {
@@ -93,7 +102,30 @@ func (j *logJournal) accept(event L.Event) {
 	if reason == "unreachable" && event.LogLevel >= L.WARNING {
 		j.countUnreachableDetail(event.Payload)
 	}
+	if event.LogLevel >= L.WARNING && kind == "dns" {
+		j.triggerDNSWarningHook()
+	}
 	j.append(event.LogLevel, kind, reason)
+}
+
+func (j *logJournal) triggerDNSWarningHook() {
+	j.mu.Lock()
+	hook := j.onDNSWarning
+	j.mu.Unlock()
+	if hook == nil {
+		return
+	}
+	const cooldownNs = int64(15 * time.Second)
+	nowNs := time.Now().UnixNano()
+	lastNs := j.lastDNSResetNs.Load()
+	if lastNs != 0 && nowNs-lastNs < cooldownNs {
+		return
+	}
+	if !j.lastDNSResetNs.CompareAndSwap(lastNs, nowNs) {
+		return
+	}
+	// 异步触发重置，避免在日志消费协程内阻塞或重入 Mihomo 日志锁。
+	go hook()
 }
 
 // countUnreachableDetail 仅在内存累加脱敏的 IP 协议族与直连/代理分类计数，绝不保存原始文本、域名或地址。

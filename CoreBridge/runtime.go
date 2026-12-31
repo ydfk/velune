@@ -106,6 +106,7 @@ func startCoreWithOptionsTraced(content []byte, directory, outboundInterface str
 		return nil, errors.New("configuration directory unavailable")
 	}
 	journal := newLogJournal(uuid.Must(uuid.NewV4()).String())
+	journal.setDNSWarningHook(func() { resolver.ResetConnection() })
 	journal.append(L.INFO, "runtimeStarting", "none")
 	committed := false
 	defer func() {

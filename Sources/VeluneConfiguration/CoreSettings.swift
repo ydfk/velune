@@ -162,7 +162,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
     public static let `default` = CoreSettings()
     public static let defaultFakeIPRange = "198.18.0.1/16"
     public static let defaultBootstrapNameservers = ["223.5.5.5", "119.29.29.29"]
-    public static let defaultUpstreamNameservers = ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"]
+    public static let defaultUpstreamNameservers = ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query", "223.5.5.5", "119.29.29.29"]
 
     public static let keepAlivePresets: [(seconds: Int, title: String)] = [
         (0, "跟随配置"),
@@ -357,7 +357,7 @@ public struct CoreSettings: Codable, Equatable, Sendable {
     /// 确定性摘要字符串，参与运行版本 ID 与缓存校验。
     public var digest: String {
         let canonical = [
-            "core-settings-v2",
+            "core-settings-v3",
             "logLevel=\(logLevel.rawValue)",
             "ipv6=\(ipv6.rawValue)",
             "unifiedDelay=\(unifiedDelay.rawValue)",

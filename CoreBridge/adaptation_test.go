@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestDualTargetAdaptationAndReport(t *testing.T) {
@@ -267,5 +269,77 @@ rules:
 	macFollowText := string(macFollowCompiled)
 	if strings.Contains(macFollowText, "fake-ip-range:") || strings.Contains(macFollowText, "sniffer:") {
 		t.Fatalf("mac-local-proxy follow 模式不应强行注入 Fake-IP/Sniffer:\n%s", macFollowText)
+	}
+}
+
+func TestTunnelDNSHardeningAppendsUDPFallbackOnlyWhenNotCustomOrFollow(t *testing.T) {
+	pureEncrypted := []byte(`mode: rule
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  default-nameserver:
+    - tls://223.5.5.5
+  nameserver:
+    - https://doh.pub/dns-query
+    - https://dns.alidns.com/dns-query
+rules:
+  - MATCH,DIRECT
+`)
+	defaultOptsJSON, err := json.Marshal(DefaultCoreCompileOptions())
+	if err != nil {
+		t.Fatalf("序列化默认核心设置失败: %v", err)
+	}
+	defaultCompiled, _, err := CompileResourceConfigurationWithOptions(pureEncrypted, t.TempDir(), TargetAppleTunnel, defaultOptsJSON)
+	if err != nil {
+		t.Fatalf("默认覆写编译失败: %v", err)
+	}
+	var parsedDefault map[string]any
+	if err := yaml.Unmarshal(defaultCompiled, &parsedDefault); err != nil {
+		t.Fatalf("解析默认覆写配置失败: %v", err)
+	}
+	defaultDNS, _ := parsedDefault["dns"].(map[string]any)
+	for _, field := range []string{"default-nameserver", "nameserver"} {
+		entries, _ := defaultDNS[field].([]any)
+		found := map[string]bool{}
+		for _, item := range entries {
+			if s, ok := item.(string); ok {
+				found[s] = true
+			}
+		}
+		if !found["223.5.5.5"] || !found["119.29.29.29"] {
+			t.Fatalf("默认模式 %s 应补齐 223.5.5.5 与 119.29.29.29，实际: %v", field, entries)
+		}
+	}
+
+	customOpts := DefaultCoreCompileOptions()
+	customOpts.OverrideNameservers = true
+	customOpts.DefaultNameservers = []string{"tls://223.6.6.6"}
+	customOpts.Nameservers = []string{"https://doh.pub/dns-query"}
+	customOptsJSON, err := json.Marshal(customOpts)
+	if err != nil {
+		t.Fatalf("序列化自定义 DNS 选项失败: %v", err)
+	}
+	customCompiled, _, err := CompileResourceConfigurationWithOptions(pureEncrypted, t.TempDir(), TargetAppleTunnel, customOptsJSON)
+	if err != nil {
+		t.Fatalf("自定义 DNS 编译失败: %v", err)
+	}
+	customText := string(customCompiled)
+	if strings.Contains(customText, "- 223.5.5.5") || strings.Contains(customText, "- 119.29.29.29") {
+		t.Fatalf("自定义上游 DNS 模式不应强行注入无状态 UDP 兜底:\n%s", customText)
+	}
+
+	followOpts := DefaultCoreCompileOptions()
+	followOpts.DNSOverrideEnabled = false
+	followOptsJSON, err := json.Marshal(followOpts)
+	if err != nil {
+		t.Fatalf("序列化关闭 DNS 覆写选项失败: %v", err)
+	}
+	followCompiled, _, err := CompileResourceConfigurationWithOptions(pureEncrypted, t.TempDir(), TargetAppleTunnel, followOptsJSON)
+	if err != nil {
+		t.Fatalf("关闭 DNS 覆写编译失败: %v", err)
+	}
+	followText := string(followCompiled)
+	if strings.Contains(followText, "- 223.5.5.5") || strings.Contains(followText, "- 119.29.29.29") {
+		t.Fatalf("关闭 DNS 覆写（follow）模式不应强行注入无状态 UDP 兜底:\n%s", followText)
 	}
 }
