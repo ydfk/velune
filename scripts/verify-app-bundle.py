@@ -118,9 +118,20 @@ def check(bundle, platform, distribution="standard"):
         widget_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(widget_exec)], env=env, text=True).strip().split()
         if widget_arch != ["arm64"]:
             raise ValueError("unexpected widget extension architecture")
+        required_intents = {"ConnectVeluneIntent", "DisconnectVeluneIntent", "OpenVeluneToggleIntent"}
+        for label, app_dir in (("host", bundle), ("widget", widget_ext)):
+            actions_path = app_dir / "Metadata.appintents/extract.actionsdata"
+            if not actions_path.is_file():
+                raise ValueError(f"missing AppIntents metadata for {label}: {actions_path}")
+            actions_data = json.loads(actions_path.read_text(encoding="utf-8"))
+            action_keys = set(actions_data.get("actions", {}).keys())
+            missing = sorted(required_intents - action_keys)
+            if missing:
+                raise ValueError(f"missing required AppIntents in {label}: {', '.join(missing)}")
         extra_info = {
             "widgetExtensionPath": str(widget_ext.relative_to(bundle)),
-            "widgetArchitectures": widget_arch
+            "widgetArchitectures": widget_arch,
+            "verifiedAppIntents": sorted(required_intents)
         }
     if platform == "macos":
         worker_arch = subprocess.check_output(["xcrun", "lipo", "-archs", str(contents / "MacOS/VeluneCoreWorker")], env=env, text=True).strip().split()

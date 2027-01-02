@@ -3,10 +3,20 @@ import NetworkExtension
 import CloudKit
 
 @main struct VeluneApp: App {
-    @State private var model = VeluneAppModel()
+    @State private var model: VeluneAppModel
     #if os(macOS)
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
     #endif
+
+    init() {
+        let model = VeluneAppModel()
+        _model = State(initialValue: model)
+        #if os(iOS)
+        VeluneWidgetIntentBridge.shared.register { action in
+            await model.performWidgetTunnelAction(action)
+        }
+        #endif
+    }
 
     var body: some Scene {
         #if os(macOS)

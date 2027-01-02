@@ -28,11 +28,15 @@ public struct VeluneWidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public var isConnected: Bool { phase == "connected" }
+    public var isConnecting: Bool { phase == "connecting" }
+    public var isDisconnecting: Bool { phase == "disconnecting" }
+    public var showsDisconnectAction: Bool { phase == "connected" || phase == "connecting" }
 
     public var statusTitle: String {
         switch phase {
         case "connected": return "已连接"
         case "connecting": return "连接中"
+        case "disconnecting": return "断开中"
         case "failed": return "连接失败"
         default: return "未连接"
         }

@@ -13,7 +13,7 @@ APP_SOURCES += MESSAGE_SOURCES
 TUNNEL_SOURCES = MESSAGE_SOURCES + ["Apple/Shared/PacketRuntime.swift", "Sources/VeluneConfiguration/RuntimeSnapshot.swift", "Sources/VeluneConfiguration/SnapshotResources.swift", "Sources/VeluneConfiguration/RuntimeResourceStager.swift"] + [
     str(path.relative_to(ROOT)) for path in sorted((ROOT/"Apple/PacketTunnel").glob("*.swift"))
 ]
-WIDGET_SOURCES = ["Apple/Widget/VeluneWidget.swift", "Sources/VeluneTunnel/WidgetSnapshot.swift", "Sources/VeluneTunnel/TunnelIdentifiers.swift", "Sources/VeluneTunnel/ConnectionAttemptTrace.swift"]
+WIDGET_SOURCES = ["Apple/Widget/VeluneWidget.swift", "Apple/Shared/VeluneWidgetIntents.swift", "Sources/VeluneTunnel/WidgetSnapshot.swift", "Sources/VeluneTunnel/TunnelIdentifiers.swift", "Sources/VeluneTunnel/ConnectionAttemptTrace.swift"]
 
 HOST_SOURCES = [str(path.relative_to(ROOT)) for folder in [
     "Apple/App", "Apple/Host", "Apple/Shared", "Sources/VeluneConfiguration", "Sources/VeluneTunnel", "Sources/VeluneSync"

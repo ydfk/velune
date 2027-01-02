@@ -21,6 +21,27 @@ struct WidgetSnapshotTests {
         #expect(loaded?.isConnected == true)
         #expect(loaded?.statusTitle == "已连接")
         #expect(loaded?.modeTitle == "规则")
+        #expect(loaded?.showsDisconnectAction == true)
+        #expect(loaded?.isConnecting == false)
+        #expect(loaded?.isDisconnecting == false)
+    }
+
+    @Test func mapsTransitionalPhasesForWidgetActions() {
+        let connecting = VeluneWidgetSnapshot(phase: "connecting")
+        #expect(connecting.isConnecting == true)
+        #expect(connecting.isDisconnecting == false)
+        #expect(connecting.showsDisconnectAction == true)
+        #expect(connecting.statusTitle == "连接中")
+
+        let disconnecting = VeluneWidgetSnapshot(phase: "disconnecting")
+        #expect(disconnecting.isConnecting == false)
+        #expect(disconnecting.isDisconnecting == true)
+        #expect(disconnecting.showsDisconnectAction == false)
+        #expect(disconnecting.statusTitle == "断开中")
+
+        let failed = VeluneWidgetSnapshot(phase: "failed")
+        #expect(failed.showsDisconnectAction == false)
+        #expect(failed.statusTitle == "连接失败")
     }
 
     @Test func truncatesLongDisplayNamesSafely() {

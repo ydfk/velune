@@ -60,7 +60,7 @@ private struct VeluneStatusWidgetView: View {
     private var statusSymbol: String {
         switch snapshot.phase {
         case "connected": return "checkmark.shield.fill"
-        case "connecting": return "arrow.triangle.2.circlepath.circle.fill"
+        case "connecting", "disconnecting": return "arrow.triangle.2.circlepath.circle.fill"
         case "failed": return "exclamationmark.triangle.fill"
         default: return "water.waves"
         }
@@ -69,10 +69,21 @@ private struct VeluneStatusWidgetView: View {
     private var statusColor: Color {
         switch snapshot.phase {
         case "connected": return Color("VeluneAccent")
-        case "failed": return .orange
-        case "connecting": return .orange
+        case "failed", "connecting", "disconnecting": return .orange
         default: return .secondary
         }
+    }
+
+    private var actionTitle: String {
+        if snapshot.isDisconnecting { return "断开中" }
+        if snapshot.isConnecting { return "取消" }
+        return snapshot.isConnected ? "断开" : "连接"
+    }
+
+    private var actionBackground: Color {
+        if snapshot.showsDisconnectAction { return .red }
+        if snapshot.isDisconnecting { return .orange.opacity(0.75) }
+        return Color("VeluneAccent")
     }
 
     var body: some View {
@@ -82,6 +93,7 @@ private struct VeluneStatusWidgetView: View {
                 .widgetURL(URL(string: "velune://overview")!)
         case .systemMedium:
             mediumView
+                .widgetURL(URL(string: "velune://overview")!)
         case .accessoryRectangular:
             accessoryRectangularView
                 .widgetURL(URL(string: "velune://overview")!)
@@ -118,18 +130,8 @@ private struct VeluneStatusWidgetView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
 
-            Button(intent: OpenVeluneToggleIntent()) {
-                Label(snapshot.isConnected ? "断开" : "连接", systemImage: "power")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 28)
-                    .background(
-                        snapshot.isConnected ? Color.red : Color("VeluneAccent"),
-                        in: .rect(cornerRadius: 9, style: .continuous)
-                    )
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 2)
+            actionButton(font: .caption.weight(.semibold), minHeight: 28, cornerRadius: 9)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -174,17 +176,7 @@ private struct VeluneStatusWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(spacing: 8) {
-                Button(intent: OpenVeluneToggleIntent()) {
-                    Label(snapshot.isConnected ? "断开" : "连接", systemImage: "power")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(
-                            snapshot.isConnected ? Color.red : Color("VeluneAccent"),
-                            in: .rect(cornerRadius: 12, style: .continuous)
-                        )
-                }
-                .buttonStyle(.plain)
+                actionButton(font: .subheadline.weight(.semibold), minHeight: 36, cornerRadius: 12)
 
                 Link(destination: URL(string: "velune://proxies")!) {
                     Label("切换代理", systemImage: "network")
@@ -197,6 +189,30 @@ private struct VeluneStatusWidgetView: View {
             .frame(width: 112)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func actionButton(font: Font, minHeight: CGFloat, cornerRadius: CGFloat) -> some View {
+        if snapshot.showsDisconnectAction || snapshot.isDisconnecting {
+            Button(intent: DisconnectVeluneIntent()) {
+                actionButtonLabel(font: font, minHeight: minHeight, cornerRadius: cornerRadius)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button(intent: ConnectVeluneIntent()) {
+                actionButtonLabel(font: font, minHeight: minHeight, cornerRadius: cornerRadius)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func actionButtonLabel(font: Font, minHeight: CGFloat, cornerRadius: CGFloat) -> some View {
+        Label(actionTitle, systemImage: "power")
+            .font(font)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
+            .background(actionBackground, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+            .contentShape(.rect(cornerRadius: cornerRadius, style: .continuous))
     }
 
     private var accessoryRectangularView: some View {
@@ -213,20 +229,6 @@ private struct VeluneStatusWidgetView: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// iOS 26 控制中心与锁屏快捷按钮：打开微澜并触发连接/断开切换。
-struct OpenVeluneToggleIntent: AppIntent {
-    static let title: LocalizedStringResource = "切换微澜连接"
-    static let description = IntentDescription("打开微澜并切换代理连接状态。")
-    static let openAppWhenRun: Bool = true
-
-    func perform() async throws -> some IntentResult & OpensIntent {
-        guard let url = URL(string: "velune://toggle") else {
-            return .result()
-        }
-        return .result(opensIntent: OpenURLIntent(url))
     }
 }
 

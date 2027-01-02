@@ -241,11 +241,11 @@ enum AutoSubscriptionCheckReason: Sendable {
     var running: ProfileRecord? { profiles.first { $0.id == tunnel.activeIdentity?.profileID } }
 
     func load() async {
-        if loaded { return }
         if let existing = loadTask {
             await existing.value
             return
         }
+        if loaded { return }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             await self.performInitialLoad()
@@ -257,7 +257,7 @@ enum AutoSubscriptionCheckReason: Sendable {
 
     private func performInitialLoad() async {
         guard !loaded else { return }
-        loaded = true
+        defer { loaded = true }
         var queueRoot: URL?
         #if DEBUG && targetEnvironment(simulator)
         var resourceFixture: ResourceUITestFetcher?
@@ -707,14 +707,60 @@ enum AutoSubscriptionCheckReason: Sendable {
         case "nodes", "proxies":
             mainSection = .nodes
         case "toggle":
-            await load()
-            mainSection = .overview
-            if canToggleTunnel {
-                changeTunnel(enabled: !tunnel.canDisconnect)
-            }
+            await performTunnelAction(mode: .toggle)
+        case "connect":
+            await performTunnelAction(mode: .connect)
+        case "disconnect":
+            await performTunnelAction(mode: .disconnect)
         default:
             break
         }
+    }
+
+    #if os(iOS)
+    func performWidgetTunnelAction(_ action: VeluneWidgetTunnelAction) async {
+        switch action {
+        case .connect:
+            await performTunnelAction(mode: .connect)
+        case .disconnect:
+            await performTunnelAction(mode: .disconnect)
+        case .toggle:
+            await performTunnelAction(mode: .toggle)
+        }
+    }
+    #endif
+
+    private enum TunnelActionMode {
+        case connect
+        case disconnect
+        case toggle
+    }
+
+    private func performTunnelAction(mode: TunnelActionMode) async {
+        await load()
+        await tunnel.refresh()
+        mainSection = .overview
+        switch mode {
+        case .disconnect:
+            if tunnel.canDisconnect && tunnel.phase != .disconnecting {
+                await tunnel.disconnect()
+            }
+        case .connect:
+            if !tunnel.canDisconnect {
+                if canToggleTunnel {
+                    await connect()
+                } else if selected == nil {
+                    errorMessage = AppErrorText.message(AppSetupError.noProfile)
+                }
+            }
+        case .toggle:
+            if tunnel.canDisconnect && tunnel.phase != .disconnecting {
+                await tunnel.disconnect()
+            } else if !tunnel.canDisconnect && canToggleTunnel {
+                await connect()
+            }
+        }
+        publishWidgetSnapshot()
     }
 
     func publishWidgetSnapshot() {
@@ -722,7 +768,8 @@ enum AutoSubscriptionCheckReason: Sendable {
         let phaseString: String
         switch tunnel.phase {
         case .connected: phaseString = "connected"
-        case .preparing, .starting, .connecting, .verifying, .reasserting, .disconnecting: phaseString = "connecting"
+        case .disconnecting: phaseString = "disconnecting"
+        case .preparing, .starting, .connecting, .verifying, .reasserting: phaseString = "connecting"
         case .failed: phaseString = "failed"
         default: phaseString = "disconnected"
         }
