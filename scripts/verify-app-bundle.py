@@ -79,7 +79,7 @@ def check(bundle, platform, distribution="standard"):
                           "sparkleFrameworkPath": str(sparkle_framework.relative_to(bundle)),
                           "coreDylibPath": str(core_dylib.relative_to(bundle)),
                           "coreDylibArchitectures": core_dylib_arch,
-                          "feedURL": main["SUFeedURL"],
+                          "feedChannel": "private" if main.get("VelunePrivateUpdates") else "public",
                           "tunnelAppexAbsent": True,
                           "coreWorkerPath": "Contents/MacOS/VeluneCoreWorker",
                           "coreWorkerArchitectures": worker_arch,

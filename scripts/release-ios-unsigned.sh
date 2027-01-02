@@ -10,15 +10,17 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 VERSION="${RELEASE_VERSION:-0.1.0}"
 BUILD_NUMBER="${RELEASE_BUILD_NUMBER:-1}"
 
-BUILD_DIR="$ROOT/.build/release-ios"
-DERIVED_DATA="$BUILD_DIR/DerivedData"
+BUILD_DIR="${VELUNE_IOS_OUTPUT:-$ROOT/.build/release-ios}"
+DERIVED_DATA="$ROOT/.build/release-cache/ios-public"
 SPM_DIR="${VELUNE_SPM_DIR:-$ROOT/.build/spm-packages}"
 PAYLOAD_DIR="$BUILD_DIR/payload-root/Payload"
 OUTPUT_DIR="$BUILD_DIR/output"
 IPA_NAME="Velune-${VERSION}-iOS-arm64-unsigned.ipa"
 IPA_PATH="$OUTPUT_DIR/$IPA_NAME"
 
-rm -rf "$BUILD_DIR"
+[[ "$BUILD_DIR" == "$ROOT/.build/"* && "$BUILD_DIR" != *"/../"* ]] || exit 2
+rm -rf "$BUILD_DIR/payload-root"
+rm -f "$IPA_PATH"
 mkdir -p "$PAYLOAD_DIR" "$OUTPUT_DIR" "$SPM_DIR"
 
 # 确保 iOS Go 内核静态库存在
@@ -70,6 +72,8 @@ for label, plist_path in targets:
         raise SystemExit(f"缺少 Info.plist: {plist_path}")
     with plist_path.open("rb") as f:
         info = plistlib.load(f)
+    if "VeluneOTAManifestURL" in info:
+        raise SystemExit("公开包不得嵌入私有地址")
     actual_ver = str(info.get("CFBundleShortVersionString", ""))
     actual_build = str(info.get("CFBundleVersion", ""))
     if actual_ver != expected_ver or actual_build != expected_build:

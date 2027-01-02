@@ -77,129 +77,73 @@ xcodebuild -project VelunePrototype.xcodeproj \
 
 ---
 
-## 三、本地打包成品包（仅本地出包，不上传）
+## 三、统一入口
 
-### iOS 未签名 IPA
-
-使用 `Makefile`（推荐，自动识别最新 `ios-v*` 标签并复用未变更的 Go 静态库）：
+从项目根目录运行。自测命令构建独立 Debug 包并核对结构，不安装、不启动应用，也不修改代理。首次构建需要完整的 Xcode、Go 和依赖缓存。校验通过的内核文件可以复用，`VELUNE_REBUILD_CORE=1` 强制重建。
 
 ```bash
-make release-ios ARGS="--dry-run"
-```
-
-或直接调用打包脚本：
-
-```bash
-RELEASE_VERSION=0.1.1 RELEASE_BUILD_NUMBER=1 ./scripts/release-ios-unsigned.sh
-```
-
-输出产物位于 `.build/release-ios/output/`：
-
-- `Velune-<version>-iOS-arm64-unsigned.ipa`
-- `Velune-<version>-iOS-arm64-unsigned.ipa.sha256`
-
-下载或生成未签名 IPA 后，可参考 [iOS 未签名 IPA 重签名指南](IOS_IPA_SIGNING.md) 使用纯 Xcode 工具链脚本 `./scripts/resign-ios-ipa.sh` 重签并安装到真机。
-
-### macOS Developer ID DMG 与 `appcast.xml`
-
-使用 `Makefile`（跳过公证与上传，仅做本地打包、Developer ID 签名与验签校验）：
-
-```bash
-make release-mac ARGS="--skip-notarize --dry-run"
-```
-
-也可直接调用底层脚本 [`scripts/release-macos.sh`](../scripts/release-macos.sh)：
-
-```bash
-./scripts/release-macos.sh --help
-```
-
-常用参数：`--skip-notarize`（跳过 Apple 公证）、`--skip-appcast`（跳过生成 `appcast.xml`）。
-
-输出产物位于 `.build/release-macos/update/`：
-
-- `Velune-<version>-macOS-arm64.dmg`
-- `appcast.xml`（启用 Sparkle 签名时生成）
-
----
-
-## 四、本地一键打包并直推 GitHub Release
-
-当 GitHub Actions 的 macOS arm64 Runner 拥堵时，可在本机通过 [`Makefile`](../Makefile) / [`scripts/publish-local-release.sh`](../scripts/publish-local-release.sh) 一键完成打包并直推 GitHub Release：
-
-```bash
-# 一键打包并发布双端（macOS + iOS，自动取本地最新 macos-v* / ios-v* 标签）
-make release
-
-# 单独发布 macOS（正式版同步更新滚动 macos-appcast Release）
-make release-mac
-
-# 单独发布 iOS 未签名 IPA（零密钥依赖）
-make release-ios
-
-# 在最新本地/远端 tag 上自动 patch +1、推送分支与新 tag 并发布
-make release-bump          # 双端自动 +1
-make release-mac-bump      # 仅 macOS 自动 +1
-make release-ios-bump      # 仅 iOS 自动 +1
-make release BUMP=minor    # 指定按 minor 递增（支持 patch / minor / major）
-
-# 指定版本号发布双端（自动补齐 macos-v / ios-v 前缀）
-make release V=0.1.2
-
-# 仅本地干跑双端打包校验，不上传 GitHub Release（配合 BUMP=1 仅模拟递增，不打真实 tag）
+./scripts/release ios test
+./scripts/release macos test
 make release-dry
-make release-dry BUMP=1
-
-# iOS 无线覆盖安装到已配对实体 iPhone（方案三，无需服务器）
-make ios-install
-make ios-install ARGS="--build --launch"
-
-# iOS 生成 Ad Hoc OTA 安装包与 manifest.plist（方案一，配合 itms-services://）
-make ios-ota
-make ios-ota ARGS="--dry-run"
 ```
 
-> iOS 无线安装与私有 OTA 的完整配置说明（含 `IOS_OTA_DOWNLOAD_URL_PREFIX`、`IOS_OTA_UPLOAD_CMD`、`IOS_DEVICE_ID`）见 [iOS 签名、无线安装与 OTA 更新指南](IOS_IPA_SIGNING.md)。
+`make release-dry` 只预览六条命令。分发前按平台修改 [版本表](../release/versions.json)，每次增加版本号和正整数 Build，并把版本表与代码一起提交。私有与公开渠道必须使用同一个提交。发布记录保存在本机 Git 公共目录下的 `velune-releases/`，新克隆不会带入历史记录，换机须先核对已发布版本。
 
-常用追加参数通过 `ARGS` 传入，例如：
+| 选项 | 行为 |
+| --- | --- |
+| `--plan` | 读取当前工作区版本与提交状态，不构建、不签名、不联网 |
+| `--build-only` | 在干净提交上完成打包和验收，不分发。私有渠道会探测 NAS，iOS 可能更新签名资料，macOS 会向 Apple 提交公证 |
+| 无选项 | 自测只构建。私有与公开渠道会实际分发 |
+
+输出位于 `.build/distribution/<平台>/<版本>-<Build>/<渠道>/`。同一个提交可复用通过摘要检查的原始文件。版本、提交、来源或摘要不一致时先排查 `receipt.json`，不要清除已分发版本的记录来强行覆盖。旧的自动递增和双端连发入口已停用。
+
+## 四、首次配置与发布
+
+### 私有站点
+
+在本机安装 apple-release Skill 并完成站点配置。Mac 挂载 SMB，共享由 VM 的下载服务只读提供。NAS 路径、私有地址、设备信息和签名文件均不得放进仓库。
 
 ```bash
-make release-mac ARGS="--rebuild-core"              # 强制重新编译 Go 内核静态库
-make release-mac ARGS="--skip-geo --skip-notarize"   # 跳过 Geo 拉取与公证
-make release-mac-bump ARGS="--allow-dirty"           # 允许未提交改动时自动递增 tag（不推荐）
+NAS_TOOL="$HOME/.codex/skills/apple-release/scripts/nas.py"
+python3 -B "$NAS_TOOL" probe
+python3 -B "$NAS_TOOL" register velune --ios dev.velune --macos dev.velune
+./scripts/release ios private --plan
+./scripts/release macos private --plan
 ```
 
-### 自动化行为与安全边界
+确认目标后选择其中一条去掉 `--plan` 执行。iOS 需要为宿主、Tunnel 和 Widget 配置可分发的签名及共同登记设备。私有版内置清单地址，打开或回到前台时按六小时间隔检查，可手动检查，安装需要系统确认。macOS 私有版使用独立的 Sparkle 地址。首次从公开版切换时需手动安装私有版。
 
-- **标签与单调构建号**：默认选用本地最新 `macos-v*` / `ios-v*` 标签；传入 `--bump`（或使用 `*-bump` 目标）时会同时对比本地与远端 `origin` 最高语义版本自动递增（默认要求工作区干净），打 annotated tag 后自动推送分支与新标签。未指定 `--build-number` 时统一采用 `git rev-list --count HEAD`，macOS 打包前还会读取远端 `macos-appcast` 当前 `<sparkle:version>` 并取 `max(HEAD提交数, 远端构建号 + 1)`，确保同版本号重发或 CI/本地混发时 Sparkle 2 自动更新都能正确识别新版。
-- **公证轮询进度与超时保护**：`scripts/release-macos.sh` 将公证拆分为「上传提交」与「定时轮询 `notarytool info`」。提交阶段使用默认文本输出配合 `--progress` 实时展示上传百分比并记录日志；轮询阶段实时打印 Submission ID、状态与已等待秒数，可通过 `APPLE_NOTARY_POLL_INTERVAL`（默认 `15` 秒）和 `APPLE_NOTARY_TIMEOUT_SECONDS`（默认 `2400` 秒）调整。
-- **增量复用内核**：通过比对 `CoreBridge/` 源码、`go.mod`、`go.sum` 与 `build-manifest.json` 的哈希，源码未变更时自动复用现有 `libVeluneCore.dylib`（macOS）或 `libVeluneProbe.a`（iOS）。
-- **macOS 自动配置探测**：
-  - 自动从登录钥匙串探测 `Developer ID Application` 证书并提取 Team ID；
-  - 若 `gh` 已登录，自动通过 `gh variable get` 拉取 4 个非敏感仓库变量（`APPLE_TEAM_ID`、`APPLE_NOTARY_KEY_ID`、`APPLE_NOTARY_ISSUER_ID`、`SPARKLE_PUBLIC_ED_KEY`）；离线时兜底从本机钥匙串读取 Sparkle 公钥；
-  - 未传入 `SPARKLE_PRIVATE_KEY` 且非 CI 环境时，直接读取登录钥匙串中 `dev.velune` 的 Sparkle Ed25519 私钥（可用 `SPARKLE_KEYCHAIN_ACCOUNT` 覆盖），**无需把私钥明文写入文件**。
-- **保护本地配置**：临时注入 `SPARKLE_PUBLIC_ED_KEY` 前会自动备份已有 `Config/Local.xcconfig`，脚本退出时无条件恢复。
-
-### macOS 本机公证配置（一次性）
-
-iOS 本地发版无需任何额外配置；macOS 如需执行 Apple 公证，只需在本机创建私有文件 `~/.config/velune/release.env`（不入库，权限 `chmod 600`）并填写一行公证密钥路径（或改用 `APPLE_NOTARY_KEYCHAIN_PROFILE`）：
+以下命令分别复制 iOS 安装页或 Mac 更新清单地址。Mac 首装使用本轮的已公证 DMG。链接持有者可以下载该项目的文件，不能在公开日志、仓库或发布说明中粘贴。服务端回退只切换更新清单，已升级设备应通过新 Build 修复。
 
 ```bash
-mkdir -p ~/.config/velune && chmod 700 ~/.config/velune
-cat > ~/.config/velune/release.env <<'EOF'
-APPLE_NOTARY_API_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8
-EOF
-chmod 600 ~/.config/velune/release.env
+python3 -B "$NAS_TOOL" link velune ios | pbcopy
+python3 -B "$NAS_TOOL" link velune macos | pbcopy
 ```
 
-> 首次由 `generate_appcast` 读取登录钥匙串中的 `dev.velune` 私钥时，macOS 会弹出钥匙串授权框，输入登录密码并选择「始终允许」后，后续发版不再弹窗。
+### GitHub Releases
 
----
+先确认 `origin` 指向 `ydfk/velune`，默认分支已包含本轮提交和工作流移除变更，`gh` 已登录且有写权限。脚本不会推送分支。确认目标后选择其中一条去掉 `--plan`。
+
+```bash
+./scripts/release ios public --plan
+./scripts/release macos public --plan
+```
+
+入口创建或核对 `ios-vX.Y.Z`、`macos-vX.Y.Z` 标签，使用草稿上传固定附件，比对摘要后发布并回读。失败时核对标签、草稿和本机文件，重跑同一命令只补缺失附件。macOS 固定版验收通过后才切换 `macos-appcast` 中的 `appcast.xml`。重命名并非原子操作，切换异常时先检查候选清单和上一版备份，必要时将上一版恢复为 `appcast.xml`。
+
+### macOS 本机签名
+
+将个人配置放在 `~/.config/velune/release.env` 或同目录的 `release-metadata.env`，权限设为 600。环境变量优先。公证使用 `APPLE_NOTARY_KEYCHAIN_PROFILE` 或同时配置 `APPLE_NOTARY_API_KEY_PATH`、`APPLE_NOTARY_KEY_ID` 和 `APPLE_NOTARY_ISSUER_ID`。签名团队默认来自工程，匹配到多个签名身份时显式指定 `MACOS_SIGNING_IDENTITY`。
+
+Sparkle 签名密钥由本机钥匙串维护，默认账号 `dev.velune`。设置与现有用户版本一致的 `SPARKLE_PUBLIC_ED_KEY`。打包时在签名前注入当前渠道的更新源与公钥，生成清单后用公钥校验 DMG 签名。避免把私钥写入项目、命令参数或日志。
 
 ## 五、本地测试与全量验证
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+
+# 发布流程离线测试
+python3 -B scripts/test-release.py
 
 # Swift 单元测试
 python3 scripts/test-swift.py

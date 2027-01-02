@@ -279,58 +279,76 @@ private struct IOSSoftwareUpdateSection: View {
     var body: some View {
         Section {
             LabeledContent("当前版本", value: AppVersionInfo.displayVersion)
-            LabeledContent("更新通道", value: model.iosUpdater.isOTAConfigured ? "私有 OTA 无线安装" : "GitHub Releases")
-            switch model.iosUpdater.phase {
-            case .checking:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("正在检查新版本…")
-                        .foregroundStyle(.secondary)
-                }
-            case .upToDate:
-                LabeledContent("更新状态") {
-                    Text("已是最新正式版")
-                        .foregroundStyle(.secondary)
-                }
-            case .otaUpToDate(let candidate):
-                LabeledContent("更新状态") {
-                    Text("已是最新（\(candidate.versionLabel)）")
-                        .foregroundStyle(.secondary)
-                }
-                Button("重新无线安装") {
-                    openURL(candidate.installURL)
-                }
-            case .otaUpdateAvailable(let candidate):
-                LabeledContent("发现新版本", value: candidate.versionLabel)
-                if let notes = candidate.manifest.releaseNotes {
-                    Text(notes)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Button {
-                    openURL(candidate.installURL)
-                } label: {
-                    Label("立即无线安装", systemImage: "arrow.down.app.fill")
-                        .fontWeight(.semibold)
-                }
-            case .updateAvailable(let release):
-                LabeledContent("发现新版本", value: release.versionLabel)
-                Link("前往 Releases 下载未签名 IPA", destination: release.htmlURL)
-            case .failed(let message):
-                Text(message)
+            if model.iosUpdater.isTestBuild {
+                LabeledContent("更新通道", value: "自测版，已停用更新")
+            } else {
+                updateControls
+            }
+        } header: {
+            Text("软件更新")
+        } footer: {
+            if !model.iosUpdater.isTestBuild {
+                Text(model.iosUpdater.isOTAConfigured
+                     ? "私有版会自动检查更新。点击安装后，请在系统弹窗中确认。"
+                     : "公开版检查 GitHub Releases 的 iOS 正式版本，下载后需要自行签名。")
+            }
+        }
+    }
+
+    @ViewBuilder private var updateControls: some View {
+        LabeledContent("更新通道", value: model.iosUpdater.isOTAConfigured ? "私有 OTA 无线安装" : "GitHub Releases")
+        switch model.iosUpdater.phase {
+        case .checking:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("正在检查新版本…")
+                    .foregroundStyle(.secondary)
+            }
+        case .upToDate:
+            LabeledContent("更新状态") {
+                Text("已是最新正式版")
+                    .foregroundStyle(.secondary)
+            }
+        case .otaUpToDate(let candidate):
+            LabeledContent("更新状态") {
+                Text("已是最新（\(candidate.versionLabel)）")
+                    .foregroundStyle(.secondary)
+            }
+            Button("重新无线安装") {
+                openURL(candidate.installURL)
+            }
+        case .otaUpdateAvailable(let candidate):
+            LabeledContent("发现新版本", value: candidate.versionLabel)
+            if let notes = candidate.manifest.releaseNotes {
+                Text(notes)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            case .idle:
-                EmptyView()
             }
-            Button("检查更新") {
-                model.iosUpdater.checkNow()
+            Button {
+                openURL(candidate.installURL)
+            } label: {
+                Label("立即无线安装", systemImage: "arrow.down.app.fill")
+                    .fontWeight(.semibold)
             }
-            .disabled(model.iosUpdater.phase == .checking)
-            if let checkedAt = model.iosUpdater.lastCheckedAt {
-                LabeledContent("上次检查", value: checkedAt.displayDateTime)
-            }
+        case .updateAvailable(let release):
+            LabeledContent("发现新版本", value: release.versionLabel)
+            Link("前往 Releases 下载未签名 IPA", destination: release.htmlURL)
+        case .failed(let message):
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        case .idle:
+            EmptyView()
+        }
+        Button("检查更新") {
+            model.iosUpdater.checkNow()
+        }
+        .disabled(model.iosUpdater.phase == .checking)
+        if let checkedAt = model.iosUpdater.lastCheckedAt {
+            LabeledContent("上次检查", value: checkedAt.displayDateTime)
+        }
 
+        if !model.iosUpdater.usesBundledFeed {
             DisclosureGroup("私有 OTA 清单地址", isExpanded: $showingOTAEditor) {
                 TextField("https://your-host/velune-ota/manifest.plist", text: $otaDraft)
                     .textInputAutocapitalization(.never)
@@ -363,17 +381,9 @@ private struct IOSSoftwareUpdateSection: View {
                     }
                 }
             }
-        } header: {
-            Text("软件更新")
-        } footer: {
-            if model.iosUpdater.isOTAConfigured {
-                Text("已启用 Ad Hoc 私有 OTA 通道。点击「立即无线安装」将唤起系统原生确认弹窗原地覆盖升级，无需连接电脑或重新导入配置。")
-            } else {
-                Text("未配置 OTA 地址时仅检查 GitHub Releases 中的 ios-v* 正式标签；配置自建 HTTPS manifest.plist 后即可支持手机端一键无线覆盖安装。")
+            .onAppear {
+                otaDraft = model.iosUpdater.otaManifestURLString
             }
-        }
-        .onAppear {
-            otaDraft = model.iosUpdater.otaManifestURLString
         }
     }
 }

@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Velune 本地构建与按渠道分发。"""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+sys.dont_write_bytecode = True
+
+from release_checks import ROOT, core_ready, digest, output, require
+import release_github as github
+
+NAS = Path.home() / ".codex/skills/apple-release/scripts/nas.py"
+PROJECT = ROOT / "VelunePrototype.xcodeproj"
+PUBLIC_FEED = f"https://github.com/{github.REPO}/releases/download/macos-appcast/appcast.xml"
+CHANNELS = {"ios": {"test": "模拟器", "private": "Ad Hoc OTA", "public": "未签名 IPA"},
+            "macos": {"test": "本地应用", "private": "私有 Sparkle", "public": "GitHub Sparkle"}}
+
+
+def version_for(platform, payload):
+    table = json.loads(payload)
+    require(set(table) == set(CHANNELS), "版本表必须按平台维护")
+    values = table[platform]
+    require(set(values) == {"version", "build"}, "每个平台只能配置 version 和 build")
+    version, build = values["version"], values["build"]
+    require(isinstance(version, str) and re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version),
+            "需要 X.Y.Z 版本号")
+    require(type(build) is int and build > 0, "需要正整数 Build")
+    return version, str(build)
+
+
+def clean_head(head):
+    require(output("git", "rev-parse", "HEAD") == head and not output("git", "--no-optional-locks", "status", "--porcelain"),
+            "正式分发前请提交修改并保持工作区干净")
+
+
+def command(*args):
+    subprocess.run(args, cwd=ROOT, check=True)
+
+
+def nas(*args):
+    return subprocess.check_output([sys.executable, "-B", NAS, *args], text=True).strip()
+
+
+def local_settings():
+    allowed = {"APPLE_TEAM_ID", "MACOS_SIGNING_IDENTITY", "APPLE_NOTARY_API_KEY_PATH", "APPLE_NOTARY_KEY_ID",
+               "APPLE_NOTARY_ISSUER_ID", "APPLE_NOTARY_KEYCHAIN_PROFILE", "SPARKLE_PUBLIC_ED_KEY",
+               "SPARKLE_KEYCHAIN_ACCOUNT", "APPLE_NOTARY_TIMEOUT_SECONDS", "APPLE_NOTARY_POLL_INTERVAL"}
+    env = os.environ
+    path = Path(env.get("VELUNE_RELEASE_ENV_FILE", "~/.config/velune/release.env")).expanduser()
+    for settings in (path, path.with_name("release-metadata.env")):
+        if not settings.is_file():
+            continue
+        for line in settings.read_text().splitlines():
+            name, _, value = line.strip().removeprefix("export ").partition("=")
+            if name in allowed:
+                env.setdefault(name, value.strip().strip("\"'"))
+    if not env.get("APPLE_TEAM_ID"):
+        team = re.search(r"(?m)^DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})$", Path("Config/Prototype.xcconfig").read_text())
+        require(team, "请配置 APPLE_TEAM_ID")
+        env["APPLE_TEAM_ID"] = team[1]
+    require(re.fullmatch("[A-Z0-9]{10}", env["APPLE_TEAM_ID"]), "团队标识格式无效")
+
+
+def mac_settings():
+    env = os.environ
+    if not env.get("MACOS_SIGNING_IDENTITY"):
+        ids = re.findall(r'"(Developer ID Application:[^"]+)"', output("security", "find-identity", "-v", "-p", "codesigning"))
+        matches = sorted({i for i in ids if i.endswith("(" + env["APPLE_TEAM_ID"] + ")")})
+        require(len(matches) == 1, "请指定有效的 MACOS_SIGNING_IDENTITY")
+        env["MACOS_SIGNING_IDENTITY"] = matches[0]
+    if not env.get("SPARKLE_PUBLIC_ED_KEY"):
+        tool = Path(env["VELUNE_SPM_DIR"]) / "artifacts/sparkle/Sparkle/bin/generate_keys"
+        require(tool.is_file(), "请先运行 macos test 缓存 Sparkle，或配置 SPARKLE_PUBLIC_ED_KEY")
+        env["SPARKLE_PUBLIC_ED_KEY"] = output(tool, "--account", env.get("SPARKLE_KEYCHAIN_ACCOUNT", "dev.velune"), "-p")
+    require(env.get("SPARKLE_PUBLIC_ED_KEY"), "未找到 Sparkle 公钥")
+
+
+def prerequisites(target):
+    if not core_ready(target) or os.getenv("VELUNE_REBUILD_CORE") == "1":
+        command("scripts/build-core-probe.sh", target)
+        require(core_ready(target), "内核构建清单不匹配")
+    else:
+        print("复用已核验内核", target, flush=True)
+    os.environ["VELUNE_REBUILD_CORE"] = "0"
+    geo = ROOT / "artifacts/geo-baseline"
+    names = ["GeoIP.dat", "GeoSite.dat", "Country.mmdb"]
+    if not all((geo / name).is_file() for name in names):
+        command(sys.executable, "scripts/fetch-geo-baseline.py")
+    for name in names:
+        require(digest(geo / name) == (geo / (name + ".sha256")).read_text().split()[0], "Geo 资源校验失败")
+
+
+def test_build(platform):
+    ios = platform == "ios"
+    prerequisites("ios-simulator" if ios else platform)
+    derived = ROOT / ".build/release-tests" / platform
+    signing = ["CODE_SIGNING_ALLOWED=NO"] if ios else [
+        "CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=",
+        "VELUNE_MAC_HOST_ENTITLEMENTS=Config/Velune-macOS-DeveloperID.entitlements",
+    ]
+    command("xcodebuild", "build", "-quiet", "-project", PROJECT, "-scheme", "Velune-iOS" if ios else "Velune-Mac",
+            "-configuration", "Debug", "-destination", "generic/platform=" + ("iOS Simulator" if ios else "macOS"),
+            "-derivedDataPath", derived, "-clonedSourcePackagesDirPath", os.environ["VELUNE_SPM_DIR"],
+            *signing)
+    app = derived / "Build/Products" / ("Debug-iphonesimulator" if ios else "Debug") / "Velune.app"
+    command(sys.executable, "scripts/verify-app-bundle.py", platform, app)
+    if not ios:
+        command("codesign", "--verify", "--strict", "--deep", app)
+    print("本地自测包", app)
+
+
+def build(platform, channel, version, build_number, directory, prefix, feed):
+    env = os.environ
+    if platform == "ios":
+        if channel == "public":
+            env["VELUNE_IOS_OUTPUT"] = str(directory)
+            command("scripts/release-ios-unsigned.sh")
+            asset = directory / "output" / f"Velune-{version}-iOS-arm64-unsigned.ipa"
+            return [asset, asset.with_suffix(".ipa.sha256")]
+        env.update(IOS_OTA_DOWNLOAD_URL_PREFIX=prefix, VELUNE_OTA_MANIFEST_URL=feed)
+        command("scripts/release-ios-ota.sh", "--output-dir", directory)
+        return [directory / f"Velune-{version}-iOS-arm64-adhoc.ipa", directory / "manifest.plist"]
+    mac_settings()
+    env.update(VELUNE_MAC_OUTPUT=str(directory), DOWNLOAD_URL_PREFIX=prefix, VELUNE_MAC_FEED=feed)
+    command("scripts/release-macos.sh")
+    update = directory / "update"
+    dmg = update / f"Velune-{version}-macOS-arm64.dmg"
+    xml = update / "appcast.xml"
+    entry = ET.parse(xml).find("./channel/item")
+    enclosure = entry.find("enclosure")
+    require(entry.findtext(github.SPARKLE + "version") == build_number and
+            entry.findtext(github.SPARKLE + "shortVersionString") == version and
+            enclosure.get("url") == prefix + dmg.name and enclosure.get("length") == str(dmg.stat().st_size)
+            and enclosure.get(github.SPARKLE + "edSignature"), "Sparkle 清单内容不匹配")
+    subprocess.run(["xcrun", "swift", "scripts/verify-sparkle.swift", dmg], check=True,
+                   env={**os.environ, "VELUNE_ARCHIVE_SIGNATURE": enclosure.get(github.SPARKLE + "edSignature")})
+    command("xcrun", "stapler", "validate", dmg)
+    return [dmg, xml]
+
+
+def reserve(root, version, build_number, head):
+    # 共享目录位于 Git common dir，多个 worktree 和两个渠道使用同一个提交约束。
+    root.mkdir(exist_ok=True, parents=True)
+    for path in root.glob("*.json"):
+        saved = json.loads(path.read_text())
+        if version == saved["version"] or build_number == saved["build"]:
+            require(saved == dict(version=version, build=build_number, head=head), "此版本或 Build 已绑定其他发布提交")
+        else:
+            require(int(build_number) > int(saved["build"]) and
+                    tuple(map(int, version.split("."))) > tuple(map(int, saved["version"].split("."))),
+                    "已有更高版本或 Build")
+    path = root / f"{version}-{build_number}.json"
+    if not path.exists():
+        path.write_text(json.dumps(dict(version=version, build=build_number, head=head)))
+
+
+def distribute(platform, channel, version, number, head, records, build_only):
+    clean_head(head)
+    require((version, number) == version_for(platform, output("git", "show", head + ":release/versions.json")),
+            "版本表与提交不符")
+    tag = f"{platform}-v{version}"
+    private = channel == "private"
+    os.environ.update(RELEASE_CHANNEL=channel, RELEASE_PLATFORM=platform, RELEASE_VERSION=version,
+                      RELEASE_BUILD_NUMBER=number, RELEASE_COMMIT=head)
+    if private:
+        require(NAS.is_file(), "请安装 apple-release Skill")
+        print(nas("probe"))
+        prefix = nas("prefix", "velune", platform, version, number)
+        feed = nas("link", "velune", platform, "--feed")
+        require(feed.startswith("https://") and prefix.startswith(feed.rsplit("/", 1)[0] + "/releases/"),
+                "请核对 NAS 更新源")
+    else:
+        prefix = f"https://github.com/{github.REPO}/releases/download/{tag}/"
+        feed = PUBLIC_FEED
+        if not build_only:
+            github.preflight(head, tag)
+    local_settings()
+    directory = ROOT / ".build/distribution" / platform / f"{version}-{number}" / channel
+    require(directory.resolve() == directory, "拒绝分发目录中的符号链接")
+    directory.mkdir(parents=True, exist_ok=True)
+    record = directory / "receipt.json"
+    source = hashlib.sha256(feed.encode()).hexdigest()
+    if platform == "ios":
+        stem = f"Velune-{version}-iOS-arm64"
+        names = ([stem + "-adhoc.ipa", "manifest.plist"] if private else
+                 [f"output/{stem}-unsigned.ipa", f"output/{stem}-unsigned.ipa.sha256"])
+    else:
+        names = [f"update/Velune-{version}-macOS-arm64.dmg", "update/appcast.xml"]
+    if record.is_file():
+        saved = json.loads(record.read_text())
+        require(saved["head"] == head and saved["source"] == source, "产物对应的提交或更新源已变化")
+        require(list(saved["files"]) == names and saved["channel"] == channel, "发布记录附件或渠道不一致")
+        files = [directory / name for name in names]
+        require(all(p.resolve() == p and digest(p) == expected
+                    for p, expected in zip(files, saved["files"].values())), "缓存摘要异常，请核查原始产物")
+    else:
+        prerequisites(platform)
+        started = time.monotonic()
+        files = build(platform, channel, version, number, directory, prefix, feed)
+        clean_head(head)
+        require(files == [directory / name for name in names], "构建输出与白名单不匹配")
+        saved = dict(head=head, platform=platform, channel=channel, version=version, build=number, source=source,
+                     build_seconds=round(time.monotonic() - started, 2),
+                     files={str(f.relative_to(directory)): digest(f) for f in files})
+        record.write_text(json.dumps(saved, indent=2))
+    if private:
+        require(nas("link", "velune", platform, "--feed") == feed, "私有站点发生变化，请重新核对")
+        params = ["velune", platform, version, number, "--asset", files[0], "--feed", files[1]]
+        print(nas("check", *params))
+    print("已校验", directory.relative_to(ROOT), flush=True)
+    if build_only:
+        return
+    clean_head(head)
+    reserve(records / platform, version, number, head)
+    if private:
+        print(nas("publish", *params))
+    else:
+        github.publish(tag, head, files, number)
+    saved["published"] = True
+    record.write_text(json.dumps(saved, indent=2))
+
+
+def main():
+    os.chdir(ROOT)
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", choices=CHANNELS)
+    parser.add_argument("channel", choices=CHANNELS["ios"])
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--plan", action="store_true", help="只读预览，不联网或构建")
+    group.add_argument("--build-only", action="store_true", help="完成打包和验签，不分发。macOS 仍提交 Apple 公证")
+    args = parser.parse_args()
+    platform, channel = args.platform, args.channel
+    head = output("git", "rev-parse", "HEAD")
+    version, number = version_for(platform, Path("release/versions.json").read_text())
+    print(platform, channel, CHANNELS[platform][channel], "自测" if channel == "test" else f"{version} ({number})",
+          head[:12], flush=True)
+    if args.plan:
+        print("只读预览", "有未提交修改" if output("git", "--no-optional-locks", "status", "--porcelain") else "工作区干净")
+        return
+    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+    os.environ.setdefault("VELUNE_SPM_DIR", str(ROOT / ".build/spm-packages"))
+    records = Path(output("git", "rev-parse", "--git-common-dir")) / "velune-releases"
+    records.mkdir(parents=True, exist_ok=True)
+    with (records / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if channel == "test":
+            test_build(platform)
+        else:
+            distribute(platform, channel, version, number, head, records, args.build_only)
+
+
+if __name__ == "__main__":
+    start = time.monotonic()
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"{Path(error.cmd[0]).name} 执行失败，退出码 {error.returncode}。请检查凭据、网络、产物及发布记录。")
+    except (OSError, ValueError, TypeError, KeyError, ET.ParseError) as error:
+        sys.exit(f"操作已停止（{type(error).__name__}），请检查文件、配置和发布锁。")
+    print(f"耗时 {time.monotonic() - start:.1f} 秒")

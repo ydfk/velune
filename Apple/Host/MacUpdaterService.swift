@@ -11,6 +11,7 @@ import Sparkle
     private static let automaticChecksKey = "velune.mac.automaticallyChecksForUpdates"
 
     let isConfigured: Bool
+    private let isPrivate: Bool
     let canCheckForUpdates: Bool
     var automaticallyChecksForUpdates: Bool
 
@@ -21,9 +22,15 @@ import Sparkle
     init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
         let publicKey = (bundle.object(forInfoDictionaryKey: "SUPublicEDKey") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let configured = !publicKey.isEmpty
+        let feed = bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String
+        self.isPrivate = bundle.object(forInfoDictionaryKey: "VelunePrivateUpdates") as? Bool == true
+        #if DEBUG
+        let configured = false
+        #else
+        let configured = feed?.hasPrefix("https://") == true && !publicKey.isEmpty
             && !publicKey.hasPrefix("REPLACE_")
             && !publicKey.hasPrefix("$(")
+        #endif
         self.isConfigured = configured
         self.canCheckForUpdates = configured
 
@@ -35,7 +42,7 @@ import Sparkle
         }
         self.automaticallyChecksForUpdates = initialAutomaticChecks
 
-        #if canImport(Sparkle)
+        #if canImport(Sparkle) && !DEBUG
         if configured {
             let controller = SPUStandardUpdaterController(
                 startingUpdater: true,
@@ -47,14 +54,17 @@ import Sparkle
         } else {
             self.updaterController = nil
         }
+        #elseif canImport(Sparkle)
+        self.updaterController = nil
         #endif
     }
 
     var statusHint: String {
         if isConfigured {
+            if isPrivate { return "通过私有更新站检查更新并校验 Ed25519 签名。" }
             return "通过 GitHub Releases 自动检查并校验 Ed25519 签名。"
         }
-        return "当前构建未注入 Sparkle 公钥（本地开发构建），已禁用自动更新检查。"
+        return "当前构建已停用更新检查。"
     }
 
     func setAutomaticChecks(_ enabled: Bool) {

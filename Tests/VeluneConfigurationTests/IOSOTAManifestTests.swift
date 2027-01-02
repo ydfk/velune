@@ -83,4 +83,18 @@ import Testing
         #expect(installURL.absoluteString.hasPrefix("itms-services://?action=download-manifest&url=https%3A%2F%2F"))
         #expect(installURL.absoluteString.contains("%3Fchannel%3Dstable%26v%3D1"))
     }
+
+    @Test func privateFeedRequiresMatchingProjectVersionAndPort() throws {
+        let base = "https://updates.example.com:18443/demo/ios/"
+        let feed = try IOSOTAManifestParser.parseManifestURL(base + "manifest.plist")
+        let package = base + "releases/0.2.0-80/Velune-0.2.0-iOS-arm64-adhoc.ipa"
+        let parsed = try IOSOTAManifestParser.parse(makePlistXML(packageURL: package))
+        #expect(IOSOTAManifestParser.matchesPrivateFeed(parsed, at: feed))
+        #expect(try IOSOTAManifestParser.installURL(forManifestURL: feed).absoluteString.contains("%3A18443"))
+        for part in ["demo", "18443", "0.2.0-80", "example.com"] {
+            let url = package.replacingOccurrences(of: part, with: part == "18443" ? "443" : "other")
+            let candidate = try IOSOTAManifestParser.parse(makePlistXML(packageURL: url))
+            #expect(!IOSOTAManifestParser.matchesPrivateFeed(candidate, at: feed))
+        }
+    }
 }

@@ -35,7 +35,7 @@ NOTARY_KEYCHAIN_PROFILE="${APPLE_NOTARY_KEYCHAIN_PROFILE:-}"
 NOTARY_POLL_INTERVAL="${APPLE_NOTARY_POLL_INTERVAL:-15}"
 NOTARY_TIMEOUT_SECONDS="${APPLE_NOTARY_TIMEOUT_SECONDS:-2400}"
 SPARKLE_KEYCHAIN_ACCOUNT="${SPARKLE_KEYCHAIN_ACCOUNT:-dev.velune}"
-DOWNLOAD_URL_PREFIX="${DOWNLOAD_URL_PREFIX:-https://github.com/ydfk/velune/releases/download/v${VERSION}/}"
+DOWNLOAD_URL_PREFIX="${DOWNLOAD_URL_PREFIX:-https://github.com/ydfk/velune/releases/download/macos-v${VERSION}/}"
 
 if [[ -z "$TEAM_ID" ]]; then
   echo "缺少环境变量 APPLE_TEAM_ID" >&2
@@ -56,7 +56,7 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
       fi
     done
     if [[ ! -f "$NOTARY_KEY_PATH" ]]; then
-      echo "找不到公证 API 密钥文件: $NOTARY_KEY_PATH" >&2
+      echo "找不到公证 API 密钥文件" >&2
       exit 1
     fi
   fi
@@ -76,7 +76,7 @@ if [[ "$SKIP_APPCAST" -eq 0 && -z "${SPARKLE_PRIVATE_KEY:-}" ]]; then
   fi
 fi
 
-BUILD_DIR="$ROOT/.build/release-macos"
+BUILD_DIR="${VELUNE_MAC_OUTPUT:-$ROOT/.build/release-macos}"
 ARCHIVE_PATH="$BUILD_DIR/Velune-Mac.xcarchive"
 EXPORT_DIR="$BUILD_DIR/export"
 DMG_STAGING="$BUILD_DIR/dmg-staging"
@@ -91,7 +91,11 @@ CORE_WORKER_ENTITLEMENTS="$ROOT/Config/VeluneCoreWorker.entitlements"
 TUN_DAEMON_ENTITLEMENTS="$ROOT/Config/VeluneTunDaemon.entitlements"
 EXPECTED_FEED_URL="https://github.com/ydfk/velune/releases/download/macos-appcast/appcast.xml"
 
-rm -rf "$BUILD_DIR"
+if [[ "${RELEASE_CHANNEL:-public}" == private ]]; then
+  EXPECTED_FEED_URL="${VELUNE_MAC_FEED:?缺少私有更新源}"
+fi
+[[ "$BUILD_DIR" == "$ROOT/.build/"* && "$BUILD_DIR" != *"/../"* ]] || exit 2
+rm -rf "$ARCHIVE_PATH" "$EXPORT_DIR" "$DMG_STAGING" "$UPDATE_DIR"
 mkdir -p "$EXPORT_DIR" "$DMG_STAGING" "$UPDATE_DIR" "$SPM_DIR"
 
 # 确保 macOS Go 内核动态库存在
@@ -108,6 +112,7 @@ xcodebuild archive \
   -destination 'generic/platform=macOS' \
   -clonedSourcePackagesDirPath "$SPM_DIR" \
   -archivePath "$ARCHIVE_PATH" \
+  -derivedDataPath "$ROOT/.build/release-cache/macos-${RELEASE_CHANNEL:-public}" \
   CODE_SIGNING_ALLOWED=NO \
   MARKETING_VERSION="$VERSION" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
@@ -132,17 +137,27 @@ fi
 
 echo "==> 校验 Info.plist 版本与 Sparkle 配置"
 INFO_PLIST="$EXPORT_APP/Contents/Info.plist"
-python3 - "$INFO_PLIST" "$VERSION" "$BUILD_NUMBER" "$EXPECTED_FEED_URL" <<'PY'
+EXPECTED_FEED_URL="$EXPECTED_FEED_URL" python3 - "$INFO_PLIST" "$VERSION" "$BUILD_NUMBER" <<'PY'
 import plistlib
 import sys
 from pathlib import Path
 
-plist_path, expected_ver, expected_build, expected_feed = sys.argv[1:]
+import os
+plist_path, expected_ver, expected_build = sys.argv[1:]
+expected_feed = os.environ["EXPECTED_FEED_URL"]
 with Path(plist_path).open("rb") as f:
     info = plistlib.load(f)
 
 actual_ver = str(info.get("CFBundleShortVersionString", ""))
 actual_build = str(info.get("CFBundleVersion", ""))
+if os.environ.get("RELEASE_CHANNEL") == "private":
+    info["SUFeedURL"] = expected_feed
+    info["VelunePrivateUpdates"] = True
+elif info.get("VelunePrivateUpdates"):
+    raise SystemExit("公开构建包含私有更新配置")
+if os.environ.get("SPARKLE_PUBLIC_ED_KEY"):
+    info["SUPublicEDKey"] = os.environ["SPARKLE_PUBLIC_ED_KEY"]
+Path(plist_path).write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
 actual_feed = str(info.get("SUFeedURL", ""))
 public_key = str(info.get("SUPublicEDKey", "")).strip()
 
@@ -151,7 +166,7 @@ if actual_ver != expected_ver:
 if actual_build != expected_build:
     raise SystemExit(f"CFBundleVersion 不匹配: 期望 {expected_build}，实际 {actual_build}")
 if actual_feed != expected_feed:
-    raise SystemExit(f"SUFeedURL 不匹配: 期望 {expected_feed}，实际 {actual_feed}")
+    raise SystemExit("SUFeedURL 不匹配")
 if not public_key or public_key.startswith("REPLACE_") or public_key.startswith("$("):
     raise SystemExit("SUPublicEDKey 未正确注入，请设置 SPARKLE_PUBLIC_ED_KEY")
 print(f"Info.plist 校验通过: version={actual_ver}, build={actual_build}")
@@ -365,8 +380,9 @@ if [[ "$SKIP_APPCAST" -eq 0 ]]; then
     exit 1
   fi
 
+  generate_feed() {
   if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
-    # CI 或显式传入场景：仅通过 stdin 传入私钥，绝不写入明文文件或输出到日志
+    # 显式传入场景：仅通过 stdin 传入私钥，绝不写入明文文件或输出到日志
     printf '%s' "$SPARKLE_PRIVATE_KEY" | "$GENERATE_APPCAST" \
       --ed-key-file - \
       --maximum-versions 1 \
@@ -374,7 +390,7 @@ if [[ "$SKIP_APPCAST" -eq 0 ]]; then
       "$UPDATE_DIR"
   else
     # 本地发版场景：直接读取本机登录钥匙串中的 Sparkle Ed25519 私钥，无需明文落盘
-    echo "    使用本机钥匙串中的 Sparkle 私钥 (account=${SPARKLE_KEYCHAIN_ACCOUNT})"
+    echo "    使用本机钥匙串中的 Sparkle 私钥"
     "$GENERATE_APPCAST" \
       --account "$SPARKLE_KEYCHAIN_ACCOUNT" \
       --maximum-versions 1 \
@@ -382,6 +398,12 @@ if [[ "$SKIP_APPCAST" -eq 0 ]]; then
       "$UPDATE_DIR"
   fi
 
+  }
+  # 私有地址可能包含在工具的诊断信息中。
+  if ! generate_feed >/dev/null 2>&1; then
+    echo "Sparkle 清单生成失败，请核对公钥与签名权限" >&2
+    exit 1
+  fi
   APPCAST_PATH="$UPDATE_DIR/appcast.xml"
   if [[ ! -s "$APPCAST_PATH" ]]; then
     echo "appcast.xml 未生成或为空" >&2

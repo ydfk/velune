@@ -37,7 +37,7 @@
 - **完整的订阅与规则生态**：支持 HTTPS 订阅链接、二维码扫描/导入、本地 YAML 文件与主流节点 URI 转换（SS / VLESS / Trojan / VMess / Hysteria2 / TUIC v5 / AnyTLS），编译期预处理外部规则集（YAML / text / MRS）与 Geo 数据库。
 - **活跃连接、日志与诊断**：支持实时活跃连接检索与单条断开、脱敏诊断报告导出，以及 iOS 扩展生命周期与内存黑匣子记录。
 - **加密备份与 iCloud 同步**：支持 `.velunebackup` 加密备份导出恢复与基于 CloudKit 的跨设备资料同步（同步资料不直接改动其他设备的连接状态）。
-- **独立双端发版与更新检查**：macOS 通过 Sparkle 2（Ed25519 验签）自动检查 `macos-appcast` 滚动更新；iOS 内置检查 GitHub Releases 中的 `ios-v*` 正式标签并提示下载新版未签名 IPA。
+- **独立双端发版与更新检查**：macOS 通过 Sparkle 2（Ed25519 验签）自动检查 `macos-appcast` 滚动更新；iOS 公开版检查 `ios-v*` 正式标签，私有版通过 Ad Hoc OTA 更新。两端都支持独立私有源。
 
 ## 环境要求
 
@@ -95,45 +95,22 @@ xcodebuild -project VelunePrototype.xcodeproj -scheme Velune-iOS -configuration 
 
 ## 发版与重签名
 
-macOS 与 iOS 使用独立标签触发 GitHub Actions，版本节奏与产物完全隔离：
+在开发 Mac 上运行 `./scripts/release <ios|macos> <test|private|public>`。每次只执行一个平台和渠道。先用 `--plan` 查看版本和目标。
 
-| 平台 | 标签格式 | 工作流 | 产物 |
-| --- | --- | --- | --- |
-| macOS | `macos-v*.*.*` | [`.github/workflows/release-macos.yml`](.github/workflows/release-macos.yml) | `.dmg` + Ed25519 签名的 `appcast.xml` |
-| iOS | `ios-v*.*.*` | [`.github/workflows/release-ios.yml`](.github/workflows/release-ios.yml) | 未签名 `.ipa` + `.sha256`（无需 Secret） |
-
-```bash
-# 发布 macOS 版本
-git tag macos-v0.1.0 && git push origin macos-v0.1.0
-
-# 发布 iOS 未签名 IPA
-git tag ios-v0.1.0 && git push origin ios-v0.1.0
-```
-
-云端已配置 [`.github/workflows/release-retry.yml`](.github/workflows/release-retry.yml)，在 macOS arm64 Runner 排队超时取消时自动错峰重跑（最多 3 次）。
-
-### 本地一键打包与发布
-
-云端拥堵或需要快速出包时，可直接在 Apple Silicon Mac 上通过 [`Makefile`](Makefile) 与 [`scripts/publish-local-release.sh`](scripts/publish-local-release.sh) 一键打包并发布到 GitHub Release（自动取最新标签、源码未变时复用 Go 静态库、自动探测证书与读取本机钥匙串中的 Sparkle 私钥）：
+| 渠道 | iOS | macOS |
+| --- | --- | --- |
+| `test` | 模拟器 Debug 应用 | 本地签名的 Debug 应用 |
+| `private` | Ad Hoc IPA、安装页和 OTA 清单 | 已公证 DMG 和私有 Sparkle 源 |
+| `public` | GitHub 未签名 IPA 和 SHA-256 | GitHub 已公证 DMG 和公开 Sparkle 源 |
 
 ```bash
-# 仅本地手动打包（不上传 GitHub Release）
-make release-ios ARGS="--dry-run"                    # 仅打 iOS 未签名 IPA（零配置）
-make release-mac ARGS="--skip-notarize --dry-run"    # 仅打 macOS DMG + appcast.xml（跳过公证）
-make release-dry                                     # 一次试打双端
-
-# 本地打包并直推 GitHub Release
-make release                                         # 一键发布 macOS + iOS 双端（沿用最新 tag）
-make release-bump                                    # 双端在最新 tag 上自动 +1 并推送 tag 后发布
-make release-mac                                     # 仅发布 macOS（正式版同步更新 macos-appcast）
-make release-mac-bump                                # macOS 自动 +1 打 tag 并发布
-make release-ios                                     # 仅发布 iOS 未签名 IPA（零密钥依赖）
-make release-ios-bump                                # iOS 自动 +1 打 tag 并发布
-make release V=0.1.2                                 # 指定版本号发布双端
-make release BUMP=minor                              # 按 minor 递增版本号发布双端
+./scripts/release ios test
+./scripts/release macos test
+./scripts/release ios private --plan
+./scripts/release macos public --plan
 ```
 
-macOS 公证配置（`~/.config/velune/release.env`）、钥匙串权限与底层脚本参数详见 → [本地编译、打包与发版指南](docs/LOCAL_BUILD_AND_RELEASE.md)
+同平台私有和公开版本共用 [版本表](release/versions.json) 与提交。分发前检查 [本地发布指南](docs/LOCAL_BUILD_AND_RELEASE.md) 中的签名、站点、GitHub 和回退条件。去掉 `--plan` 会执行相应分发。
 
 ### iOS 未签名 IPA 重签名
 
@@ -145,7 +122,7 @@ macOS 公证配置（`~/.config/velune/release.env`）、钥匙串权限与底�
   --identity "Apple Development: Your Name (TEAMID)"
 ```
 
-→ [GitHub Actions 发版与自动更新配置](docs/GITHUB_ACTIONS_RELEASE.md) · [iOS IPA 重签名与安装](docs/IOS_IPA_SIGNING.md)
+→ [iOS IPA 重签名与安装](docs/IOS_IPA_SIGNING.md)
 
 ## 本地验证
 
@@ -184,7 +161,6 @@ python3 scripts/generate-prototype-project.py
 - [使用指南](docs/USER_GUIDE.md)
 - [开发与验证说明](docs/DEVELOPMENT.md)
 - [宿主与隧道架构](docs/HOST_AND_TUNNEL.md)
-- [GitHub Actions 双端发版](docs/GITHUB_ACTIONS_RELEASE.md)
 - [iOS 未签名 IPA 重签名指南](docs/IOS_IPA_SIGNING.md)
 - [项目范围与阶段计划](VELUNE_PLAN.md)
 

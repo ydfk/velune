@@ -2,7 +2,7 @@
 import Foundation
 import Observation
 
-/// iOS 新版本检查服务：
+/// 私有构建固定使用签名包内的清单，断网或配置错误时不切换到公开源。
 /// - 若已配置私有 HTTPS OTA `manifest.plist` 地址，优先解析 Apple OTA 清单并支持 `itms-services://` 一键无线覆盖安装。
 /// - 未配置 OTA 地址时回退查询 GitHub Releases 中的 `ios-v*` 正式标签，隔离 `macos-v*` 与 `macos-appcast`。
 @MainActor @Observable final class IOSReleaseUpdateService {
@@ -16,9 +16,16 @@ import Observation
         case failed(String)
     }
 
-    private static let lastCheckKey = "velune.ios.update.lastCheck"
-    private static let dismissedTagKey = "velune.ios.update.dismissedTag"
-    private static let otaManifestURLKey = "velune.ios.update.otaManifestURL"
+    let usesBundledFeed: Bool
+    #if DEBUG
+    let isTestBuild = true
+    #else
+    let isTestBuild = false
+    #endif
+    private let defaults: UserDefaults
+    private let lastCheckKey: String
+    private let dismissedTagKey: String
+    private static let otaManifestURLKey = "velune.ios.update.public.otaManifestURL"
     private static let throttleInterval: TimeInterval = 6 * 3600
     private static let releasesEndpoint = URL(string: "https://api.github.com/repos/ydfk/velune/releases?per_page=20")!
 
@@ -31,12 +38,20 @@ import Observation
 
     @ObservationIgnored private var activeTask: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard) {
-        if let ts = defaults.object(forKey: Self.lastCheckKey) as? TimeInterval, ts > 0 {
+    init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
+        let embedded = bundle.object(forInfoDictionaryKey: "VeluneOTAManifestURL") as? String
+        let prefix = embedded == nil ? "velune.ios.update.public" : "velune.ios.update.private"
+        let checkKey = prefix + ".lastCheck"
+        let dismissKey = prefix + ".dismissedTag"
+        self.defaults = defaults
+        self.lastCheckKey = checkKey
+        self.dismissedTagKey = dismissKey
+        self.usesBundledFeed = embedded != nil
+        self.otaManifestURLString = embedded ?? defaults.string(forKey: Self.otaManifestURLKey) ?? ""
+        self.dismissedTag = defaults.string(forKey: dismissKey)
+        if let ts = defaults.object(forKey: checkKey) as? TimeInterval, ts > 0 {
             self.lastCheckedAt = Date(timeIntervalSince1970: ts)
         }
-        self.dismissedTag = defaults.string(forKey: Self.dismissedTagKey)
-        self.otaManifestURLString = defaults.string(forKey: Self.otaManifestURLKey) ?? ""
     }
 
     var isOTAConfigured: Bool {
@@ -55,29 +70,29 @@ import Observation
         let key = availableOTAUpdate?.identityKey ?? availableRelease?.tagName
         guard let key else { return }
         dismissedTag = key
-        UserDefaults.standard.set(key, forKey: Self.dismissedTagKey)
+        defaults.set(key, forKey: dismissedTagKey)
     }
 
     /// 保存或清空私有 OTA `manifest.plist` HTTPS 地址；返回错误信息（nil 表示成功）。
     @discardableResult
     func updateOTAManifestURL(_ raw: String) -> String? {
+        guard !usesBundledFeed else { return "私有版使用随应用提供的更新源。" }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            otaManifestURLString = ""
-            availableOTAUpdate = nil
-            availableRelease = nil
-            phase = .idle
-            UserDefaults.standard.removeObject(forKey: Self.otaManifestURLKey)
-            return nil
-        }
-        guard let validated = try? IOSOTAManifestParser.parseManifestURL(trimmed) else {
+        if !trimmed.isEmpty, (try? IOSOTAManifestParser.parseManifestURL(trimmed)) == nil {
             return "请输入有效的 HTTPS manifest.plist 地址。"
         }
-        otaManifestURLString = validated.absoluteString
+        guard trimmed != otaManifestURLString else { return nil }
+        activeTask?.cancel()
+        activeTask = nil
+        otaManifestURLString = trimmed
         availableOTAUpdate = nil
         availableRelease = nil
+        lastCheckedAt = nil
+        dismissedTag = nil
         phase = .idle
-        UserDefaults.standard.set(validated.absoluteString, forKey: Self.otaManifestURLKey)
+        defaults.removeObject(forKey: lastCheckKey)
+        defaults.removeObject(forKey: dismissedTagKey)
+        defaults.set(trimmed.isEmpty ? nil : trimmed, forKey: Self.otaManifestURLKey)
         return nil
     }
 
@@ -93,14 +108,18 @@ import Observation
     }
 
     private func startCheck(silentOnError: Bool) {
-        guard activeTask == nil else { return }
+        guard !isTestBuild, activeTask == nil else { return }
         phase = .checking
         let currentVersion = AppVersionInfo.shortVersion()
         let currentBuild = AppVersionInfo.buildNumber()
         let configuredOTAURL = try? IOSOTAManifestParser.parseManifestURL(otaManifestURLString)
 
+        if usesBundledFeed && configuredOTAURL == nil {
+            phase = .failed("私有更新源配置无效。")
+            return
+        }
         activeTask = Task { [weak self] in
-            defer { self?.activeTask = nil }
+            defer { if !Task.isCancelled { self?.activeTask = nil } }
             if let manifestURL = configuredOTAURL {
                 await self?.checkOTAManifest(
                     manifestURL,
@@ -128,7 +147,10 @@ import Observation
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         request.setValue("Velune-iOS/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request, delegate: OTARequestDelegate())
+            guard !Task.isCancelled, response.url == manifestURL, data.count <= 1_048_576 else {
+                throw URLError(.badServerResponse)
+            }
             guard let http = response as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
             }
@@ -136,10 +158,13 @@ import Observation
                 throw NSError(domain: "dev.velune.updater", code: http.statusCode)
             }
             let manifest = try IOSOTAManifestParser.parse(data)
+            if usesBundledFeed && !IOSOTAManifestParser.matchesPrivateFeed(manifest, at: manifestURL) {
+                throw IOSOTAManifestError.invalidFormat
+            }
             let installURL = try IOSOTAManifestParser.installURL(forManifestURL: manifestURL)
             let candidate = IOSOTAUpdateCandidate(manifest: manifest, manifestURL: manifestURL, installURL: installURL)
             let now = Date()
-            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: Self.lastCheckKey)
+            defaults.set(now.timeIntervalSince1970, forKey: lastCheckKey)
             self.lastCheckedAt = now
             self.availableRelease = nil
             if IOSOTAManifestParser.isNewer(manifest, currentVersion: currentVersion, currentBuild: currentBuild) {
@@ -147,9 +172,14 @@ import Observation
                 self.phase = .otaUpdateAvailable(candidate)
             } else {
                 self.availableOTAUpdate = nil
-                self.phase = .otaUpToDate(candidate)
+                if manifest.version == currentVersion, let build = manifest.buildNumber, build == Int(currentBuild) {
+                    self.phase = .otaUpToDate(candidate)
+                } else {
+                    self.phase = .upToDate
+                }
             }
         } catch let error as IOSOTAManifestError {
+            guard !Task.isCancelled else { return }
             if silentOnError {
                 self.phase = .idle
             } else {
@@ -165,6 +195,7 @@ import Observation
                 self.phase = .failed(message)
             }
         } catch {
+            guard !Task.isCancelled else { return }
             if silentOnError {
                 self.phase = .idle
             } else {
@@ -186,12 +217,13 @@ import Observation
             guard http.statusCode == 200 else {
                 throw NSError(domain: "dev.velune.updater", code: http.statusCode)
             }
+            guard !Task.isCancelled else { return }
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let releases = try decoder.decode([GitHubReleaseSummary].self, from: data)
             let evaluation = ReleaseUpdateEvaluator.latestIOSRelease(from: releases, currentVersion: currentVersion)
             let now = Date()
-            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: Self.lastCheckKey)
+            defaults.set(now.timeIntervalSince1970, forKey: lastCheckKey)
             self.lastCheckedAt = now
             self.availableOTAUpdate = nil
             if evaluation.hasUpdate, let latest = evaluation.latest {
@@ -202,12 +234,22 @@ import Observation
                 self.phase = .upToDate
             }
         } catch {
+            guard !Task.isCancelled else { return }
             if silentOnError {
                 self.phase = .idle
             } else {
                 self.phase = .failed("暂时无法检查更新，请稍后重试。")
             }
         }
+    }
+}
+
+private final class OTARequestDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
 #endif
