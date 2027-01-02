@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 sys.dont_write_bytecode = True
 
 from release_checks import ROOT, core_ready, digest, output, require
+from release_bump import bump
 import release_github as github
 
 NAS = Path.home() / ".codex/skills/apple-release/scripts/nas.py"
@@ -196,7 +197,9 @@ def distribute(platform, channel, version, number, head, records, build_only):
         names = [f"update/Velune-{version}-macOS-arm64.dmg", "update/appcast.xml"]
     if record.is_file():
         saved = json.loads(record.read_text())
-        require(saved["head"] == head and saved["source"] == source, "产物对应的提交或更新源已变化")
+        require(saved["head"] == head,
+                f"此版本的产物已绑定其他提交。发布新代码请用 ./scripts/release {platform} {channel} --bump")
+        require(saved["source"] == source, "产物对应的更新源已变化，请核对渠道配置和原始产物")
         require(list(saved["files"]) == names and saved["channel"] == channel, "发布记录附件或渠道不一致")
         files = [directory / name for name in names]
         require(all(p.resolve() == p and digest(p) == expected
@@ -228,21 +231,32 @@ def distribute(platform, channel, version, number, head, records, build_only):
     record.write_text(json.dumps(saved, indent=2))
 
 
+def print_target(platform, channel, version, number, head):
+    label = "自测" if channel == "test" else f"{version} ({number})"
+    print(platform, channel, CHANNELS[platform][channel], label, head[:12], flush=True)
+
+
 def main():
     os.chdir(ROOT)
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("platform", choices=CHANNELS)
     parser.add_argument("channel", choices=CHANNELS["ios"])
+    parser.add_argument("--bump", action="store_true", help="新一轮分发前递增补丁号和 Build，提交并推送版本表")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--plan", action="store_true", help="只读预览，不联网或构建")
     group.add_argument("--build-only", action="store_true", help="完成打包和验签，不分发。macOS 仍提交 Apple 公证")
     args = parser.parse_args()
     platform, channel = args.platform, args.channel
+    if args.bump and (channel == "test" or args.build_only):
+        parser.error("--bump 仅限 private 或 public 分发，不能与 --build-only 同用")
     head = output("git", "rev-parse", "HEAD")
-    version, number = version_for(platform, Path("release/versions.json").read_text())
-    print(platform, channel, CHANNELS[platform][channel], "自测" if channel == "test" else f"{version} ({number})",
-          head[:12], flush=True)
+    payload = output("git", "show", f"{head}:release/versions.json") if args.bump else Path("release/versions.json").read_text()
+    version, number = version_for(platform, payload)
+    if args.bump and args.plan:
+        version, number, _ = bump(platform, head, version, number, plan=True)
+    if args.plan or not args.bump:
+        print_target(platform, channel, version, number, head)
     if args.plan:
         print("只读预览", "有未提交修改" if output("git", "--no-optional-locks", "status", "--porcelain") else "工作区干净")
         return
@@ -252,6 +266,10 @@ def main():
     records.mkdir(parents=True, exist_ok=True)
     with (records / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.bump:
+            require(not list(Path(".github/workflows").glob("*.y*ml")), "检测到工作流，请先排查并发发布")
+            version, number, head = bump(platform, head, version, number)
+            print_target(platform, channel, version, number, head)
         if channel == "test":
             test_build(platform)
         else:

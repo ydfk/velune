@@ -25,7 +25,7 @@ class LocalReleaseTests(unittest.TestCase):
         self.root = Path(temp.name).resolve()
         (self.root / "scripts").mkdir()
         (self.root / "release").mkdir()
-        for filename in ("release", "release_github.py", "release_checks.py"):
+        for filename in ("release", "release_github.py", "release_checks.py", "release_bump.py"):
             shutil.copy2(HERE / filename, self.root / "scripts")
         (self.root / "release/versions.json").write_text(json.dumps({
             "ios": {"version": "1.2.3", "build": 50}, "macos": {"version": "2.3.4", "build": 80}}))
@@ -51,6 +51,41 @@ class LocalReleaseTests(unittest.TestCase):
             run = subprocess.run([self.entry, "ios", channel], cwd=self.root, text=True, capture_output=True)
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("干净", run.stderr)
+
+    def test_bump_plan_and_guards(self):
+        for platform, target in (("ios", "1.2.4 (51)"), ("macos", "2.3.5 (81)")):
+            for channel in ("private", "public"):
+                preview = subprocess.check_output([self.entry, platform, channel, "--bump", "--plan"],
+                                                  cwd=self.root, text=True)
+                self.assertIn(target, preview)
+            for args in (["test"], ["private", "--build-only"]):
+                result = subprocess.run([self.entry, platform, *args, "--bump"], cwd=self.root, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+        self.assertFalse((self.root / ".git/velune-releases").exists())
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_bump_before_distribution(self):
+        original = Path.cwd()
+        self.addCleanup(os.chdir, original)
+        os.chdir(self.root)
+        with tempfile.TemporaryDirectory() as remote:
+            self.git("init", "--bare", "-q", remote)
+            self.git("remote", "add", "origin", remote)
+            self.git("push", "-qu", "origin", "HEAD")
+            main = release["main"]
+            with patch("release_checks.ROOT", self.root), patch.dict(main.__globals__, {"ROOT": self.root}), \
+                 patch.dict(os.environ, GIT_AUTHOR_NAME="Test", GIT_COMMITTER_NAME="Test",
+                            GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid",
+                            GIT_CONFIG_GLOBAL=os.devnull), patch("os.umask"):
+                for platform, version, build in [("ios", "1.2.4", "51"), ("macos", "2.3.5", "81")]:
+                    with patch.dict(main.__globals__, distribute=unittest.mock.Mock()) as scope:
+                        for channel, options in [("private", ["--bump"]), ("public", [])]:
+                            with patch.object(sys, "argv", ["release", platform, channel, *options]):
+                                main()
+                            head = self.git("rev-parse", "@{upstream}")
+                            self.assertEqual(scope["distribute"].call_args.args[:5],
+                                             (platform, channel, version, build, head))
+                        self.assertEqual(scope["distribute"].call_args_list[0].args[4], head)
 
     def test_version_lock(self):
         fn = release["reserve"]

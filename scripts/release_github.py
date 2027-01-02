@@ -32,7 +32,7 @@ def preflight(head, tag):
     require(not repo["private"] and repo["permissions"]["push"], "需要公开仓库写权限")
     branch = repo["default_branch"]
     current = output("git", "ls-remote", "origin", f"refs/heads/{branch}").split()[0]
-    require(current == head, "请先将已审核的发布提交同步至 GitHub 默认分支，脚本不推送分支")
+    require(current == head, "请先将已审核的发布提交同步至 GitHub 默认分支")
     require(not list(Path(".github/workflows").glob("*.y*ml")), "检测到工作流，请先排查并发发布")
     require(ref_commit(tag) in (None, head), "远端标签已指向其他提交")
     platform, version = tag.split("-v")
