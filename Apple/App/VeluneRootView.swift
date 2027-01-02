@@ -243,18 +243,26 @@ struct VeluneSettingsView: View {
 
 extension View {
     /// 统一 iOS 顶层页面为单行醒目大号左对齐标题，与右侧工具按钮同行，保留原生返回按钮标题。
-    func veluneTopBarTitle(_ title: String) -> some View {
+    func veluneTopBarTitle(_ title: String, badge: String? = nil) -> some View {
         #if os(iOS)
         self
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Text(title)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .fixedSize()
-                        .accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(title)
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .accessibilityAddTraits(.isHeader)
+                        if let badge, !badge.isEmpty {
+                            Text(badge)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("overview-app-version")
+                        }
+                    }
+                    .fixedSize()
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .principal) {

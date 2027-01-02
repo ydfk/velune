@@ -3,6 +3,9 @@ import SwiftUI
 struct VeluneOverviewView: View {
     @Bindable var model: VeluneAppModel
     @Environment(\.scenePhase) private var phase
+    #if os(iOS)
+    @Environment(\.openURL) private var openURL
+    #endif
     @State private var sample: ActivitySample?
     @State private var readFailed = false
     @State private var copiedDiagnostics = false
@@ -25,6 +28,7 @@ struct VeluneOverviewView: View {
             ScrollView {
                 if firstRun {
                     VStack(spacing: 18) {
+                        iosUpdateBanner
                         ContentUnavailableView {
                             Label("欢迎使用微澜", systemImage: "water.waves")
                         } description: {
@@ -43,6 +47,8 @@ struct VeluneOverviewView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         TidePanel(model: model)
+
+                        iosUpdateBanner
 
                         recoveryBanner
 
@@ -63,64 +69,6 @@ struct VeluneOverviewView: View {
                                 .padding(.horizontal, 4)
                         }
                         RunningLibraryNotice(state: model.runningLibraryState)
-
-                        if model.iosUpdater.shouldShowOverviewBanner, let ota = model.iosUpdater.availableOTAUpdate {
-                            HStack(spacing: 10) {
-                                Image(systemName: "arrow.down.app.fill")
-                                    .foregroundStyle(Color("VeluneAccent"))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("发现 iOS 新版本 \(ota.versionLabel)")
-                                        .font(.subheadline.weight(.medium))
-                                    Text(ota.manifest.releaseNotes ?? "轻点安装唤起系统无线覆盖升级。")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
-                                }
-                                Spacer(minLength: 4)
-                                Link("安装", destination: ota.installURL)
-                                    .font(.subheadline.weight(.semibold))
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(Color("VeluneAccent"))
-                                Button {
-                                    model.iosUpdater.dismissBanner()
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("忽略本次更新提示")
-                            }
-                            .padding(.vertical, 12)
-                            .panelStyle()
-                        } else if model.iosUpdater.shouldShowOverviewBanner, let release = model.iosUpdater.availableRelease {
-                            HStack(spacing: 10) {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .foregroundStyle(Color("VeluneAccent"))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("发现 iOS 新版本 \(release.versionLabel)")
-                                        .font(.subheadline.weight(.medium))
-                                    Text("前往 GitHub Releases 下载未签名 IPA。")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 4)
-                                Link("查看", destination: release.htmlURL)
-                                    .font(.subheadline.weight(.semibold))
-                                    .buttonStyle(.bordered)
-                                Button {
-                                    model.iosUpdater.dismissBanner()
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("忽略本次更新提示")
-                            }
-                            .padding(.vertical, 12)
-                            .panelStyle()
-                        }
                     }
                     .frame(maxWidth: 960)
                     .padding(.horizontal, wide ? 24 : 16)
@@ -130,7 +78,7 @@ struct VeluneOverviewView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
         }
-        .veluneTopBarTitle("微澜")
+        .veluneTopBarTitle("微澜", badge: AppVersionInfo.displayVersion)
         .toolbar {
             if !firstRun {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -166,6 +114,73 @@ struct VeluneOverviewView: View {
         }
         #endif
     }
+
+    #if os(iOS)
+    @ViewBuilder
+    private var iosUpdateBanner: some View {
+        if model.iosUpdater.shouldShowOverviewBanner, let ota = model.iosUpdater.availableOTAUpdate {
+            updateBannerCard(
+                symbol: "arrow.down.app.fill",
+                title: "发现新版本 \(ota.versionLabel)",
+                subtitle: ota.manifest.releaseNotes ?? "轻点安装唤起系统无线覆盖升级。",
+                actionTitle: "安装",
+                action: { openURL(ota.installURL) }
+            )
+        } else if model.iosUpdater.shouldShowOverviewBanner, let release = model.iosUpdater.availableRelease {
+            updateBannerCard(
+                symbol: "arrow.down.circle.fill",
+                title: "发现新版本 \(release.versionLabel)",
+                subtitle: "前往 GitHub Releases 查看并下载最新版本。",
+                actionTitle: "查看",
+                action: { openURL(release.htmlURL) }
+            )
+        }
+    }
+
+    private func updateBannerCard(
+        symbol: String,
+        title: String,
+        subtitle: String,
+        actionTitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(Color("VeluneAccent"))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Button(actionTitle, action: action)
+                .buttonStyle(.borderedProminent)
+                .tint(Color("VeluneAccent"))
+                .controlSize(.small)
+            Button {
+                model.iosUpdater.dismissBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("忽略本次更新提示")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(.background, in: .rect(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.primary.opacity(0.07))
+                .allowsHitTesting(false)
+        }
+    }
+    #endif
 
     @ViewBuilder
     private var recoveryBanner: some View {

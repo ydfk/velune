@@ -45,4 +45,17 @@ struct SemanticVersionTests {
         #expect(ahead.latest?.tagName == "ios-v0.2.1")
         #expect(ahead.hasUpdate == false)
     }
+
+    @Test func evaluatorFindsLatestIOSReleaseBeyondTwentyMacReleases() {
+        let baseURL = URL(string: "https://github.com/ydfk/velune/releases")!
+        var releases = (1...25).map { index in
+            GitHubReleaseSummary(tagName: "macos-v1.0.\(index)", name: "Mac 1.0.\(index)", htmlURL: baseURL)
+        }
+        releases.append(GitHubReleaseSummary(tagName: "ios-v0.2.0", name: "iOS 0.2.0", htmlURL: baseURL))
+        releases.append(GitHubReleaseSummary(tagName: "ios-v0.2.3", name: "iOS 0.2.3", htmlURL: baseURL))
+
+        let result = ReleaseUpdateEvaluator.latestIOSRelease(from: releases, currentVersion: "0.2.1")
+        #expect(result.latest?.tagName == "ios-v0.2.3")
+        #expect(result.hasUpdate == true)
+    }
 }

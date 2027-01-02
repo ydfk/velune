@@ -26,8 +26,8 @@ import Observation
     private let lastCheckKey: String
     private let dismissedTagKey: String
     private static let otaManifestURLKey = "velune.ios.update.public.otaManifestURL"
-    private static let throttleInterval: TimeInterval = 6 * 3600
-    private static let releasesEndpoint = URL(string: "https://api.github.com/repos/ydfk/velune/releases?per_page=20")!
+    private static let throttleInterval: TimeInterval = 15 * 60
+    private static let releasesEndpoint = URL(string: "https://api.github.com/repos/ydfk/velune/releases?per_page=50")!
 
     private(set) var phase: Phase = .idle
     private(set) var availableRelease: GitHubReleaseSummary?
@@ -37,9 +37,12 @@ import Observation
     private(set) var otaManifestURLString: String
 
     @ObservationIgnored private var activeTask: Task<Void, Never>?
+    @ObservationIgnored private var hasCompletedCheckInSession = false
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
-        let embedded = bundle.object(forInfoDictionaryKey: "VeluneOTAManifestURL") as? String
+        let rawEmbedded = (bundle.object(forInfoDictionaryKey: "VeluneOTAManifestURL") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let embedded = (rawEmbedded?.isEmpty == false) ? rawEmbedded : nil
         let prefix = embedded == nil ? "velune.ios.update.public" : "velune.ios.update.private"
         let checkKey = prefix + ".lastCheck"
         let dismissKey = prefix + ".dismissedTag"
@@ -97,13 +100,15 @@ import Observation
     }
 
     func checkIfDue() {
-        if let lastCheckedAt, Date().timeIntervalSince(lastCheckedAt) < Self.throttleInterval {
+        if hasCompletedCheckInSession, let lastCheckedAt, Date().timeIntervalSince(lastCheckedAt) < Self.throttleInterval {
             return
         }
         startCheck(silentOnError: true)
     }
 
     func checkNow() {
+        dismissedTag = nil
+        defaults.removeObject(forKey: dismissedTagKey)
         startCheck(silentOnError: false)
     }
 
@@ -166,6 +171,7 @@ import Observation
             let now = Date()
             defaults.set(now.timeIntervalSince1970, forKey: lastCheckKey)
             self.lastCheckedAt = now
+            self.hasCompletedCheckInSession = true
             self.availableRelease = nil
             if IOSOTAManifestParser.isNewer(manifest, currentVersion: currentVersion, currentBuild: currentBuild) {
                 self.availableOTAUpdate = candidate
@@ -207,6 +213,7 @@ import Observation
     private func checkGitHubReleases(currentVersion: String, silentOnError: Bool) async {
         var request = URLRequest(url: Self.releasesEndpoint)
         request.timeoutInterval = 12
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Velune-iOS/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         do {
@@ -225,6 +232,7 @@ import Observation
             let now = Date()
             defaults.set(now.timeIntervalSince1970, forKey: lastCheckKey)
             self.lastCheckedAt = now
+            self.hasCompletedCheckInSession = true
             self.availableOTAUpdate = nil
             if evaluation.hasUpdate, let latest = evaluation.latest {
                 self.availableRelease = latest

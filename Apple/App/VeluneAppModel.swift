@@ -1235,6 +1235,9 @@ enum AutoSubscriptionCheckReason: Sendable {
         coreSettingsDirtyForActiveSession = false
         publishWidgetSnapshot()
         scheduleAutoSubscriptionCheck(reason: .connected)
+        #if os(iOS)
+        iosUpdater.checkIfDue()
+        #endif
         // 连接确认稳定后，若使用超过 1 小时的本地缓存，异步后台刷新候选（失败不影响当前会话）。
         if let staleID = pendingStaleRefreshProfileID, staleID == identity.profileID, let preparationService {
             pendingStaleRefreshProfileID = nil
